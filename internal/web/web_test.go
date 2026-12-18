@@ -355,3 +355,22 @@ func TestHealthz(t *testing.T) {
 		}
 	}
 }
+
+// TestFavicon — иконки сайта из разметки страницы отдаются с правильным типом.
+func TestFavicon(t *testing.T) {
+	e := newEnv(t, "testdata/mockup.yaml", "")
+	_, page := get(t, e.srv.URL+"/", nil)
+	for name, want := range map[string]string{"favicon.svg": "image/svg+xml", "favicon-32.png": "image/png", "apple-touch-icon.png": "image/png"} {
+		_, rest, ok := strings.Cut(page, `href="/static/`+name)
+		if !ok {
+			t.Errorf("на странице нет %s", name)
+			continue
+		}
+		query, _, _ := strings.Cut(rest, `"`)
+		resp, body := get(t, e.srv.URL+"/static/"+name+query, nil)
+		wantStatus(t, resp, body, http.StatusOK)
+		if got := resp.Header.Get("Content-Type"); got != want {
+			t.Errorf("%s: Content-Type %q, нужен %q", name, got, want)
+		}
+	}
+}
