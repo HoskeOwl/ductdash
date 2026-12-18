@@ -37,3 +37,10 @@ go.work.sum
 /ductdash
 /homewatch
 /data/
+
+# Рабочие документы и макеты: только на диске
+/docs/mockups/
+/docs/screenshots/
+/docs/design.md
+/docs/plan.md
+/docs/spec.md
