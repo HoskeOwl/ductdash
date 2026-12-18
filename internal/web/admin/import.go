@@ -1,18 +1,17 @@
 package admin
 
 import (
-	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/HoskeOwl/ductdash/internal/backup"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/store"
 	"github.com/HoskeOwl/ductdash/internal/web/public"
@@ -253,49 +252,13 @@ func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	names, err := h.Icons.Files()
-	if err != nil {
-		h.fail(w, r, fmt.Errorf("бэкап: %w", err))
-		return
-	}
 	now := h.Clock.Now().In(h.Config.Get().Settings.Location())
 	attachment(w, "application/zip", "homewatch-"+now.Format("2006-01-02-1504")+".zip")
-	if err := writeBackup(w, db, h.Icons.Path, names, now); err != nil && r.Context().Err() == nil {
+	if err := backup.WriteZip(w, db, h.Icons, now); err != nil && r.Context().Err() == nil {
 		// Заголовки уже отправлены: обрываем соединение, чтобы браузер не принял неполный архив.
 		h.Log.ErrorContext(r.Context(), "бэкап", "err", err)
 		panic(http.ErrAbortHandler)
 	}
-}
-
-func writeBackup(w io.Writer, db string, iconPath func(string) (string, bool), names []string, now time.Time) error {
-	zw := zip.NewWriter(w)
-	add := func(name, path string) error {
-		src, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer src.Close()
-		dst, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: now})
-		if err != nil {
-			return err
-		}
-		_, err = io.Copy(dst, src)
-		return err
-	}
-	if err := add(store.FileName, db); err != nil {
-		return err
-	}
-	for _, n := range names {
-		p, ok := iconPath(n)
-		if !ok {
-			continue
-		}
-		// Иконку могли удалить, пока копировалась база.
-		if err := add("icons/"+n, p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-	}
-	return zw.Close()
 }
 
 func contextTimeout(r *http.Request, d time.Duration) (context.Context, context.CancelFunc) {

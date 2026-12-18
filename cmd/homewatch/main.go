@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -20,6 +21,7 @@ import (
 	_ "time/tzdata" // база часовых поясов внутри бинарника
 
 	"github.com/HoskeOwl/ductdash/internal/alert"
+	"github.com/HoskeOwl/ductdash/internal/backup"
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/domains"
@@ -34,10 +36,15 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
 )
 
+// healthTimeout — сколько healthcheck ждёт ответа.
+const healthTimeout = 5 * time.Second
+
 const usage = `Использование:
   homewatch serve [-dev]                      запустить сервер
   homewatch import [--mode=merge|replace] FILE  загрузить настройки из YAML (FILE или - для stdin)
   homewatch export                            выгрузить настройки в YAML на stdout
+  homewatch backup FILE                       копия без остановки сервера: FILE.zip — база и иконки, иначе только база
+  homewatch healthcheck                       проверить /healthz запущенного сервера, код выхода 0 или 1
 
 Переменные окружения:
   HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
@@ -45,6 +52,7 @@ const usage = `Использование:
   HOMEWATCH_IMPORT  YAML для импорта при первом запуске с пустой базой
   HOMEWATCH_ADMIN_PASSWORD  пароль админки при первом запуске, дальше меняется в админке
   HOMEWATCH_TG_URL  telegram://TOKEN@telegram?chats=ID для канала с url: env:HOMEWATCH_TG_URL
+  GOMEMLIMIT, GOGC  память: мягкий лимит (по умолчанию 40MiB) и частота сборки мусора (по умолчанию 50)
 `
 
 func main() {
@@ -74,6 +82,10 @@ func run(args []string, log *slog.Logger) error {
 		return importCmd(ctx, args[1:])
 	case "export":
 		return exportCmd(ctx, args[1:])
+	case "backup":
+		return backupCmd(ctx, args[1:])
+	case "healthcheck":
+		return healthcheckCmd(ctx, args[1:])
 	case "-h", "--help", "help":
 		fmt.Fprint(os.Stdout, usage)
 		return nil
@@ -90,6 +102,8 @@ func env(key, def string) string {
 	return def
 }
 
+func listenAddr() string { return env("HOMEWATCH_ADDR", ":8080") }
+
 func dataDir() string { return env("HOMEWATCH_DATA", "/data") }
 
 func openStore(ctx context.Context) (*store.Store, error) {
@@ -102,6 +116,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	tuneMemory(log)
 
 	st, err := openStore(ctx)
 	if err != nil {
@@ -216,7 +231,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}
 
 	srv := &http.Server{
-		Addr:              env("HOMEWATCH_ADDR", ":8080"),
+		Addr:              listenAddr(),
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
@@ -328,4 +343,62 @@ func exportCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	return yamlio.Encode(os.Stdout, yamlio.FromSnapshot(snap))
+}
+
+func backupCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("backup: укажите один новый файл, например backup.zip")
+	}
+	return backup.ToFile(ctx, dataDir(), fs.Arg(0), clock.Real().Now())
+}
+
+func healthcheckCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	u, err := healthURL(listenAddr())
+	if err != nil {
+		return err
+	}
+	return checkHealth(ctx, u)
+}
+
+// healthURL строит адрес /healthz по HOMEWATCH_ADDR. Если сервер слушает все адреса, проверка идёт через localhost.
+func healthURL(addr string) (string, error) {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", fmt.Errorf("HOMEWATCH_ADDR: %w", err)
+	}
+	switch host {
+	case "", "0.0.0.0":
+		host = "127.0.0.1"
+	case "::":
+		host = "::1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/healthz", nil
+}
+
+func checkHealth(ctx context.Context, url string) error {
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("healthcheck: %w", err)
+	}
+	// Свой транспорт без прокси из окружения: сервер всегда на этой же машине.
+	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
+	if err != nil {
+		return fmt.Errorf("healthcheck: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("healthcheck: код %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	return nil
 }

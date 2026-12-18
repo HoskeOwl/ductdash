@@ -1,0 +1,15 @@
+services:
+  homewatch:
+    build: .
+    image: homewatch:latest
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    # Каталог должен быть доступен на запись nonroot: sudo chown -R 65532:65532 data
+    volumes: ["./data:/data"]
+    environment:
+      HOMEWATCH_TG_URL: ${HOMEWATCH_TG_URL:-}
+      GOMEMLIMIT: 40MiB
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "/homewatch", "healthcheck"]
+      interval: 30s

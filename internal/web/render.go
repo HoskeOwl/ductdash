@@ -96,6 +96,9 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 			}
 		}
 	}
+	// Разобранные страницы занимают около 5 МБ, а открывают из них обычно одну-две в одном варианте.
+	// Поэтому проверка не оставляет их в памяти: страница разберётся заново при первом запросе.
+	clear(r.cache)
 	return r, nil
 }
 

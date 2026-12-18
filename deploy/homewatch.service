@@ -1,0 +1,20 @@
+[Unit]
+Description=Homewatch dashboard and monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/homewatch serve
+Environment=HOMEWATCH_DATA=/var/lib/homewatch
+Environment=GOMEMLIMIT=40MiB
+EnvironmentFile=-/etc/homewatch/env
+DynamicUser=yes
+StateDirectory=homewatch
+Restart=on-failure
+MemoryMax=64M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

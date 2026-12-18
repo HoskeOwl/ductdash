@@ -197,10 +197,13 @@ func (s *Store) Size() int64 {
 }
 
 // Backup пишет согласованную копию базы в новый файл, не останавливая запись.
-func (s *Store) Backup(ctx context.Context, dst string) error {
+func (s *Store) Backup(ctx context.Context, dst string) error { return BackupFile(ctx, s.path, dst) }
+
+// BackupFile копирует базу src, не применяя к ней миграции: её может держать открытой сервер другой версии.
+func BackupFile(ctx context.Context, src, dst string) error {
 	// Отдельное соединение: пул чтения открыт с query_only, а единственное соединение на запись
 	// копирование заняло бы надолго.
-	db, err := sql.Open("sqlite", dsn(s.path, false))
+	db, err := sql.Open("sqlite", dsn(src, false))
 	if err != nil {
 		return fmt.Errorf("копия базы: %w", err)
 	}
