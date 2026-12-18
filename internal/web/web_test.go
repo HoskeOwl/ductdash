@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
 )
@@ -26,6 +28,26 @@ func (p pinger) Ping(context.Context) error { return p.err }
 // newServer поднимает сервер на временной базе с карточками из testdata/mockup.yaml.
 func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, icons.Dir) {
 	t.Helper()
+	fixture := ""
+	if withCards {
+		fixture = "testdata/mockup.yaml"
+	}
+	e := newEnv(t, fixture, theme)
+	return e.srv, e.icons
+}
+
+// env — сервер с трекером проб и подставными часами.
+type env struct {
+	srv     *httptest.Server
+	icons   icons.Dir
+	tracker *state.Tracker
+	clk     *clock.Fake
+	snap    *config.Snapshot
+}
+
+// newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
+func newEnv(t *testing.T, fixture, theme string) *env {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	st, err := store.Open(ctx, filepath.Join(dir, store.FileName))
@@ -33,8 +55,8 @@ func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, ic
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	if withCards {
-		f, err := os.Open("testdata/mockup.yaml")
+	if fixture != "" {
+		f, err := os.Open(fixture)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,17 +82,19 @@ func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, ic
 		t.Fatal(err)
 	}
 	idir := icons.NewDir(dir)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	clk := clock.NewFake(time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC))
+	tr := state.NewTracker(log)
+	tr.Init(cfg.Get().Probes, nil, clk.Now())
 	h, err := NewHandler(Options{
-		DB: st, Config: cfg, Icons: idir,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Now: func() time.Time { return time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC) },
+		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return srv, idir
+	return &env{srv: srv, icons: idir, tracker: tr, clk: clk, snap: cfg.Get()}
 }
 
 var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -311,7 +335,7 @@ func TestHealthz(t *testing.T) {
 	}
 	for _, tt := range tests {
 		rec := httptest.NewRecorder()
-		healthz(pinger{tt.err})(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+		healthz(pinger{tt.err}, nil)(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 		if rec.Code != tt.status || !strings.Contains(rec.Body.String(), tt.body) {
 			t.Errorf("healthz(%v) = %d %s", tt.err, rec.Code, rec.Body)
 		}

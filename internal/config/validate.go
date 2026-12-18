@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/probe"
 )
 
 // FieldError — ошибка одного поля настроек.
@@ -170,8 +171,18 @@ func Validate(s *Snapshot) error {
 			}
 			if pr.HTTP == nil {
 				add(p, "нет настроек HTTP")
-			} else if pr.HTTP.MaxRedirects != nil && *pr.HTTP.MaxRedirects < 0 {
-				add(p+".max_redirects", "не может быть отрицательным")
+			} else {
+				if pr.HTTP.MaxRedirects != nil && *pr.HTTP.MaxRedirects < 0 {
+					add(p+".max_redirects", "не может быть отрицательным")
+				}
+				if pr.HTTP.SuccessCodes != "" {
+					if _, err := probe.ParseHTTPCodes(pr.HTTP.SuccessCodes); err != nil {
+						add(p+".success_codes", "%s", err.Error())
+					}
+				}
+				if pr.HTTP.DegradedMS < 0 {
+					add(p+".degraded_after", "не может быть отрицательным")
+				}
 			}
 		case ProbeGRPC:
 			if !validHostPort(pr.Target) {
@@ -179,6 +190,15 @@ func Validate(s *Snapshot) error {
 			}
 			if pr.GRPC == nil {
 				add(p, "нет настроек gRPC")
+			} else {
+				if len(pr.GRPC.SuccessCodes) > 0 {
+					if _, err := probe.ParseGRPCCodes(pr.GRPC.SuccessCodes); err != nil {
+						add(p+".success_codes", "%s", err.Error())
+					}
+				}
+				if pr.GRPC.DegradedMS < 0 {
+					add(p+".degraded_after", "не может быть отрицательным")
+				}
 			}
 		default:
 			add(p+".type", "допустимо http или grpc")

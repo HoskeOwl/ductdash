@@ -59,6 +59,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 
 /* Телефон: каркас */
 .app-m { box-sizing: border-box; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text); }
+.content-m { flex: 1 0 auto; min-width: 0; display: flex; flex-direction: column; }
 .main-m { flex: 1 1 auto; box-sizing: border-box; padding: var(--space-4); display: flex; flex-direction: column; gap: 10px; }
 .head-m { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex: none; }
 .page-title-m { margin: 0; font-size: 24px; line-height: 32px; }
@@ -83,3 +84,41 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .tab { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; font-size: 12px; line-height: 16px; font-weight: 600; text-decoration: none; color: var(--text-muted); }
 .tab[aria-current="page"] { color: var(--accent); }
 .tab-icon { position: relative; display: flex; }
+
+/* Меню: счётчик проб, которые требуют внимания */
+.badge-slot { margin-left: auto; display: inline-flex; }
+.badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px 7px; border-radius: var(--radius-sm); background: var(--down); color: var(--on-status); font-size: 12px; line-height: 18px; font-weight: 600; }
+.badge-m { position: absolute; left: 14px; top: -6px; min-width: 16px; border-radius: var(--space-2); background: var(--down); color: var(--on-status); font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; }
+
+/* Плашки статусов */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-sm); color: var(--on-status); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.chip-up { background: var(--up); }
+.chip-degraded { background: var(--degraded); }
+.chip-down { background: var(--down); }
+.chip-unknown { background: var(--info); }
+.chip-paused { background: var(--idle); }
+
+/* Мониторинг: таблица */
+.table-wrap { overflow-x: auto; border-radius: var(--radius-lg); background: var(--card); }
+.t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; }
+.t th, .t td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t thead th { padding: 12px 14px; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-muted); }
+.t tbody tr:last-child > * { border-bottom: 0; }
+.t .num { text-align: right; }
+.t .col-name { width: 17%; }
+.t .col-status { width: 12%; }
+.cell-name { font-weight: 600; }
+.cell-name a { display: inline-flex; align-items: center; min-height: 30px; color: var(--text); }
+
+/* Телефон: шапка страниц, кроме главной */
+.top-m { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); }
+.brand-m { font-family: var(--font-display); font-size: 18px; line-height: 44px; font-weight: 800; color: var(--text); text-decoration: none; }
+.page-m { padding: var(--space-3) var(--space-4) var(--space-5); gap: var(--space-5); }
+
+/* Телефон: карточки проб вместо таблицы */
+.probes-m { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.probe-m { padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--card); }
+.probe-m-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-weight: 600; }
+.probe-m-name { display: inline-flex; align-items: center; min-height: 30px; color: var(--text); }
+.probe-m-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-2); }
+.probe-m-line .num { font-variant-numeric: tabular-nums; }

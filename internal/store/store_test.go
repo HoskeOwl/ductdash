@@ -40,7 +40,7 @@ func TestOpenMigratesAndReopens(t *testing.T) {
 	}
 	defer st.Close()
 	var version int
-	if err := st.r.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 1 {
+	if err := st.r.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 2 {
 		t.Fatalf("user_version = %d, %v", version, err)
 	}
 	var mode string

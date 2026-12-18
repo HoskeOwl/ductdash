@@ -9,18 +9,21 @@
 <link rel="stylesheet" href="{{static "css/tokens.css"}}">
 <link rel="stylesheet" href="{{static "css/app.css"}}">
 <script src="{{static "js/htmx.min.js"}}" defer></script>
+<script src="{{static "js/htmx-ext-sse.min.js"}}" defer></script>
 <script src="{{static "js/app.js"}}" defer></script>
 </head>
-<body hx-boost="true" hx-target="#content" hx-swap="innerHTML show:window:top">
+<body hx-boost="true" hx-target="#content" hx-swap="innerHTML show:window:top" hx-ext="sse">
+{{- /* Поток /events живёт, пока открыта вкладка: htmx меняет только #content и меню. */}}
 {{- if .Mobile}}
-<div class="app-m">
-<main id="content" class="main-m">
+<div class="app-m" sse-connect="/events">
+<div id="content" class="content-m">
 {{template "content" .}}
-</main>
+</div>
+<a class="view-link" href="?view=desktop" hx-boost="false">Полная версия</a>
 {{template "nav-mobile" .}}
 </div>
 {{- else}}
-<div class="app">
+<div class="app" sse-connect="/events">
 {{template "nav-desktop" .}}
 <main id="content" class="main">
 {{template "content" .}}

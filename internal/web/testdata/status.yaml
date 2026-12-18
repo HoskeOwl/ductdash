@@ -1,0 +1,47 @@
+# Пробы как на макете docs/mockups/status.html. Цели — локальный тестовый сервер.
+version: 1
+probes:
+  - name: Vaultwarden
+    type: http
+    target: http://127.0.0.1:18181/down
+  - name: Nextcloud
+    type: http
+    target: http://127.0.0.1:18181/slow
+    degraded_after: 300ms
+  - name: Audiobookshelf
+    type: http
+    target: http://127.0.0.1:18181/ok
+    interval: 1h
+  - name: Gitea
+    type: http
+    target: http://127.0.0.1:18181/ok
+    paused: true
+  - name: Paperless
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: Home Assistant
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: Роутер
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: Pi-hole
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: NAS
+    type: grpc
+    target: 127.0.0.1:18182
+    success_codes: [UNIMPLEMENTED]
+  - name: Jellyfin
+    type: http
+    target: http://127.0.0.1:18181/ok
+    body_contains: Healthy
+  - name: Immich
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: Navidrome
+    type: http
+    target: http://127.0.0.1:18181/ok
+  - name: Бэкап-сервис
+    type: http
+    target: http://127.0.0.1:18181/ok

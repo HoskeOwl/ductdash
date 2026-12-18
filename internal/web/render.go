@@ -12,10 +12,12 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/HoskeOwl/ductdash/internal/dashboard"
+	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
 //go:embed templates static
@@ -30,6 +32,10 @@ const (
 // partials — файлы с общими блоками, которые входят в каждую страницу.
 var partials = []string{"layout.html", "nav.html", "parts.html"}
 
+// fragments — фрагменты в двух вариантах разметки (<имя>.desktop.html, <имя>.mobile.html).
+// Входят в каждую страницу в варианте запроса и рисуются отдельно для SSE.
+var fragments = []string{"probe_row", "nav_badge"}
+
 // Page — данные, общие для всех страниц, и данные самой страницы.
 type Page struct {
 	Theme     string // dark, light, auto
@@ -39,6 +45,7 @@ type Page struct {
 	Active    string // пункт меню: dashboard, status, admin
 	Path      string // путь текущей страницы для возврата после POST /prefs
 	OOB       bool   // меню заменяется вне основной цели htmx
+	Attention int    // проб в DOWN и DEGRADED: счётчик у пункта «Мониторинг»
 	Data      any
 }
 
@@ -48,13 +55,17 @@ type renderer struct {
 	static    *staticFiles
 	dev       bool
 	log       *slog.Logger
+	attention func() int
 
 	mu    sync.Mutex
 	cache map[string]*template.Template // ключ: страница.вариант
 }
 
-func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger) (*renderer, error) {
-	r := &renderer{templates: templates, static: static, dev: dev, log: log, cache: map[string]*template.Template{}}
+func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, attention func() int) (*renderer, error) {
+	if attention == nil {
+		attention = func() int { return 0 }
+	}
+	r := &renderer{templates: templates, static: static, dev: dev, log: log, attention: attention, cache: map[string]*template.Template{}}
 	if dev {
 		return r, nil
 	}
@@ -64,10 +75,10 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 		return nil, fmt.Errorf("список шаблонов: %w", err)
 	}
 	for _, p := range pages {
-		if isPartial(p) {
+		name := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(p, ".html"), "."+ViewMobile), "."+ViewDesktop)
+		if isPartial(p) || slices.Contains(fragments, name) {
 			continue
 		}
-		name := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(p, ".html"), "."+ViewMobile), "."+ViewDesktop)
 		for _, v := range []string{ViewDesktop, ViewMobile} {
 			if _, err := r.lookup(name, v); err != nil {
 				return nil, err
@@ -98,17 +109,19 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 			return t, nil
 		}
 	}
-	var file string
-	for _, f := range []string{page + "." + view + ".html", page + "." + ViewDesktop + ".html", page + ".html"} {
-		if _, err := fs.Stat(r.templates, f); err == nil {
-			file = f
-			break
-		}
-	}
+	file := r.variantFile(page, view)
 	if file == "" {
 		return nil, fmt.Errorf("нет шаблона страницы %q", page)
 	}
-	t, err := template.New(page).Funcs(r.funcs()).ParseFS(r.templates, append(append([]string{}, partials...), file)...)
+	files := append([]string{}, partials...)
+	for _, f := range fragments {
+		ff := r.variantFile(f, view)
+		if ff == "" {
+			return nil, fmt.Errorf("нет шаблона фрагмента %q", f)
+		}
+		files = append(files, ff)
+	}
+	t, err := template.New(page).Funcs(r.funcs()).ParseFS(r.templates, append(files, file)...)
 	if err != nil {
 		return nil, fmt.Errorf("шаблон %s: %w", file, err)
 	}
@@ -120,6 +133,16 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 	return t, nil
 }
 
+// variantFile ищет файл варианта: <name>.<view>.html, затем десктопный, затем общий.
+func (r *renderer) variantFile(name, view string) string {
+	for _, f := range []string{name + "." + view + ".html", name + "." + ViewDesktop + ".html", name + ".html"} {
+		if _, err := fs.Stat(r.templates, f); err == nil {
+			return f
+		}
+	}
+	return ""
+}
+
 func (r *renderer) funcs() template.FuncMap {
 	return template.FuncMap{
 		"static": r.static.URL,
@@ -128,6 +151,9 @@ func (r *renderer) funcs() template.FuncMap {
 		"tile": func(c dashboard.Card, mobile bool) map[string]any {
 			return map[string]any{"Card": c, "Mobile": mobile}
 		},
+		"statusClass": statusClass,
+		"statusWord":  statusWord,
+		"statusIcon":  func(s state.Status) string { return "status-" + statusClass(s) },
 	}
 }
 
@@ -151,6 +177,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 		ViewGuess: pr.guess,
 		Active:    active,
 		Path:      req.URL.Path,
+		Attention: r.attention(),
 		Data:      data,
 	}
 	block := "layout"
@@ -172,6 +199,50 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 	h.Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
+}
+
+// Fragment рисует один блок шаблона страницы в варианте разметки запроса.
+// Нужен для SSE и /fragments: тот же фрагмент, что и при первой отрисовке.
+func (r *renderer) Fragment(req *http.Request, page, block string, data any) (string, error) {
+	t, err := r.lookup(page, prefsFrom(req.Context()).view)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, block, data); err != nil {
+		return "", fmt.Errorf("фрагмент %s/%s: %w", page, block, err)
+	}
+	return buf.String(), nil
+}
+
+// statusClass — суффикс CSS-класса и значка состояния.
+func statusClass(s state.Status) string {
+	switch s {
+	case state.Up:
+		return "up"
+	case state.Degraded:
+		return "degraded"
+	case state.Down:
+		return "down"
+	case state.Paused:
+		return "paused"
+	}
+	return "unknown"
+}
+
+// statusWord — слово на плашке из design.md.
+func statusWord(s state.Status) string {
+	switch s {
+	case state.Up:
+		return "Работает"
+	case state.Degraded:
+		return "Медленно"
+	case state.Down:
+		return "Недоступен"
+	case state.Paused:
+		return "На паузе"
+	}
+	return "Нет данных"
 }
 
 func (r *renderer) fail(w http.ResponseWriter, req *http.Request, err error) {

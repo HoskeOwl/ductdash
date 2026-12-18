@@ -12,3 +12,12 @@
 
 {{/* Главная без карточек: одинаково на десктопе и телефоне. */}}
 {{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую карточку</h2><p>Укажите название и ссылку, выберите иконку. Карточка появится здесь и будет открывать ссылку по нажатию.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Добавить карточку</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}
+
+{{/* Шапка страниц на телефоне, кроме главной: название и переключатель темы. */}}
+{{define "top-m"}}<header class="top-m"><a class="brand-m" href="/">Homewatch</a>{{template "theme-toggle" .}}</header>{{end}}
+
+{{/* Плашка статуса: значок и слово, только цвета мало. */}}
+{{define "chip"}}<span class="chip chip-{{statusClass .}}">{{ui (statusIcon .) 11}}{{statusWord .}}</span>{{end}}
+
+{{/* Мониторинг без проб. */}}
+{{define "status-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую пробу</h2><p>Проба проверяет адрес сервиса по расписанию и показывает здесь его статус. Пробы настраиваются в админке или загружаются из YAML.</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Добавить пробу</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}

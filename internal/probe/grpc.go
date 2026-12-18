@@ -1,0 +1,101 @@
+package probe
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/credentials/insecure"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
+)
+
+// GRPCOptions — настройки gRPC-пробы.
+type GRPCOptions struct {
+	ProbeID  int64
+	Target   string // host:port
+	Service  string // пустая строка — здоровье сервера целиком
+	TLS      bool
+	Codes    GRPCCodes
+	Degraded time.Duration
+}
+
+// GRPC — проба grpc.health.v1.Health/Check. Соединение создаётся один раз.
+type GRPC struct {
+	o      GRPCOptions
+	conn   *grpc.ClientConn
+	health healthpb.HealthClient
+	now    func() time.Time
+}
+
+// NewGRPC создаёт пробу. Соединение устанавливается лениво, при первой проверке.
+func NewGRPC(o GRPCOptions, now func() time.Time) (*GRPC, error) {
+	if now == nil {
+		now = time.Now
+	}
+	creds := insecure.NewCredentials()
+	if o.TLS {
+		creds = credentials.NewTLS(&tls.Config{MinVersion: tls.VersionTLS12})
+	}
+	conn, err := grpc.NewClient(o.Target, grpc.WithTransportCredentials(creds))
+	if err != nil {
+		return nil, fmt.Errorf("клиент gRPC: %w", err)
+	}
+	return &GRPC{o: o, conn: conn, health: healthpb.NewHealthClient(conn), now: now}, nil
+}
+
+// Close закрывает соединение.
+func (p *GRPC) Close() error { return p.conn.Close() }
+
+// Check вызывает Health/Check. Успех — код вызова входит в коды успеха, а при коде OK
+// ответ ещё и SERVING. Ошибка без ответа сервера (нет соединения, таймаут, TLS)
+// остаётся неудачей при любых кодах.
+func (p *GRPC) Check(ctx context.Context) Result {
+	start := p.now()
+	r := Result{ProbeID: p.o.ProbeID, At: start}
+	var pr peer.Peer
+	resp, err := p.health.Check(ctx, &healthpb.HealthCheckRequest{Service: p.o.Service}, grpc.Peer(&pr))
+	end := p.now()
+	if ti, ok := pr.AuthInfo.(credentials.TLSInfo); ok && len(ti.State.PeerCertificates) > 0 {
+		until := ti.State.PeerCertificates[0].NotAfter.UTC()
+		r.CertUntil = &until
+	}
+	st := status.Convert(err)
+	r.Code = GRPCCodeName(st.Code())
+	switch {
+	case err != nil && clientSide(ctx, err, &pr):
+		r.Err = describeGRPC(ctx, st)
+	case !p.o.Codes.Match(st.Code()):
+		r.Err = "код " + r.Code + " не входит в коды успеха"
+	case st.Code() == codes.OK && resp.GetStatus() != healthpb.HealthCheckResponse_SERVING:
+		r.Err = "сервис отвечает " + resp.GetStatus().String()
+	default:
+		r.OK = true
+	}
+	return finish(r, start, end, p.o.Degraded)
+}
+
+// clientSide сообщает, что ошибка возникла у клиента, а не пришла от сервера:
+// истёк таймаут или вызов не дошёл до сервера (адреса собеседника нет).
+func clientSide(ctx context.Context, err error, pr *peer.Peer) bool {
+	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	return pr.Addr == nil
+}
+
+func describeGRPC(ctx context.Context, st *status.Status) string {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) || st.Code() == codes.DeadlineExceeded {
+		return "таймаут"
+	}
+	if st.Code() == codes.Unavailable {
+		return "нет соединения с сервером"
+	}
+	return "ошибка вызова: " + GRPCCodeName(st.Code())
+}

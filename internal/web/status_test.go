@@ -1,0 +1,260 @@
+package web
+
+import (
+	"bufio"
+	"context"
+	"net/http"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/HoskeOwl/ductdash/internal/probe"
+)
+
+// probeID ищет id пробы по названию.
+func (e *env) probeID(t *testing.T, name string) int64 {
+	t.Helper()
+	for _, p := range e.snap.Probes {
+		if p.Name == name {
+			return p.ID
+		}
+	}
+	t.Fatalf("нет пробы %q", name)
+	return 0
+}
+
+// feed прогоняет через трекер серию проверок: o — быстрый успех, s — медленный, f — неудача.
+func (e *env) feed(t *testing.T, name, seq string) {
+	t.Helper()
+	id := e.probeID(t, name)
+	for _, c := range seq {
+		e.clk.Advance(time.Minute)
+		r := probe.Result{ProbeID: id, At: e.clk.Now(), Latency: 38 * time.Millisecond, Code: "200"}
+		switch c {
+		case 'o':
+			r.OK = true
+		case 's':
+			r.OK, r.Degraded, r.Latency = true, true, 1900*time.Millisecond
+		default:
+			r.Code, r.Err = "", "таймаут"
+		}
+		e.tracker.Record(r)
+	}
+}
+
+// mockupStates — состояния как на макете: 9 работают, 2 требуют внимания, 1 на паузе, 1 не проверена.
+func mockupStates(t *testing.T, e *env) {
+	t.Helper()
+	e.feed(t, "Vaultwarden", "offf")
+	e.feed(t, "Nextcloud", "sss")
+	for _, n := range []string{"Paperless", "Home Assistant", "Роутер", "Pi-hole", "NAS", "Jellyfin", "Immich", "Navidrome", "Бэкап-сервис"} {
+		e.feed(t, n, "o")
+	}
+}
+
+func TestStatusPage(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	mockupStates(t, e)
+
+	tests := []struct {
+		name    string
+		hdr     map[string]string
+		want    []string
+		order   []string // строки в этом порядке
+		notWant []string
+	}{
+		{
+			name: "десктоп",
+			want: []string{
+				"13 проб: 9 работают, 2 требуют внимания, 1 на паузе, 1 ещё не проверена",
+				`<table class="t" aria-label="Статистика проб">`,
+				`sse-connect="/events"`, `hx-ext="sse"`, "js/htmx-ext-sse.min.js",
+				`sse-swap="probe-` + strconv.FormatInt(e.probeID(t, "Vaultwarden"), 10) + `" hx-target="this" hx-swap="outerHTML"`,
+				`<span class="badge">`, `2<span class="sr"> требуют внимания</span>`,
+				`<span class="chip chip-down">`, "Недоступен", "Медленно", "Нет данных", "На паузе", "Работает",
+				"1,9 с", "38 мс", `href="/admin/probes"`, `aria-current="page">`,
+			},
+			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant", "Immich", "Jellyfin", "NAS", "Бэкап-сервис", "Роутер"},
+			notWant: []string{"probes-m", "Полная версия"},
+		},
+		{
+			name: "телефон",
+			hdr:  map[string]string{"Cookie": "hw_view=mobile"},
+			want: []string{
+				`<ul class="probes-m" aria-label="Статистика проб">`, `<li id="probe-`, `<span class="badge-m">2`,
+				`<header class="top-m">`, "Последний отклик", "Полная версия",
+			},
+			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant"},
+			notWant: []string{"<table"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resp, body := get(t, e.srv.URL+"/status", tt.hdr)
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("статус %d", resp.StatusCode)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(body, w) {
+					t.Errorf("нет %q", w)
+				}
+			}
+			for _, w := range tt.notWant {
+				if strings.Contains(body, w) {
+					t.Errorf("лишнее %q", w)
+				}
+			}
+			pos := -1
+			for _, n := range tt.order {
+				i := strings.Index(body, ">"+n+"</a>")
+				if i < pos {
+					t.Errorf("%s стоит не на своём месте", n)
+				}
+				pos = i
+			}
+		})
+	}
+
+	// Счётчик виден в меню и на главной, а у пробы без данных нет показателей на телефоне.
+	_, body := get(t, e.srv.URL+"/", nil)
+	if !strings.Contains(body, `2<span class="sr"> требуют внимания</span>`) {
+		t.Error("на главной нет счётчика")
+	}
+	_, body = get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=mobile"})
+	li := body[strings.Index(body, ">Audiobookshelf</a>"):]
+	li = li[:strings.Index(li, "</li>")]
+	if strings.Contains(li, "probe-m-line") {
+		t.Error("у непроверенной пробы есть показатели")
+	}
+}
+
+func TestStatusEmpty(t *testing.T) {
+	e := newEnv(t, "", "")
+	_, body := get(t, e.srv.URL+"/status", nil)
+	for _, w := range []string{"Проб пока нет", "Добавьте первую пробу", `href="/admin/probes/new"`} {
+		if !strings.Contains(body, w) {
+			t.Errorf("нет %q", w)
+		}
+	}
+	if strings.Contains(body, `class="badge"`) {
+		t.Error("счётчик без проблемных проб")
+	}
+}
+
+func TestProbeRowFragment(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	e.feed(t, "Vaultwarden", "offf")
+	id := strconv.FormatInt(e.probeID(t, "Vaultwarden"), 10)
+	tests := []struct {
+		path   string
+		hdr    map[string]string
+		status int
+		want   string
+	}{
+		{"/fragments/probes/" + id, nil, http.StatusOK, `<tr id="probe-` + id + `"`},
+		{"/fragments/probes/" + id, map[string]string{"Cookie": "hw_view=mobile"}, http.StatusOK, `<li id="probe-` + id + `"`},
+		{"/fragments/probes/999", nil, http.StatusNotFound, ""},
+		{"/fragments/probes/x", nil, http.StatusNotFound, ""},
+	}
+	for _, tt := range tests {
+		resp, body := get(t, e.srv.URL+tt.path, tt.hdr)
+		if resp.StatusCode != tt.status || !strings.Contains(body, tt.want) {
+			t.Errorf("%s: %d %s", tt.path, resp.StatusCode, body)
+		}
+		if tt.status == http.StatusOK && (strings.Contains(body, "<html") || !strings.Contains(body, "Недоступен")) {
+			t.Errorf("%s: не фрагмент строки: %s", tt.path, body)
+		}
+	}
+}
+
+type sseEvent struct{ name, data string }
+
+// readEvents читает события SSE в канал до закрытия потока.
+func readEvents(resp *http.Response) <-chan sseEvent {
+	c := make(chan sseEvent, 64)
+	go func() {
+		defer close(c)
+		sc := bufio.NewScanner(resp.Body)
+		var ev sseEvent
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case line == "":
+				if ev.name != "" {
+					c <- ev
+				}
+				ev = sseEvent{}
+			case strings.HasPrefix(line, "event: "):
+				ev.name = strings.TrimPrefix(line, "event: ")
+			case strings.HasPrefix(line, "data: "):
+				if ev.data != "" {
+					ev.data += "\n"
+				}
+				ev.data += strings.TrimPrefix(line, "data: ")
+			}
+		}
+	}()
+	return c
+}
+
+// waitEvent ждёт событие с именем и текстом. Ожидание ограничено контекстом запроса.
+func waitEvent(t *testing.T, c <-chan sseEvent, name, contains string) sseEvent {
+	t.Helper()
+	for ev := range c {
+		if ev.name == name && strings.Contains(ev.data, contains) {
+			return ev
+		}
+	}
+	t.Fatalf("не пришло событие %s с %q", name, contains)
+	return sseEvent{}
+}
+
+// TestEventsDown — проба после трёх неудач становится DOWN, строка и счётчик приходят по SSE.
+func TestEventsDown(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	e.feed(t, "Paperless", "o")
+	id := strconv.FormatInt(e.probeID(t, "Paperless"), 10)
+
+	tests := []struct {
+		view, row, badge string
+	}{
+		{"desktop", `<tr id="probe-` + id + `"`, `<span class="badge">`},
+		{"mobile", `<li id="probe-` + id + `"`, `<span class="badge-m">`},
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	streams := map[string]<-chan sseEvent{}
+	for _, tt := range tests {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.srv.URL+"/events", nil)
+		req.Header.Set("Cookie", "hw_view="+tt.view)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if ct := resp.Header.Get("Content-Type"); ct != "text/event-stream" {
+			t.Fatalf("Content-Type %q", ct)
+		}
+		c := readEvents(resp)
+		// При подключении приходит текущее состояние: строка пробы и пустой счётчик.
+		waitEvent(t, c, "probe-"+id, "Работает")
+		waitEvent(t, c, "summary", "13 проб")
+		streams[tt.view] = c
+	}
+
+	e.feed(t, "Paperless", "ff")
+	e.feed(t, "Paperless", "f")
+	for _, tt := range tests {
+		c := streams[tt.view]
+		row := waitEvent(t, c, "probe-"+id, "Недоступен")
+		if !strings.Contains(row.data, tt.row) || !strings.Contains(row.data, `hx-swap="outerHTML"`) {
+			t.Errorf("%s: строка %s", tt.view, row.data)
+		}
+		badge := waitEvent(t, c, "attention", "1")
+		if !strings.Contains(badge.data, tt.badge) || !strings.Contains(badge.data, "требуют внимания") {
+			t.Errorf("%s: счётчик %s", tt.view, badge.data)
+		}
+		waitEvent(t, c, "summary", "1 требует внимания")
+	}
+}

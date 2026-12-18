@@ -1,6 +1,7 @@
 {{define "title"}}Главная{{end}}
 
 {{define "content"}}{{with .Data -}}
+<main class="main-m">
 <header class="head-m"><h1 class="page-title-m">{{.Title}}</h1>{{template "theme-toggle" $}}</header>
 {{- if .Empty}}
 {{template "dashboard-empty"}}
@@ -11,5 +12,5 @@
 {{- end}}
 </ul></details>
 {{- end}}{{end}}
-<a class="view-link" href="?view=desktop" hx-boost="false">Версия для компьютера</a>
+</main>
 {{- end}}{{end}}

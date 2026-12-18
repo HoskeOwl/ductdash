@@ -18,8 +18,12 @@ import (
 
 	_ "time/tzdata" // база часовых поясов внутри бинарника
 
+	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/probe"
+	"github.com/HoskeOwl/ductdash/internal/scheduler"
+	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 	"github.com/HoskeOwl/ductdash/internal/web"
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
@@ -108,7 +112,43 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log}
+	snap := cfg.Get()
+
+	// Мониторинг: состояние из базы, писатель результатов, планировщик.
+	clk := clock.Real()
+	saved, err := st.LoadProbeStates(ctx)
+	if err != nil {
+		return err
+	}
+	tracker := state.NewTracker(log)
+	writer := st.NewResultWriter(clk, log)
+	tracker.SetPersister(writer)
+	tracker.Init(snap.Probes, saved, clk.Now())
+
+	transports := probe.NewTransports()
+	defer transports.CloseIdle()
+	sched := scheduler.New(scheduler.Options{
+		Clock:     clk,
+		Log:       log,
+		Recorder:  tracker,
+		NewProber: scheduler.NewFactory(transports, clk.Now),
+	})
+	// Писатель останавливается после планировщика, чтобы дописать последние результаты.
+	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
+	writerDone := make(chan struct{})
+	go func() { defer close(writerDone); writer.Run(writerCtx) }()
+	schedCtx, stopSched := context.WithCancel(ctx)
+	schedDone := make(chan struct{})
+	go func() { defer close(schedDone); sched.Run(schedCtx, snap) }()
+	defer func() {
+		stopSched()
+		<-schedDone
+		stopWriter()
+		<-writerDone
+	}()
+
+	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk,
+		Tracker: tracker, Scheduler: sched}
 	if *dev {
 		if opts.DevDir, err = os.Getwd(); err != nil {
 			return fmt.Errorf("рабочий каталог: %w", err)

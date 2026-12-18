@@ -1,0 +1,16 @@
+{{define "title"}}Мониторинг{{end}}
+
+{{define "content"}}{{with .Data -}}
+<header class="page-head"><div><h1 class="page-title">Мониторинг</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
+<div class="actions"><a class="btn btn-secondary" href="/admin/probes">Настроить пробы</a></div></header>
+{{- if .Empty}}
+{{template "status-empty"}}
+{{- else}}
+<div class="table-wrap"><table class="t" aria-label="Статистика проб"><thead><tr><th scope="col" class="col-name">Проба</th><th scope="col" class="col-status">Статус</th><th scope="col" class="num">Последний отклик</th></tr></thead>
+<tbody>
+{{- range .Rows}}
+{{template "probe-row" .}}
+{{- end}}
+</tbody></table></div>
+{{- end}}
+{{- end}}{{end}}

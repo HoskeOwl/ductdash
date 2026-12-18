@@ -42,6 +42,17 @@ func TestValidate(t *testing.T) {
 		{"таймаут больше общего интервала", func(s *Snapshot) { s.Settings.DefaultIntervalS, s.Probes[0].TimeoutMS = 2, 3000 }, ".timeout"},
 		{"интервал больше суток", func(s *Snapshot) { s.Probes[0].IntervalS = 86401 }, ".interval"},
 		{"порог", func(s *Snapshot) { s.Probes[0].FailThreshold = 0 }, ".fail_threshold"},
+		{"коды HTTP", func(s *Snapshot) { s.Probes[0].HTTP.SuccessCodes = "200-209,301,*" }, ""},
+		{"неверные коды HTTP", func(s *Snapshot) { s.Probes[0].HTTP.SuccessCodes = "300-200" }, ".success_codes"},
+		{"порог деградации", func(s *Snapshot) { s.Probes[0].HTTP.DegradedMS = -1 }, ".degraded_after"},
+		{"коды gRPC", func(s *Snapshot) {
+			s.Probes[0].Type, s.Probes[0].Target = ProbeGRPC, "10.0.0.1:9090"
+			s.Probes[0].GRPC = &GRPCSpec{SuccessCodes: []string{"OK", "UNIMPLEMENTED"}}
+		}, ""},
+		{"неверные коды gRPC", func(s *Snapshot) {
+			s.Probes[0].Type, s.Probes[0].Target = ProbeGRPC, "10.0.0.1:9090"
+			s.Probes[0].GRPC = &GRPCSpec{SuccessCodes: []string{"SERVING"}}
+		}, ".success_codes"},
 		{"нет группы", func(s *Snapshot) { s.Probes[0].Notify = []string{"x"} }, ".notify"},
 		{"нет канала", func(s *Snapshot) { s.Groups[0].Channels = []string{"x"} }, ".channels"},
 		{"событие", func(s *Snapshot) { s.Groups[0].Events = []string{"boom"} }, ".events"},

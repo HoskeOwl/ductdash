@@ -1,0 +1,2 @@
+{{/* Счётчик у пункта «Мониторинг»: пробы в DOWN и DEGRADED. Когда их нет, счётчика нет. */}}
+{{define "nav-badge"}}{{if gt . 0}}<span class="badge">{{ui "status-down" 9}}{{.}}<span class="sr"> требуют внимания</span></span>{{end}}{{end}}

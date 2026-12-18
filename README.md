@@ -11,4 +11,6 @@ export HOMEWATCH_DATA=./data            # база homewatch.db и свои ик
 ./homewatch export > backup.yaml
 ```
 
-Пример файла настроек: `internal/web/testdata/mockup.yaml`. Описание: `docs/spec.md`, этапы: `docs/plan.md`.
+Пример файла настроек: `internal/web/testdata/mockup.yaml` (карточки) и `internal/web/testdata/status.yaml` (пробы).
+
+Мониторинг: `/status`. Пробы из настроек запускаются при старте `serve`, статусы приходят по SSE (`/events`) и сохраняются в базе, после рестарта восстанавливаются. Описание: `docs/spec.md`, этапы: `docs/plan.md`.

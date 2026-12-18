@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/web/public"
@@ -32,21 +33,38 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Tracker — состояние проб для мониторинга, счётчика в меню и SSE.
+type Tracker interface {
+	public.Tracker
+	public.Subscriber
+}
+
+// Runner сообщает, что планировщик проб работает.
+type Runner interface {
+	Running() bool
+}
+
 // Options — зависимости сервера.
 type Options struct {
-	DB     Pinger
-	Config *config.Holder
-	Icons  icons.Dir
-	Log    *slog.Logger
-	Now    func() time.Time
+	DB        Pinger
+	Config    *config.Holder
+	Icons     icons.Dir
+	Log       *slog.Logger
+	Now       func() time.Time
+	Clock     clock.Clock
+	Tracker   Tracker
+	Scheduler Runner
 	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
 	DevDir string
 }
 
 // NewHandler собирает роутер.
 func NewHandler(o Options) (http.Handler, error) {
+	if o.Clock == nil {
+		o.Clock = clock.Real()
+	}
 	if o.Now == nil {
-		o.Now = time.Now
+		o.Now = o.Clock.Now
 	}
 	tmplFS, staticFS, err := assetFS(o.DevDir)
 	if err != nil {
@@ -54,28 +72,35 @@ func NewHandler(o Options) (http.Handler, error) {
 	}
 	dev := o.DevDir != ""
 	static := newStaticFiles(staticFS, dev)
-	rnd, err := newRenderer(tmplFS, static, dev, o.Log)
+	rnd, err := newRenderer(tmplFS, static, dev, o.Log, o.Tracker.Attention)
 	if err != nil {
 		return nil, err
 	}
-	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now}
+	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
+		Tracker: o.Tracker, Subs: o.Tracker}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer,
-		securityHeaders, middleware.Timeout(requestTimeout))
+	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer, securityHeaders)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
 		withPrefs(o.Config)(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			rnd.Render(w, req, http.StatusNotFound, "notfound", "", nil)
 		})).ServeHTTP(w, req)
 	})
 
-	r.Handle("/static/*", static)
-	r.Get("/icons/{name}", serveIcon(o.Icons, o.Log))
-	r.Get("/healthz", healthz(o.DB))
-	r.Post("/prefs", handlePrefs)
+	// Поток SSE живёт долго, поэтому общий таймаут на него не действует.
+	r.With(withPrefs(o.Config)).Get("/events", pub.Events)
 	r.Group(func(r chi.Router) {
-		r.Use(withPrefs(o.Config))
-		r.Get("/", pub.Dashboard)
+		r.Use(middleware.Timeout(requestTimeout))
+		r.Handle("/static/*", static)
+		r.Get("/icons/{name}", serveIcon(o.Icons, o.Log))
+		r.Get("/healthz", healthz(o.DB, o.Scheduler))
+		r.Post("/prefs", handlePrefs)
+		r.Group(func(r chi.Router) {
+			r.Use(withPrefs(o.Config))
+			r.Get("/", pub.Dashboard)
+			r.Get("/status", pub.Status)
+			r.Get("/fragments/probes/{id}", pub.ProbeRow)
+		})
 	})
 	return r, nil
 }
@@ -134,14 +159,20 @@ func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// healthz отвечает 200, если база доступна.
-func healthz(db Pinger) http.HandlerFunc {
+// healthz отвечает 200, если база доступна и планировщик работает.
+func healthz(db Pinger, sched Runner) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
+		fail := ""
 		if err := db.Ping(r.Context()); err != nil {
+			fail = "база недоступна"
+		} else if sched != nil && !sched.Running() {
+			fail = "планировщик не работает"
+		}
+		if fail != "" {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": "база недоступна"})
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": fail})
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})

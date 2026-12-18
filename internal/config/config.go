@@ -214,3 +214,15 @@ func (h *Holder) Reload(ctx context.Context) error {
 	h.cur.Store(s)
 	return nil
 }
+
+// ProbeInterval возвращает интервал пробы с учётом общего интервала из настроек.
+func (s *Snapshot) ProbeInterval(p Probe) time.Duration {
+	sec := p.IntervalS
+	if sec == 0 {
+		sec = s.Settings.DefaultIntervalS
+	}
+	if sec == 0 {
+		sec = DefaultIntervalS
+	}
+	return time.Duration(sec) * time.Second
+}

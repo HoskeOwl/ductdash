@@ -1,4 +1,4 @@
 {{define "title"}}Страница не найдена{{end}}
 
-{{define "content"}}<header class="page-head"><div><h1 class="page-title">Страница не найдена</h1><p class="page-sub">По этому адресу ничего нет.</p></div></header>
-<p><a href="/">На главную</a></p>{{end}}
+{{define "content"}}{{if .Mobile}}{{template "top-m" .}}<main class="main-m page-m">{{end}}<header class="page-head"><div><h1 class="page-title">Страница не найдена</h1><p class="page-sub">По этому адресу ничего нет.</p></div></header>
+<p><a href="/">На главную</a></p>{{if .Mobile}}</main>{{end}}{{end}}
