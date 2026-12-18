@@ -12,7 +12,7 @@ func validSnapshot() *Snapshot {
 		Sections: []Section{{Name: "Медиа", Cards: []Card{
 			{Name: "Jellyfin", URL: "https://jf.lan", Icon: "builtin:media", Color: "#7b5cff"},
 		}}},
-		Channels: []Channel{{Name: "tg", URL: "env:HOMEWATCH_TG_URL"}},
+		Channels: []Channel{{Name: "tg", URL: "env:DUCTDASH_TG_URL"}},
 		Groups:   []Group{{Name: "admin", Channels: []string{"tg"}, Events: []string{"down", "up"}}},
 		Probes: []Probe{{
 			Name: "jf", Type: ProbeHTTP, Target: "https://jf.lan/health", TimeoutMS: 5000,
@@ -99,7 +99,7 @@ func TestChannelErrorHidesToken(t *testing.T) {
 
 func TestMaskURL(t *testing.T) {
 	tests := []struct{ in, want string }{
-		{"env:HOMEWATCH_TG_URL", "env:HOMEWATCH_TG_URL"},
+		{"env:DUCTDASH_TG_URL", "env:DUCTDASH_TG_URL"},
 		{"telegram://123:abc@telegram?chats=1", "telegram://" + HiddenSecret},
 		{"garbage", HiddenSecret},
 	}

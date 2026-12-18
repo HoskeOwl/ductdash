@@ -47,11 +47,11 @@ const usage = `Usage:
   ductdash healthcheck                          check /healthz of a running server, exit code 0 or 1
 
 Environment variables:
-  HOMEWATCH_ADDR            HTTP server address (default :8080)
-  HOMEWATCH_DATA            directory for the database and icons (default /data)
-  HOMEWATCH_IMPORT          YAML to import on the first start with an empty database
-  HOMEWATCH_ADMIN_PASSWORD  admin password for the first start, changed in the admin panel afterwards
-  HOMEWATCH_TG_URL          telegram://TOKEN@telegram?chats=ID for a channel with url: env:HOMEWATCH_TG_URL
+  DUCTDASH_ADDR             HTTP server address (default :8080)
+  DUCTDASH_DATA             directory for the database and icons (default /data)
+  DUCTDASH_IMPORT           YAML to import on the first start with an empty database
+  DUCTDASH_ADMIN_PASSWORD   admin password for the first start, changed in the admin panel afterwards
+  DUCTDASH_TG_URL           telegram://TOKEN@telegram?chats=ID for a channel with url: env:DUCTDASH_TG_URL
   GOMEMLIMIT, GOGC          memory: soft limit (default 40MiB) and garbage collection rate (default 50)
 `
 
@@ -102,9 +102,9 @@ func env(key, def string) string {
 	return def
 }
 
-func listenAddr() string { return env("HOMEWATCH_ADDR", ":8080") }
+func listenAddr() string { return env("DUCTDASH_ADDR", ":8080") }
 
-func dataDir() string { return env("HOMEWATCH_DATA", "/data") }
+func dataDir() string { return env("DUCTDASH_DATA", "/data") }
 
 func openStore(ctx context.Context) (*store.Store, error) {
 	return store.Open(ctx, filepath.Join(dataDir(), store.FileName))
@@ -124,13 +124,13 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	if path := os.Getenv("HOMEWATCH_IMPORT"); path != "" {
+	if path := os.Getenv("DUCTDASH_IMPORT"); path != "" {
 		if err := importOnFirstRun(ctx, st, path, log); err != nil {
 			return err
 		}
 	}
 
-	if pw := os.Getenv("HOMEWATCH_ADMIN_PASSWORD"); pw != "" {
+	if pw := os.Getenv("DUCTDASH_ADMIN_PASSWORD"); pw != "" {
 		hash, err := admin.HashPassword(pw)
 		if err != nil {
 			return err
@@ -140,7 +140,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 			return err
 		}
 		if set {
-			log.Info("admin password set from HOMEWATCH_ADMIN_PASSWORD")
+			log.Info("admin password set from DUCTDASH_ADMIN_PASSWORD")
 		}
 	}
 
@@ -256,7 +256,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	return nil
 }
 
-// importOnFirstRun загружает HOMEWATCH_IMPORT, только если база пуста.
+// importOnFirstRun загружает DUCTDASH_IMPORT, только если база пуста.
 func importOnFirstRun(ctx context.Context, st *store.Store, path string, log *slog.Logger) error {
 	empty, err := st.IsEmpty(ctx)
 	if err != nil || !empty {
@@ -368,11 +368,11 @@ func healthcheckCmd(ctx context.Context, args []string) error {
 	return checkHealth(ctx, u)
 }
 
-// healthURL строит адрес /healthz по HOMEWATCH_ADDR. Если сервер слушает все адреса, проверка идёт через localhost.
+// healthURL строит адрес /healthz по DUCTDASH_ADDR. Если сервер слушает все адреса, проверка идёт через localhost.
 func healthURL(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return "", fmt.Errorf("HOMEWATCH_ADDR: %w", err)
+		return "", fmt.Errorf("DUCTDASH_ADDR: %w", err)
 	}
 	switch host {
 	case "", "0.0.0.0":

@@ -11,13 +11,11 @@ All data lives in one SQLite file, and everything is configured in the built-in 
 
 ```sh
 CGO_ENABLED=0 go build ./cmd/ductdash
-export HOMEWATCH_DATA=./data     # holds the homewatch.db database and custom icons
+export DUCTDASH_DATA=./data     # holds the ductdash.db database and custom icons
 ./ductdash import backup.yaml    # --mode=merge (default) or replace
 ./ductdash serve                 # http://localhost:8080; -dev reads templates from disk
 ./ductdash export > backup.yaml
 ```
-
-The environment variables and the database file still use the project's former name, Homewatch.
 
 Example settings files: `internal/web/testdata/mockup.yaml` (cards) and `internal/web/testdata/status.yaml` (probes).
 
@@ -38,7 +36,7 @@ mkdir -p data && sudo chown -R 65532:65532 data   # the container runs as nonroo
 docker compose up -d --build                      # http://localhost:8080
 ```
 
-If a channel uses `env:HOMEWATCH_TG_URL`, put that variable in an `.env` file next to `compose.yaml`. `docker compose ps` shows the container's health, which `ductdash healthcheck` checks every 30 seconds.
+If a channel uses `env:DUCTDASH_TG_URL`, put that variable in an `.env` file next to `compose.yaml`. `docker compose ps` shows the container's health, which `ductdash healthcheck` checks every 30 seconds.
 
 ### systemd
 
@@ -50,7 +48,16 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ductdash
 ```
 
-The database is stored in `/var/lib/ductdash`. Environment variables, including `HOMEWATCH_TG_URL=...`, can go in `/etc/ductdash/env`.
+The database is stored in `/var/lib/ductdash`. Environment variables, including `DUCTDASH_TG_URL=...`, can go in `/etc/ductdash/env`.
+
+### Desktop launcher
+
+On Linux, a menu entry with the Ductdash icon runs the server in a terminal window and keeps its data in `~/.local/share/ductdash`. Linux executables cannot carry an icon of their own, so the launcher provides it. It expects the `ductdash` binary in `PATH`.
+
+```sh
+install -Dm 644 deploy/ductdash.desktop ~/.local/share/applications/ductdash.desktop
+install -Dm 644 internal/web/static/favicon.svg ~/.local/share/icons/hicolor/scalable/apps/ductdash.svg
+```
 
 ### Backup and restore
 
@@ -58,7 +65,7 @@ Backups are taken without stopping the server. A `.zip` file contains the databa
 
 ```sh
 docker compose exec ductdash /ductdash backup /data/backup.zip                    # Docker: the file appears in ./data
-sudo HOMEWATCH_DATA=/var/lib/ductdash ductdash backup /root/ductdash-backup.zip   # systemd
+sudo DUCTDASH_DATA=/var/lib/ductdash ductdash backup /root/ductdash-backup.zip   # systemd
 ```
 
 To restore on a new server, unpack the archive into an empty data directory before the first start: `unzip backup.zip -d data`. With Docker, run the `chown` command from the Docker section again afterwards.
@@ -78,7 +85,7 @@ These figures are the process RSS. About half of it is the executable itself, wh
 
 Use `/admin` to manage cards and their icons, probes, notifications, and settings, to import settings with a preview of the changes, and to download backups. Saved changes apply immediately, with no restart.
 
-Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `HOMEWATCH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
+Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `DUCTDASH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
 ## Telegram notifications
 
@@ -89,9 +96,9 @@ Without a password, anyone on your network can open the admin panel. Set one on 
 You can also use an environment variable, which keeps the token out of the database and backups:
 
 ```sh
-export HOMEWATCH_TG_URL='telegram://TOKEN@telegram?chats=123456789'
+export DUCTDASH_TG_URL='telegram://TOKEN@telegram?chats=123456789'
 ```
 
-In the YAML file, add a channel with `url: env:HOMEWATCH_TG_URL`, add a group that uses this channel, and list the group in the probe's `notify` field. For a full example with quiet hours and reminders, see `internal/yamlio/testdata/full.yaml`.
+In the YAML file, add a channel with `url: env:DUCTDASH_TG_URL`, add a group that uses this channel, and list the group in the probe's `notify` field. For a full example with quiet hours and reminders, see `internal/yamlio/testdata/full.yaml`.
 
 After importing from the command line, restart `serve`. Imports made in the admin panel apply immediately. If a channel stops working, a banner appears on `/status`, and the reason is written to the log without the token.

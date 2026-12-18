@@ -26,7 +26,7 @@ const (
 	keyPassword        = "admin_password" // хеш или passwordNone
 )
 
-// passwordNone записывается, когда пароль убрали в админке: тогда HOMEWATCH_ADMIN_PASSWORD
+// passwordNone записывается, когда пароль убрали в админке: тогда DUCTDASH_ADMIN_PASSWORD
 // при следующем запуске его не вернёт.
 const passwordNone = "none"
 

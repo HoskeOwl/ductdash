@@ -120,7 +120,7 @@ func (e *env) addAlerts(t *testing.T) {
 	t.Helper()
 	if _, err := e.cfg.Update(context.Background(), func(s *config.Snapshot) error {
 		s.Channels = []config.Channel{{Name: "Семья", Type: "telegram", URL: "telegram://" + testToken + "@telegram?chats=111"},
-			{Name: "Окружение", Type: "telegram", URL: "env:HOMEWATCH_TG_URL"}}
+			{Name: "Окружение", Type: "telegram", URL: "env:DUCTDASH_TG_URL"}}
 		s.Groups = []config.Group{{Name: "Дом", Channels: []string{"Семья"}, Events: slices.Clone(config.Events)},
 			{Name: "Срочно", Channels: []string{"Семья", "Окружение"}, Events: []string{"down"}}}
 		for i := range s.Probes {
@@ -380,7 +380,7 @@ func TestCardOwnIcon(t *testing.T) {
 	}
 
 	// Новая карточка с чужим именем иконки файл соседней карточки не получает.
-	v := form("../homewatch.db")
+	v := form("../ductdash.db")
 	resp, body = e.upload(t, "/admin/cards", v, "", nil)
 	if resp.StatusCode == http.StatusSeeOther && strings.Contains(cardOf(t, e, "Облако").Icon, "..") {
 		t.Error("имя иконки от пользователя попало в настройки")

@@ -44,7 +44,7 @@ notifications:
   channels:
     - name: tg-me
       type: telegram
-      url: env:HOMEWATCH_TG_URL
+      url: env:DUCTDASH_TG_URL
   groups:
     - name: admin
       channels: [tg-me]

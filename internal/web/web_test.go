@@ -318,7 +318,7 @@ func TestStaticAndIcons(t *testing.T) {
 		{"/icons/card-1.svg", http.StatusOK},
 		{"/icons/card-2.svg", http.StatusNotFound},
 		{"/icons/secret.txt", http.StatusNotFound},
-		{"/icons/..%2Fhomewatch.db", http.StatusNotFound},
+		{"/icons/..%2Fductdash.db", http.StatusNotFound},
 		{"/nope", http.StatusNotFound},
 	}
 	for _, tt := range tests {

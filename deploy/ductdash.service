@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/ductdash serve
-Environment=HOMEWATCH_DATA=/var/lib/ductdash
+Environment=DUCTDASH_DATA=/var/lib/ductdash
 Environment=GOMEMLIMIT=40MiB
 EnvironmentFile=-/etc/ductdash/env
 DynamicUser=yes

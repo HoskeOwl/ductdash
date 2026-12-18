@@ -14,7 +14,7 @@
 {{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Add your first card</h2><p>Enter a name and a link, and choose an icon. The card will appear here and open the link when clicked.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Add card</a><a class="btn btn-secondary" href="/admin/import">Upload YAML</a></div></section>{{end}}
 
 {{/* Шапка страниц на телефоне, кроме главной: название и переключатель темы. */}}
-{{define "top-m"}}<header class="top-m"><a class="brand-m" href="/">Ductdash</a>{{template "theme-toggle" .}}</header>{{end}}
+{{define "top-m"}}<header class="top-m"><a class="brand-m" href="/"><img src="{{static "favicon.svg"}}" width="24" height="24" alt="">Ductdash</a>{{template "theme-toggle" .}}</header>{{end}}
 
 {{/* Плашка статуса: значок и слово, только цвета мало. */}}
 {{define "chip"}}<span class="chip chip-{{statusClass .}}">{{ui (statusIcon .) 11}}{{statusWord .}}</span>{{end}}

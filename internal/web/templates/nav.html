@@ -1,5 +1,5 @@
 {{define "nav-desktop"}}<nav id="nav" class="side" aria-label="Main menu"{{if .OOB}} hx-swap-oob="true"{{end}}>
-<a class="brand" href="/">Ductdash</a>
+<a class="brand" href="/"><img src="{{static "favicon.svg"}}" width="28" height="28" alt="">Ductdash</a>
 <a class="nav-link" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}>{{ui "nav-dashboard" 20}}Homepage</a>
 <a class="nav-link" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}>{{ui "nav-monitoring" 20}}Monitoring<span class="badge-slot" sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></a>
 <a class="nav-link" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}>{{ui "nav-admin" 20}}Admin</a>

@@ -20,7 +20,7 @@ import (
 )
 
 // FileName — имя файла базы в каталоге данных.
-const FileName = "homewatch.db"
+const FileName = "ductdash.db"
 
 // readPool — размер пула соединений на чтение.
 const readPool = 4

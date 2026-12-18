@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ductdash
+Comment=Home server dashboard and monitoring
+Exec=sh -c "DUCTDASH_DATA=\\$HOME/.local/share/ductdash exec ductdash serve"
+Icon=ductdash
+Terminal=true
+Categories=Network;Monitor;

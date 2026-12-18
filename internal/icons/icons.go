@@ -79,7 +79,7 @@ func Valid(name string) bool {
 // Dir — каталог своих иконок внутри каталога данных.
 type Dir string
 
-// NewDir возвращает каталог $HOMEWATCH_DATA/icons.
+// NewDir возвращает каталог $DUCTDASH_DATA/icons.
 func NewDir(dataDir string) Dir { return Dir(filepath.Join(dataDir, "icons")) }
 
 // Path возвращает путь к своей иконке или false, если имя не из тех, что составляет сервер.
