@@ -564,7 +564,17 @@ func TestImport(t *testing.T) {
 		t.Fatal("применено по устаревшей разнице")
 	}
 	apply.Set("rev", field(body, "rev"))
+	wantText(t, body, "Импорт перезапишет настройки.", "Удалится: раздел «Данные»")
+
+	// Перезапись и удаление только после согласия.
 	resp, body = e.upload(t, "/admin/import", apply, "", nil)
+	wantStatus(t, resp, body, http.StatusOK)
+	wantText(t, body, "Перезаписать настройки?", "Прежние значения не сохранятся.", `name="confirm" value="1"`)
+	if len(e.cfg.Get().Probes) != 0 {
+		t.Fatal("применено без согласия")
+	}
+	apply.Set("confirm", "1")
+	resp, body = e.post(t, "/admin/import", apply)
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	if len(e.cfg.Get().Probes) == 0 {
 		t.Error("импорт не применён")
@@ -670,5 +680,16 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	s = e.cfg.Get()
 	if !slices.Contains(s.Probes[0].Notify, "Медиа") || len(s.Probes[len(s.Probes)-1].Notify) != 0 {
 		t.Errorf("состав группы: %v, %v", s.Probes[0].Notify, s.Probes[len(s.Probes)-1].Notify)
+	}
+}
+
+// TestImportOnlyAdds — если перезаписывать нечего, предупреждения нет.
+func TestImportOnlyAdds(t *testing.T) {
+	e := newEnv(t, "testdata/mockup.yaml", "")
+	yaml := []byte("version: 1\nprobes:\n  - {name: Новая, type: http, target: \"https://example.com\"}\n")
+	resp, body := e.upload(t, "/admin/import", url.Values{"mode": {"merge"}, "action": {"apply"}, "rev": {fmt.Sprint(e.cfg.Get().Rev)}}, "a.yaml", yaml)
+	wantStatus(t, resp, body, http.StatusSeeOther)
+	if len(e.cfg.Get().Probes) != 1 {
+		t.Error("проба не добавлена")
 	}
 }

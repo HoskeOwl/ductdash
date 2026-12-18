@@ -191,15 +191,7 @@ func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, 
 			c.Hidden = append(c.Hidden, HiddenField{k, f.Get(k)})
 		}
 	}
-	if isHTMX(r) {
-		// Форма осталась на месте с введёнными значениями, ответ открывается окном поверх неё.
-		w.Header().Set("HX-Retarget", "#dialog")
-		w.Header().Set("HX-Reswap", "innerHTML")
-		w.Header().Set("HX-Push-Url", "false")
-		h.fragment(w, r, "admin/confirm", "confirm", c)
-		return
-	}
-	h.Render.Render(w, r, http.StatusOK, "admin/confirm", "admin/settings", c)
+	h.confirmOver(w, r, "admin/settings", c)
 }
 
 // days — «30 дней» в родительном падеже: «старше 1 дня».

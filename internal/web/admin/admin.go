@@ -329,3 +329,17 @@ func quoted(names []string) string {
 	}
 	return strings.Join(out, ", ")
 }
+
+// confirmOver спрашивает подтверждение в ответ на отправку формы: окном поверх неё,
+// а без JavaScript отдельной страницей.
+func (h *Handler) confirmOver(w http.ResponseWriter, r *http.Request, active string, c Confirm) {
+	if isHTMX(r) {
+		// Форма осталась на месте с введёнными значениями, ответ открывается окном поверх неё.
+		w.Header().Set("HX-Retarget", "#dialog")
+		w.Header().Set("HX-Reswap", "innerHTML")
+		w.Header().Set("HX-Push-Url", "false")
+		h.fragment(w, r, "admin/confirm", "confirm", c)
+		return
+	}
+	h.Render.Render(w, r, http.StatusOK, "admin/confirm", active, c)
+}

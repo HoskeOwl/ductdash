@@ -44,6 +44,7 @@ type ImportView struct {
 	Changes []ChangeRow
 	Preview bool
 	Button  string // «Применить 4 изменения»
+	Warning string // что перезапишется и удалится; пусто — только добавления
 }
 
 // ChangeRow — строка разницы.
@@ -129,6 +130,14 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	in := yamlio.ToSnapshot(data.doc)
 	if f.Get("action") == "apply" {
 		rev := f.Get("rev")
+		// Прежние значения пропадут: без согласия не перезаписываем.
+		if cur := h.Config.Get(); fmt.Sprint(cur.Rev) == rev && f.Get("confirm") != "1" {
+			next := yamlio.Merge(cur, in, mode)
+			if lost := overwritten(yamlio.Diff(cur, next)); lost != "" && config.Validate(next) == nil {
+				h.confirmImport(w, r, lost, []HiddenField{{"ref", ref}, {"rev", rev}, {"mode", string(mode)}, {"action", "apply"}, {"confirm", "1"}})
+				return
+			}
+		}
 		_, err := h.update(r.Context(), func(s *config.Snapshot) error {
 			if fmt.Sprint(s.Rev) != rev {
 				return errStale
@@ -153,9 +162,11 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	cur := h.Config.Get()
 	next := yamlio.Merge(cur, in, mode)
 	v.File, v.Ref, v.Rev, v.Preview = data.name, ref, cur.Rev, true
-	for _, c := range yamlio.Diff(cur, next) {
+	diff := yamlio.Diff(cur, next)
+	for _, c := range diff {
 		v.Changes = append(v.Changes, changeRow(c))
 	}
+	v.Warning = overwritten(diff)
 	n := len(v.Changes)
 	v.Button = fmt.Sprintf("Применить %d %s", n, public.Plural(n, "изменение", "изменения", "изменений"))
 	var ve config.ValidationError
@@ -168,6 +179,43 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("HX-Push-Url", "false")
 	h.Render.Render(w, r, http.StatusOK, pageImport, "admin/import", v)
+}
+
+// lostLimit — сколько названий перечислять в предупреждении, остальные считаются.
+const lostLimit = 5
+
+// overwritten описывает, что импорт перезапишет и удалит: «Перезапишется: Проба NAS. Удалится: Карточка Почта.»
+func overwritten(diff []yamlio.Change) string {
+	names := map[string][]string{}
+	for _, c := range diff {
+		names[c.Op] = append(names[c.Op], lowerFirst(changeRow(c).What))
+	}
+	var out []string
+	for _, x := range []struct{ op, word string }{{"change", "Перезапишется"}, {"remove", "Удалится"}} {
+		list := names[x.op]
+		if len(list) == 0 {
+			continue
+		}
+		more := ""
+		if n := len(list) - lostLimit; n > 1 {
+			list, more = list[:lostLimit], fmt.Sprintf(" и ещё %d", n)
+		}
+		out = append(out, x.word+": "+strings.Join(list, ", ")+more+".")
+	}
+	return strings.Join(out, " ")
+}
+
+func lowerFirst(s string) string {
+	for i, r := range s {
+		return strings.ToLower(string(r)) + s[i+len(string(r)):]
+	}
+	return s
+}
+
+func (h *Handler) confirmImport(w http.ResponseWriter, r *http.Request, lost string, hidden []HiddenField) {
+	c := Confirm{Title: "Перезаписать настройки?", Text: lost + " Прежние значения не сохранятся.",
+		Action: "/admin/import", Button: "Перезаписать", Back: "/admin/import", Hidden: hidden}
+	h.confirmOver(w, r, "admin/import", c)
 }
 
 func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
