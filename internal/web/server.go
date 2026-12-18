@@ -59,6 +59,7 @@ type Options struct {
 	Tracker   Tracker
 	Scheduler Runner
 	Alerts    public.AlertSource // инциденты и сбои доставки для баннеров
+	Stats     public.StatsSource // статистика, инциденты и сроки доменов
 	Admin     AdminOptions
 	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
 	DevDir string
@@ -72,6 +73,7 @@ type AdminOptions struct {
 	Chats      admin.ChatFinder
 	Getenv     func(string) string
 	WakeOutbox func()
+	Cleanup    func()
 	Go         func(func(ctx context.Context))
 	TempDir    string
 }
@@ -95,7 +97,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		return nil, err
 	}
 	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
-		Tracker: o.Tracker, Subs: o.Tracker, Alerts: o.Alerts, Log: o.Log}
+		Tracker: o.Tracker, Subs: o.Tracker, Alerts: o.Alerts, Stats: o.Stats, Log: o.Log}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer, securityHeaders)
@@ -111,7 +113,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		a := o.Admin
 		adm := admin.New(admin.Options{Config: o.Config, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
 			Tracker: o.Tracker, NewProber: a.NewProber, Notifier: a.Notifier, Chats: a.Chats, Getenv: a.Getenv,
-			WakeOutbox: a.WakeOutbox, Go: a.Go, TempDir: a.TempDir})
+			WakeOutbox: a.WakeOutbox, Cleanup: a.Cleanup, Go: a.Go, TempDir: a.TempDir})
 		r.With(withPrefs(o.Config)).Route("/admin", func(r chi.Router) { adm.Routes(r, middleware.Timeout(requestTimeout)) })
 	}
 	r.Group(func(r chi.Router) {
@@ -124,8 +126,10 @@ func NewHandler(o Options) (http.Handler, error) {
 			r.Use(withPrefs(o.Config))
 			r.Get("/", pub.Dashboard)
 			r.Get("/status", pub.Status)
+			r.Get("/probes/{id}", pub.Probe)
 			r.Get("/fragments/probes/{id}", pub.ProbeRow)
 		})
+		r.Get("/api/v1/status", pub.API)
 	})
 	return r, nil
 }

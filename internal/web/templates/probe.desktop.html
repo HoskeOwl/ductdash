@@ -1,0 +1,8 @@
+{{define "title"}}{{.Data.Name}}{{end}}
+
+{{define "content"}}{{template "probe-page" .Data}}
+{{template "reload" .}}{{end}}
+
+{{define "probe-checks"}}<div class="table-wrap"><table class="t t-checks" aria-label="Последние проверки"><thead><tr><th scope="col">Время</th><th scope="col">Результат</th><th scope="col" class="num">Код</th><th scope="col" class="num">Отклик</th><th scope="col">Ошибка</th></tr></thead><tbody>
+{{range .}}<tr><th scope="row">{{.Time}}</th><td>{{template "check-chip" .}}</td><td class="num">{{.Code}}</td><td class="num">{{.Latency}}</td><td class="wrap">{{.Error}}</td></tr>
+{{end}}</tbody></table></div>{{end}}

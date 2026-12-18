@@ -34,8 +34,7 @@ type Store interface {
 	RecentNotifications(ctx context.Context, limit int) ([]store.RecentNotification, error)
 	ClearChannelFailure(ctx context.Context, channelID int64, now time.Time) error
 	SetPassword(ctx context.Context, hash string) error
-	CountOlder(ctx context.Context, c store.Cutoffs) (results, incidents int64, err error)
-	Purge(ctx context.Context, c store.Cutoffs) error
+	CountOlder(ctx context.Context, c store.Cutoffs) (store.Counts, error)
 	Size() int64
 	Backup(ctx context.Context, dst string) error
 }
@@ -68,6 +67,8 @@ type Options struct {
 	Getenv    func(string) string
 	// WakeOutbox просит отправителя разобрать очередь сразу.
 	WakeOutbox func()
+	// Cleanup просит удалить данные старше новых сроков хранения, не дожидаясь часовой задачи.
+	Cleanup func()
 	// Go запускает долгую работу, которая завершается по контексту при остановке сервиса.
 	Go func(func(ctx context.Context))
 	// TempDir — каталог для временной копии базы при бэкапе.
@@ -86,6 +87,9 @@ type Handler struct {
 func New(o Options) *Handler {
 	if o.WakeOutbox == nil {
 		o.WakeOutbox = func() {}
+	}
+	if o.Cleanup == nil {
+		o.Cleanup = func() {}
 	}
 	if o.Getenv == nil {
 		o.Getenv = func(string) string { return "" }

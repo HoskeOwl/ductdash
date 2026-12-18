@@ -32,7 +32,7 @@ const (
 )
 
 // partials — файлы с общими блоками, которые входят в каждую страницу.
-var partials = []string{"layout.html", "nav.html", "parts.html"}
+var partials = []string{"layout.html", "nav.html", "parts.html", "probe_parts.html"}
 
 // fragments — фрагменты в двух вариантах разметки (<имя>.desktop.html, <имя>.mobile.html).
 // Входят в каждую страницу в варианте запроса и рисуются отдельно для SSE.

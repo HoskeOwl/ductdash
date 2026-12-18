@@ -13,6 +13,8 @@ const (
 	KindDegraded = "degraded"
 	KindReminder = "reminder"
 	KindDigest   = "digest" // сводка в конце тихих часов
+	KindCert     = "cert"   // истекает сертификат
+	KindDomain   = "domain" // истекает регистрация домена
 	KindTest     = "test"   // проверка канала из админки
 )
 

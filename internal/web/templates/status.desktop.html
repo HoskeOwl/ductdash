@@ -7,12 +7,13 @@
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}
-<div class="table-wrap"><table class="t" aria-label="Статистика проб"><thead><tr><th scope="col" class="col-name">Проба</th><th scope="col" class="col-status">Статус</th><th scope="col" class="num">Последний отклик</th></tr></thead>
+<div class="table-wrap"><table class="t t-status" aria-label="Статистика проб"><thead><tr><th scope="col" class="col-name">Проба</th><th scope="col" class="col-status">Статус</th><th scope="col" class="num">Аптайм 24 ч</th><th scope="col" class="num">7 дней</th><th scope="col" class="num">30 дней</th><th scope="col" class="num">Среднее</th><th scope="col" class="num">p95</th><th scope="col" class="num">Инциденты 30 д</th><th scope="col" class="num">Сертификат</th><th scope="col" class="num">Домен</th></tr></thead>
 <tbody>
 {{- range .Rows}}
 {{template "probe-row" .}}
 {{- end}}
 </tbody></table></div>
+{{template "terms-note" .}}
 {{- end}}
 {{template "reload" $}}
 {{- end}}{{end}}

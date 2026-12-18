@@ -1,0 +1,8 @@
+{{define "title"}}{{.Data.Name}}{{end}}
+
+{{define "content"}}{{template "top-m" .}}<main class="main-m page-m">
+{{template "probe-page" .Data}}
+</main>
+{{template "reload" .}}{{end}}
+
+{{define "probe-checks"}}<ul class="checks-m" aria-label="Последние проверки">{{range .}}<li><strong>{{.Time}}</strong>{{template "check-chip" .}}<span class="check-note">{{.Note}}</span></li>{{end}}</ul>{{end}}

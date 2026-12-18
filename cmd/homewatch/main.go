@@ -22,6 +22,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/domains"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
@@ -153,6 +154,14 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		Silent: engine.Silent, Changed: tracker.Touch})
 	writer.SetAlerter(engine)
 	tracker.Init(snap.Probes, saved, clk.Now())
+	recent, err := st.RecentResults(ctx, state.RecentLimit)
+	if err != nil {
+		return err
+	}
+	tracker.SetRecent(recent)
+
+	maintainer := st.NewMaintainer(cfg.Get, clk, log)
+	domainChecker := domains.NewChecker(domains.Options{Store: st, Config: cfg.Get, Lookup: domains.NewClient(), Clock: clk, Log: log})
 
 	transports := probe.NewTransports()
 	defer transports.CloseIdle()
@@ -166,6 +175,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	// Сохранённая форма сразу меняет расписание проб и открытые страницы.
 	cfg.OnChange(func(s *config.Snapshot) {
 		sched.Update(s, func() { tracker.Sync(s.Probes, clk.Now()) })
+		domainChecker.Wake()
 	})
 	// Писатель останавливается после планировщика, чтобы дописать последние результаты.
 	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
@@ -178,6 +188,8 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	alertCtx, stopAlerts := context.WithCancel(ctx)
 	alerts.Go(func() { engine.Run(alertCtx) })
 	alerts.Go(func() { disp.Run(alertCtx) })
+	alerts.Go(func() { maintainer.Run(alertCtx) })
+	alerts.Go(func() { domainChecker.Run(alertCtx) })
 	defer func() {
 		stopSched()
 		<-schedDone
@@ -189,9 +201,9 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}()
 
 	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk,
-		Tracker: tracker, Scheduler: sched, Alerts: st,
+		Tracker: tracker, Scheduler: sched, Alerts: st, Stats: st,
 		Admin: web.AdminOptions{Store: st, NewProber: newProber, Notifier: notifier, Chats: notify.NewChatFinder(clk.Now),
-			Getenv: os.Getenv, WakeOutbox: disp.Wake, TempDir: dataDir(),
+			Getenv: os.Getenv, WakeOutbox: disp.Wake, Cleanup: maintainer.Wake, TempDir: dataDir(),
 			Go: func(fn func(context.Context)) { alerts.Go(func() { fn(alertCtx) }) }}}
 	if *dev {
 		if opts.DevDir, err = os.Getwd(); err != nil {

@@ -1,3 +1,5 @@
 {{/* Карточка пробы на телефоне. Тот же фрагмент приходит по SSE событием probe-{id}. */}}
-{{define "probe-row"}}<li id="probe-{{.ID}}" class="probe-m" sse-swap="probe-{{.ID}}" hx-target="this" hx-swap="outerHTML"><div class="probe-m-head"><a class="probe-m-name" href="/probes/{{.ID}}">{{.Name}}</a>{{template "chip" .Status}}</div>
-{{- if .HasData}}<div class="probe-m-line"><span class="muted">Последний отклик</span><span class="num">{{.Latency}}</span></div>{{end}}</li>{{end}}
+{{define "probe-row"}}<li id="probe-{{.ID}}" class="probe-m" sse-swap="probe-{{.ID}}" hx-target="this" hx-swap="outerHTML"><div class="probe-m-head"><a class="probe-m-name" href="/probes/{{.ID}}" hx-target="#content" hx-swap="innerHTML show:window:top">{{.Name}}</a>{{template "chip" .Status}}</div>
+{{- if .HasData}}<dl class="probe-m-stats"><div><dt>Аптайм 24 ч</dt><dd>{{.Day}}</dd></div><div><dt>7 дней</dt><dd>{{.Week}}</dd></div><div><dt>30 дней</dt><dd>{{.Month}}</dd></div><div><dt>Среднее</dt><dd>{{.Avg}}</dd></div><div><dt>p95</dt><dd>{{.P95}}</dd></div><div><dt>Инциденты 30 д</dt><dd>{{.Incidents}}</dd></div></dl>
+{{- if .Cert.Warn}}<div class="probe-m-line"><span class="muted">Сертификат истекает</span>{{template "term" .Cert}}</div>{{end}}
+{{- if .Domain.Warn}}<div class="probe-m-line"><span class="muted">Домен истекает</span>{{template "term" .Domain}}</div>{{end}}{{end}}</li>{{end}}

@@ -62,14 +62,18 @@ func (e *Engine) Run(ctx context.Context) {
 	}
 }
 
-// Tick ставит в очередь сводки, для которых закончились тихие часы, и наступившие напоминания.
+// Tick ставит в очередь сводки, для которых закончились тихие часы, наступившие напоминания
+// и предупреждения о сроках сертификатов и доменов.
 func (e *Engine) Tick(ctx context.Context) error {
 	snap, now := e.o.Config(), e.o.Clock.Now()
 	changed, err := e.o.Store.UpdateAlerts(ctx, func(tx *store.AlertTx) error {
 		if err := e.flushDeferred(ctx, tx, snap, now); err != nil {
 			return err
 		}
-		return e.remind(ctx, tx, snap, now)
+		if err := e.remind(ctx, tx, snap, now); err != nil {
+			return err
+		}
+		return e.expiry(ctx, tx, snap, now)
 	})
 	if changed {
 		e.o.Changed()

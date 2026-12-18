@@ -10,6 +10,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
@@ -17,6 +19,7 @@ import (
 type Tracker interface {
 	All() []state.ProbeView
 	Get(id int64) (state.ProbeView, bool)
+	Recent(id int64) []probe.Result
 	Attention() int
 }
 
@@ -26,35 +29,38 @@ type StatusView struct {
 	Banners []Banner
 	Rows    []Row
 	Empty   bool
+	// CertDays и DomainDays — за сколько дней приходят предупреждения, для строки под таблицей.
+	CertDays, DomainDays int
 }
 
 // Row — строка мониторинга. Один и тот же фрагмент для первой отрисовки и SSE.
 type Row struct {
-	ID      int64
-	Name    string
-	Status  state.Status
-	Latency string // «38 мс», «1,9 с» или «—»
+	ID     int64
+	Name   string
+	Status state.Status
 	// HasData — проба уже проверялась: на телефоне показываются показатели.
 	HasData bool
+	Metrics
+	Incidents string // «2 · 17 мин»
+	Cert      Term
+	Domain    Term
 }
 
 // statusOrder — порядок на /status из design.md: Недоступен, Медленно, Нет данных, На паузе, Работает.
 var statusOrder = map[state.Status]int{state.Down: 0, state.Degraded: 1, state.Unknown: 2, state.Paused: 3, state.Up: 4}
 
-// NewRow собирает строку из состояния пробы.
-func NewRow(p state.ProbeView) Row {
-	r := Row{ID: p.ProbeID, Name: p.Name, Status: p.Status, Latency: "—", HasData: p.Status != state.Unknown}
-	if p.LastLatency != nil {
-		r.Latency = FormatLatency(*p.LastLatency)
-	}
-	return r
+// NewRow собирает строку из состояния пробы, её настроек и статистики.
+func NewRow(p state.ProbeView, info ProbeInfo, now time.Time) Row {
+	return Row{ID: p.ProbeID, Name: p.Name, Status: p.Status, HasData: p.Status != state.Unknown || info.Stats.Month.Total > 0,
+		Metrics: newMetrics(info), Incidents: incidentsCell(info),
+		Cert: certTerm(p, info, now), Domain: domainTerm(info, now)}
 }
 
 // BuildStatus собирает страницу мониторинга: сначала проблемные, внутри группы по алфавиту.
-func BuildStatus(probes []state.ProbeView) StatusView {
+func BuildStatus(probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
 	v := StatusView{Empty: len(probes) == 0, Summary: Summary(probes)}
 	for _, p := range probes {
-		v.Rows = append(v.Rows, NewRow(p))
+		v.Rows = append(v.Rows, row(p))
 	}
 	sort.SliceStable(v.Rows, func(i, j int) bool {
 		a, b := v.Rows[i], v.Rows[j]
@@ -132,7 +138,8 @@ func FormatLatency(d time.Duration) string {
 
 // Status — страница мониторинга.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
-	v := BuildStatus(h.Tracker.All())
+	v := BuildStatus(h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
+	v.CertDays, v.DomainDays = config.DefaultCertWarnDays, h.Config.Get().Settings.DomainWarn()
 	v.Banners = h.banners(r.Context())
 	h.Render.Render(w, r, http.StatusOK, "status", "status", v)
 }
@@ -149,7 +156,7 @@ func (h *Handler) ProbeRow(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	html, err := h.Render.Fragment(r, "status", "probe-row", NewRow(p))
+	html, err := h.Render.Fragment(r, "status", "probe-row", h.row(r.Context(), p))
 	if err != nil {
 		http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
 		return

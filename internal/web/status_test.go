@@ -69,12 +69,12 @@ func TestStatusPage(t *testing.T) {
 			name: "десктоп",
 			want: []string{
 				"13 проб: 9 работают, 2 требуют внимания, 1 на паузе, 1 ещё не проверена",
-				`<table class="t" aria-label="Статистика проб">`,
+				`<table class="t t-status" aria-label="Статистика проб">`,
 				`sse-connect="/events"`, `hx-ext="sse"`, "js/htmx-ext-sse.min.js",
 				`sse-swap="probe-` + strconv.FormatInt(e.probeID(t, "Vaultwarden"), 10) + `" hx-target="this" hx-swap="outerHTML"`,
 				`<span class="badge">`, `2<span class="sr"> требуют внимания</span>`,
 				`<span class="chip chip-down">`, "Недоступен", "Медленно", "Нет данных", "На паузе", "Работает",
-				"1,9 с", "38 мс", `href="/admin/probes"`, `aria-current="page">`,
+				"Аптайм 24 ч", "Инциденты 30 д", "Предупреждения приходят за 14 и 30 дней.", `href="/admin/probes"`, `aria-current="page">`,
 			},
 			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant", "Immich", "Jellyfin", "NAS", "Бэкап-сервис", "Роутер"},
 			notWant: []string{"probes-m", "Полная версия"},
@@ -84,7 +84,7 @@ func TestStatusPage(t *testing.T) {
 			hdr:  map[string]string{"Cookie": "hw_view=mobile"},
 			want: []string{
 				`<ul class="probes-m" aria-label="Статистика проб">`, `<li id="probe-`, `<span class="badge-m">2`,
-				`<header class="top-m">`, "Последний отклик", "Полная версия",
+				`<header class="top-m">`, "Аптайм 24 ч", "Полная версия",
 			},
 			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant"},
 			notWant: []string{"<table"},
@@ -125,7 +125,7 @@ func TestStatusPage(t *testing.T) {
 	_, body = get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=mobile"})
 	li := body[strings.Index(body, ">Audiobookshelf</a>"):]
 	li = li[:strings.Index(li, "</li>")]
-	if strings.Contains(li, "probe-m-line") {
+	if strings.Contains(li, "probe-m-stats") {
 		t.Error("у непроверенной пробы есть показатели")
 	}
 }

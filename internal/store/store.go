@@ -61,6 +61,10 @@ func Open(ctx context.Context, path string) (*Store, error) {
 func dsn(path string, readOnly bool) string {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
+	if !readOnly {
+		// Только до journal_mode: он создаёт файл, после этого режим меняет лишь VACUUM.
+		q.Add("_pragma", "auto_vacuum(INCREMENTAL)")
+	}
 	q.Add("_pragma", "journal_mode(WAL)")
 	q.Add("_pragma", "synchronous(NORMAL)")
 	q.Add("_pragma", "foreign_keys(ON)")
@@ -92,12 +96,6 @@ func (s *Store) migrate(ctx context.Context) error {
 	var version int
 	if err := s.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
 		return fmt.Errorf("версия схемы: %w", err)
-	}
-	if version == 0 {
-		// auto_vacuum можно включить только до создания таблиц.
-		if _, err := s.w.ExecContext(ctx, "PRAGMA auto_vacuum = INCREMENTAL"); err != nil {
-			return fmt.Errorf("auto_vacuum: %w", err)
-		}
 	}
 	files, err := fs.Glob(migrations.FS, "*.sql")
 	if err != nil {
@@ -133,6 +131,24 @@ func (s *Store) migrate(ctx context.Context) error {
 			return fmt.Errorf("миграция %s: %w", f, err)
 		}
 		version = n
+	}
+	return s.enableAutoVacuum(ctx)
+}
+
+// enableAutoVacuum один раз перестраивает базу, созданную до этапа 5: в ней auto_vacuum не включился,
+// и очистка не уменьшала бы файл.
+func (s *Store) enableAutoVacuum(ctx context.Context) error {
+	var mode int
+	if err := s.w.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
+		return fmt.Errorf("auto_vacuum: %w", err)
+	}
+	if mode != 0 {
+		return nil
+	}
+	// Соединение уже просило INCREMENTAL в dsn, VACUUM применяет это к файлу.
+	// Неудача не мешает работать: базу мог занять другой процесс или не хватило места на копию.
+	if _, err := s.w.ExecContext(ctx, "VACUUM"); err != nil && ctx.Err() != nil {
+		return fmt.Errorf("auto_vacuum: %w", err)
 	}
 	return nil
 }

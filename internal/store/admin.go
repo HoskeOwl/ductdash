@@ -85,72 +85,104 @@ func (s *Store) ClearChannelFailure(ctx context.Context, channelID int64, now ti
 // Cutoffs — границы хранения: более старые строки удаляются. Нулевое время — не трогать.
 type Cutoffs struct {
 	Results   time.Time
+	Hourly    time.Time
 	Incidents time.Time
 }
 
-// purgeChunk — сколько строк удаляется за одну транзакцию, чтобы не держать запись надолго.
-const purgeChunk = 10000
+// Counts — сколько строк удаляется: проверки, почасовые сводки, закрытые инциденты.
+type Counts struct{ Results, Hourly, Incidents int64 }
 
-// CountOlder считает строки, которые удалит Purge: проверки и закрытые инциденты.
-func (s *Store) CountOlder(ctx context.Context, c Cutoffs) (results, incidents int64, err error) {
-	if !c.Results.IsZero() {
-		if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM results WHERE ts < ?", c.Results.Unix()).Scan(&results); err != nil {
-			return 0, 0, fmt.Errorf("подсчёт старых проверок: %w", err)
+const (
+	// purgeChunk — сколько строк удаляется за одну транзакцию, чтобы не держать запись надолго.
+	purgeChunk = 10000
+	// vacuumChunk — сколько страниц возвращается файловой системе за одну транзакцию.
+	vacuumChunk = 2000
+)
+
+// CountOlder считает строки, которые удалит Purge.
+func (s *Store) CountOlder(ctx context.Context, c Cutoffs) (n Counts, err error) {
+	for _, q := range []struct {
+		before time.Time
+		query  string
+		n      *int64
+	}{
+		{c.Results, "SELECT count(*) FROM results WHERE ts < ?", &n.Results},
+		{c.Hourly, "SELECT count(*) FROM results_hourly WHERE hour < ?", &n.Hourly},
+		{c.Incidents, "SELECT count(*) FROM incidents WHERE ended_at < ?", &n.Incidents},
+	} {
+		if q.before.IsZero() {
+			continue
+		}
+		if err := s.r.QueryRowContext(ctx, q.query, q.before.Unix()).Scan(q.n); err != nil {
+			return Counts{}, fmt.Errorf("подсчёт старых данных: %w", err)
 		}
 	}
-	if !c.Incidents.IsZero() {
-		if err := s.r.QueryRowContext(ctx, "SELECT count(*) FROM incidents WHERE ended_at < ?", c.Incidents.Unix()).Scan(&incidents); err != nil {
-			return 0, 0, fmt.Errorf("подсчёт старых инцидентов: %w", err)
-		}
-	}
-	return results, incidents, nil
+	return n, nil
 }
 
-// Purge удаляет старые строки порциями. Вместе с инцидентом удаляется история его уведомлений.
-// Открытые инциденты не удаляются.
-func (s *Store) Purge(ctx context.Context, c Cutoffs) error {
-	del := func(q string, args ...any) error {
+// Purge удаляет старые строки порциями: между ними успевают записаться результаты проверок.
+// Вместе с инцидентом удаляется история его уведомлений. Открытые инциденты не удаляются.
+func (s *Store) Purge(ctx context.Context, c Cutoffs) (n Counts, err error) {
+	del := func(total *int64, q string, args ...any) error {
 		for {
 			res, err := s.w.ExecContext(ctx, q, append(args, purgeChunk)...)
 			if err != nil {
 				return err
 			}
-			if n, err := res.RowsAffected(); err != nil || n < purgeChunk {
+			k, err := res.RowsAffected()
+			*total += k
+			if err != nil || k < purgeChunk {
 				return err
 			}
 		}
 	}
-	if !c.Results.IsZero() {
-		// Ключ таблицы — (probe_id, ts), поэтому удаляем по пробам: так запрос идёт по ключу.
-		rows, err := s.r.QueryContext(ctx, "SELECT id FROM probes")
-		if err != nil {
-			return fmt.Errorf("очистка проверок: %w", err)
-		}
-		var ids []int64
-		if err := scanAll(rows, func() error {
-			var id int64
-			err := rows.Scan(&id)
-			ids = append(ids, id)
-			return err
-		}); err != nil {
-			return fmt.Errorf("очистка проверок: %w", err)
-		}
-		for _, id := range ids {
-			if err := del(`DELETE FROM results WHERE probe_id = ? AND ts IN
+	// Ключ таблиц начинается с probe_id, поэтому удаляем по пробам: так запрос идёт по ключу.
+	ids, err := s.probeIDs(ctx)
+	if err != nil {
+		return n, fmt.Errorf("очистка: %w", err)
+	}
+	for _, id := range ids {
+		if !c.Results.IsZero() {
+			if err := del(&n.Results, `DELETE FROM results WHERE probe_id = ? AND ts IN
 				(SELECT ts FROM results WHERE probe_id = ? AND ts < ? ORDER BY ts LIMIT ?)`, id, id, c.Results.Unix()); err != nil {
-				return fmt.Errorf("очистка проверок: %w", err)
+				return n, fmt.Errorf("очистка проверок: %w", err)
+			}
+		}
+		if !c.Hourly.IsZero() {
+			if err := del(&n.Hourly, `DELETE FROM results_hourly WHERE probe_id = ? AND hour IN
+				(SELECT hour FROM results_hourly WHERE probe_id = ? AND hour < ? ORDER BY hour LIMIT ?)`, id, id, c.Hourly.Unix()); err != nil {
+				return n, fmt.Errorf("очистка сводок: %w", err)
 			}
 		}
 	}
 	if !c.Incidents.IsZero() {
-		if err := del("DELETE FROM incidents WHERE id IN (SELECT id FROM incidents WHERE ended_at < ? LIMIT ?)", c.Incidents.Unix()); err != nil {
-			return fmt.Errorf("очистка инцидентов: %w", err)
+		if err := del(&n.Incidents, "DELETE FROM incidents WHERE id IN (SELECT id FROM incidents WHERE ended_at < ? LIMIT ?)", c.Incidents.Unix()); err != nil {
+			return n, fmt.Errorf("очистка инцидентов: %w", err)
 		}
 	}
-	if _, err := s.w.ExecContext(ctx, "PRAGMA incremental_vacuum"); err != nil {
-		return fmt.Errorf("освобождение места: %w", err)
+	if err := s.vacuum(ctx); err != nil {
+		return n, fmt.Errorf("освобождение места: %w", err)
 	}
-	return nil
+	return n, nil
+}
+
+// vacuum возвращает свободные страницы файловой системе, тоже порциями.
+func (s *Store) vacuum(ctx context.Context) error {
+	free := func() (n int64, err error) {
+		err = s.w.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&n)
+		return n, err
+	}
+	n, err := free()
+	for err == nil && n > 0 {
+		if _, err = s.w.ExecContext(ctx, fmt.Sprintf("PRAGMA incremental_vacuum(%d)", vacuumChunk)); err != nil {
+			break
+		}
+		was := n
+		if n, err = free(); n >= was {
+			break // база без auto_vacuum
+		}
+	}
+	return err
 }
 
 // Size возвращает размер базы на диске вместе с журналом WAL.

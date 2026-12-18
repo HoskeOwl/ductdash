@@ -2,6 +2,7 @@ package state
 
 import (
 	"log/slog"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -38,6 +39,18 @@ type entry struct {
 	typ, target string
 	th          Thresholds
 	snap        Snapshot
+	recent      []probe.Result // последние проверки, старые сначала
+}
+
+// RecentLimit — сколько последних проверок каждой пробы держать в памяти.
+const RecentLimit = 50
+
+func (e *entry) remember(r probe.Result) {
+	if len(e.recent) >= RecentLimit {
+		n := copy(e.recent, e.recent[len(e.recent)-RecentLimit+1:])
+		e.recent = e.recent[:n]
+	}
+	e.recent = append(e.recent, r)
 }
 
 // NewTracker создаёт пустой трекер.
@@ -67,6 +80,25 @@ func (t *Tracker) Init(probes []config.Probe, saved []Snapshot, now time.Time) {
 	persist := t.persist
 	t.mu.Unlock()
 	save(persist, updates)
+}
+
+// SetRecent задаёт последние проверки, прочитанные из базы. Вызывается после Init, до запуска проб.
+func (t *Tracker) SetRecent(recent map[int64][]probe.Result) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for id, e := range t.probes {
+		e.recent = recent[id]
+	}
+}
+
+// Recent возвращает последние проверки пробы, старые сначала.
+func (t *Tracker) Recent(id int64) []probe.Result {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	if e, ok := t.probes[id]; ok {
+		return slices.Clone(e.recent)
+	}
+	return nil
 }
 
 // Sync применяет изменённые настройки к работающему трекеру. Состояние проб сохраняется,
@@ -126,6 +158,9 @@ func (t *Tracker) replace(probes []config.Probe, now time.Time, prev func(config
 		}
 		next[p.ID] = &entry{name: p.Name, typ: p.Type, target: p.Target,
 			th: Thresholds{Fail: p.FailThreshold, OK: p.OKThreshold}, snap: s}
+		if old := t.probes[p.ID]; old != nil {
+			next[p.ID].recent = old.recent
+		}
 	}
 	t.probes = next
 	return updates
@@ -139,11 +174,10 @@ func (t *Tracker) Record(r probe.Result) *Transition {
 		t.mu.Unlock()
 		return nil
 	}
-	before := e.snap
+	e.remember(r)
 	var tr *Transition
 	e.snap, tr = Step(e.snap, e.th, r)
 	snap, name, persist := e.snap, e.name, t.persist
-	changed := tr != nil || !sameLatency(before.LastLatency, snap.LastLatency)
 	t.mu.Unlock()
 
 	if persist != nil {
@@ -153,17 +187,9 @@ func (t *Tracker) Record(r probe.Result) *Transition {
 	if tr != nil {
 		t.log.Info("смена состояния пробы", "probe", name, "id", r.ProbeID, "from", tr.From, "to", tr.To, "code", r.Code, "err", r.Err)
 	}
-	if changed {
-		t.notify(r.ProbeID, tr != nil)
-	}
+	// Даже без смены статуса меняются аптайм и список последних проверок.
+	t.notify(r.ProbeID, tr != nil)
 	return tr
-}
-
-func sameLatency(a, b *time.Duration) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
 }
 
 // ProbeView — состояние пробы для страницы.

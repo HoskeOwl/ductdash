@@ -94,7 +94,7 @@ func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusC
 		if !ok {
 			continue
 		}
-		row, err := h.Render.Fragment(r, "status", "probe-row", NewRow(p))
+		row, err := h.Render.Fragment(r, "status", "probe-row", h.row(r.Context(), p))
 		if err != nil {
 			return err
 		}

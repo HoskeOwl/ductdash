@@ -28,3 +28,8 @@
 
 {{/* Настройки изменились: страница запрашивает себя заново. На формах админки этого нет, чтобы не потерять ввод. */}}
 {{define "reload"}}<div hidden hx-get="{{.Path}}" hx-trigger="sse:reload" hx-target="#content" hx-swap="innerHTML"></div>{{end}}
+
+{{/* Сколько осталось до окончания срока. */}}
+{{define "term"}}{{if .Warn}}<span class="term">{{ui "status-degraded" 11}}{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
+
+{{define "terms-note"}}<p class="muted no-margin">Сертификат и домен: сколько осталось до окончания. Предупреждения приходят за {{.CertDays}} и {{.DomainDays}} дней.</p>{{end}}

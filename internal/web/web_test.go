@@ -40,16 +40,17 @@ func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, ic
 
 // env — сервер с трекером проб и подставными часами.
 type env struct {
-	srv     *httptest.Server
-	icons   icons.Dir
-	tracker *state.Tracker
-	clk     *clock.Fake
-	snap    *config.Snapshot
-	st      *store.Store
-	cfg     *config.Holder
-	sent    *sentMessages
-	chats   *fakeChats
-	bg      sync.WaitGroup // фоновые задачи админки
+	srv      *httptest.Server
+	icons    icons.Dir
+	tracker  *state.Tracker
+	clk      *clock.Fake
+	snap     *config.Snapshot
+	st       *store.Store
+	cfg      *config.Holder
+	sent     *sentMessages
+	chats    *fakeChats
+	cleanups int
+	bg       sync.WaitGroup // фоновые задачи админки
 }
 
 // newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
@@ -96,8 +97,8 @@ func newEnv(t *testing.T, fixture, theme string) *env {
 	e := &env{icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st, cfg: cfg, sent: &sentMessages{}, chats: &fakeChats{}}
 	cfg.OnChange(func(s *config.Snapshot) { tr.Sync(s.Probes, clk.Now()) })
 	h, err := NewHandler(Options{
-		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st,
-		Admin: AdminOptions{Store: st, Notifier: e.sent, Chats: e.chats, TempDir: dir, WakeOutbox: func() {},
+		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st, Stats: st,
+		Admin: AdminOptions{Store: st, Notifier: e.sent, Chats: e.chats, TempDir: dir, WakeOutbox: func() {}, Cleanup: func() { e.cleanups++ },
 			Getenv:    func(string) string { return "" },
 			NewProber: func(config.Probe) (probe.Prober, error) { return fixedProber{}, nil },
 			Go:        func(fn func(context.Context)) { e.bg.Go(func() { fn(ctx) }) }},

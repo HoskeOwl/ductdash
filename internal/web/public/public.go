@@ -29,7 +29,10 @@ type Handler struct {
 	Tracker Tracker
 	Subs    Subscriber
 	Alerts  AlertSource // nil — без баннеров
+	Stats   StatsSource // nil — без статистики
 	Log     *slog.Logger
+
+	cache statsCache
 }
 
 // Dashboard — главная: разделы и карточки-ссылки.

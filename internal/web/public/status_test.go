@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/state"
+	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
 func views(statuses ...state.Status) []state.ProbeView {
@@ -77,10 +78,49 @@ func TestBuildStatusOrder(t *testing.T) {
 		{Snapshot: state.Snapshot{ProbeID: 7, Status: state.Down}, Name: "Y"},
 	}
 	want := []int64{7, 6, 5, 4, 2, 3, 1}
-	v := BuildStatus(in)
+	v := BuildStatus(in, func(p state.ProbeView) Row { return NewRow(p, ProbeInfo{}, time.Time{}) })
 	for i, r := range v.Rows {
 		if r.ID != want[i] {
 			t.Fatalf("порядок %v, ожидалось %v", v.Rows, want)
+		}
+	}
+}
+
+func TestPercent(t *testing.T) {
+	tests := []struct {
+		ok, total int64
+		want      string
+	}{
+		{0, 0, "—"}, {10, 10, "100%"}, {0, 10, "0%"}, {1437, 1440, "99,79%"}, {99999, 100000, "99,99%"}, {1, 20, "5,00%"}, {999, 1000, "99,90%"},
+	}
+	for _, tt := range tests {
+		if got := Percent(store.Ratio{OK: tt.ok, Total: tt.total}); got != tt.want {
+			t.Errorf("Percent(%d/%d) = %q, нужно %q", tt.ok, tt.total, got, tt.want)
+		}
+	}
+}
+
+func TestTerms(t *testing.T) {
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		left time.Duration
+		want Term
+	}{
+		{61 * 24 * time.Hour, Term{"61 день", false}}, {14*24*time.Hour + time.Second, Term{"15 дней", false}},
+		{14 * 24 * time.Hour, Term{"14 дней", true}}, {time.Hour, Term{"1 день", true}}, {-time.Hour, Term{"истёк", true}},
+	}
+	for _, tt := range tests {
+		if got := newTerm(now.Add(tt.left), now, 14); got != tt.want {
+			t.Errorf("%v: %+v, нужно %+v", tt.left, got, tt.want)
+		}
+	}
+}
+
+func TestLasted(t *testing.T) {
+	for d, want := range map[time.Duration]string{30 * time.Second: "меньше минуты", 17 * time.Minute: "17 минут", time.Hour: "1 час",
+		125 * time.Minute: "2 часа 5 минут", 49 * time.Hour: "2 дня 1 час"} {
+		if got := lasted(d); got != want {
+			t.Errorf("%v: %q, нужно %q", d, got, want)
 		}
 	}
 }

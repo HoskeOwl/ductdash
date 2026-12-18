@@ -1,0 +1,179 @@
+package public
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/HoskeOwl/ductdash/internal/alert"
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/domains"
+	"github.com/HoskeOwl/ductdash/internal/state"
+	"github.com/HoskeOwl/ductdash/internal/store"
+)
+
+// statsTTL — сколько живут посчитанные агрегаты: открытие страниц не гоняет запросы по всей истории.
+const statsTTL = time.Minute
+
+// dash — показателя нет.
+const dash = "—"
+
+// StatsSource — статистика из базы.
+type StatsSource interface {
+	ProbeStats(ctx context.Context, now time.Time) (map[int64]store.Stats, error)
+	ProbeIncidents(ctx context.Context, probeID int64, since time.Time, limit int) ([]store.ProbeIncident, error)
+	Domains(ctx context.Context) ([]store.Domain, error)
+}
+
+type statsData struct {
+	stats   map[int64]store.Stats
+	domains map[string]store.Domain
+}
+
+type statsCache struct {
+	mu   sync.Mutex
+	at   time.Time
+	data statsData
+}
+
+// statsData возвращает агрегаты не старше минуты. Ошибка базы не ломает страницу: статусы видны и без них.
+func (h *Handler) statsData(ctx context.Context) statsData {
+	if h.Stats == nil {
+		return statsData{}
+	}
+	h.cache.mu.Lock()
+	defer h.cache.mu.Unlock()
+	now := h.Now()
+	if !h.cache.at.IsZero() && now.Sub(h.cache.at) < statsTTL && !now.Before(h.cache.at) {
+		return h.cache.data
+	}
+	stats, err := h.Stats.ProbeStats(ctx, now)
+	var list []store.Domain
+	if err == nil {
+		list, err = h.Stats.Domains(ctx)
+	}
+	if err != nil {
+		if ctx.Err() == nil {
+			h.Log.LogAttrs(ctx, slog.LevelError, "статистика мониторинга", slog.Any("err", err))
+		}
+		return h.cache.data
+	}
+	d := statsData{stats: stats, domains: make(map[string]store.Domain, len(list))}
+	for _, x := range list {
+		d.domains[x.Name] = x
+	}
+	h.cache.data, h.cache.at = d, now
+	return d
+}
+
+// ProbeInfo — настройки пробы и её статистика.
+type ProbeInfo struct {
+	Probe      config.Probe
+	Settings   config.Settings
+	Stats      store.Stats
+	DomainName string // пусто: срок домена не проверяется
+	Domain     store.Domain
+}
+
+func (h *Handler) info(ctx context.Context, id int64) ProbeInfo {
+	snap, data := h.Config.Get(), h.statsData(ctx)
+	in := ProbeInfo{Settings: snap.Settings, Stats: data.stats[id]}
+	for _, p := range snap.Probes {
+		if p.ID != id {
+			continue
+		}
+		in.Probe = p
+		if name, ok := domains.ForProbe(p); ok && !snap.Settings.DomainCheckOff {
+			in.DomainName, in.Domain = name, data.domains[name]
+		}
+	}
+	// Периоды длиннее срока хранения не показываются: данных за них нет.
+	if snap.Settings.HourlyDays() < 30 && snap.Settings.RawDays() < 30 {
+		in.Stats.Month = store.Ratio{}
+	}
+	return in
+}
+
+func (h *Handler) row(ctx context.Context, p state.ProbeView) Row {
+	return NewRow(p, h.info(ctx, p.ProbeID), h.Now())
+}
+
+// Metrics — аптайм и время отклика для строки мониторинга и страницы пробы.
+type Metrics struct {
+	Day, Week, Month string // «99,79%»
+	Avg, P95         string // «38 мс»
+}
+
+func newMetrics(in ProbeInfo) Metrics {
+	lat := func(d *time.Duration) string {
+		if d == nil {
+			return dash
+		}
+		return FormatLatency(*d)
+	}
+	s := in.Stats
+	return Metrics{Day: Percent(s.Day), Week: Percent(s.Week), Month: Percent(s.Month), Avg: lat(s.Avg), P95: lat(s.P95)}
+}
+
+// Percent — «99,79%». Округляет вниз: 100% бывает, только если неудач не было.
+func Percent(r store.Ratio) string {
+	switch {
+	case r.Total == 0:
+		return dash
+	case r.OK == r.Total:
+		return "100%"
+	case r.OK == 0:
+		return "0%"
+	}
+	n := r.OK * 10000 / r.Total
+	return fmt.Sprintf("%d,%02d%%", n/100, n%100)
+}
+
+// hasIncidents — инциденты за 30 дней можно показать: проба проверялась и срок хранения не короче.
+func hasIncidents(in ProbeInfo) bool {
+	return in.Settings.IncidentsDays() >= 30 && (in.Stats.Month.Total > 0 || in.Stats.Week.Total > 0 || in.Stats.Incidents.Count > 0)
+}
+
+func incidentsCell(in ProbeInfo) string {
+	switch i := in.Stats.Incidents; {
+	case !hasIncidents(in):
+		return dash
+	case i.Count == 0:
+		return "0"
+	default:
+		return fmt.Sprintf("%d · %s", i.Count, alert.HumanDuration(i.Total))
+	}
+}
+
+// Term — сколько осталось до окончания срока.
+type Term struct {
+	Text string // «12 дней», «истёк», «неизвестно» или «—»
+	Warn bool   // пора продлевать
+}
+
+func newTerm(until, now time.Time, warnDays int) Term {
+	n := alert.DaysLeft(until, now)
+	if n == 0 {
+		return Term{Text: "истёк", Warn: true}
+	}
+	return Term{Text: fmt.Sprintf("%d %s", n, Plural(n, "день", "дня", "дней")), Warn: n <= warnDays}
+}
+
+func certTerm(p state.ProbeView, in ProbeInfo, now time.Time) Term {
+	if p.CertUntil == nil {
+		return Term{Text: dash}
+	}
+	return newTerm(*p.CertUntil, now, alert.CertWarnDays(in.Probe))
+}
+
+func domainTerm(in ProbeInfo, now time.Time) Term {
+	switch {
+	case in.DomainName == "" || (in.Domain.CheckedAt == nil && in.Domain.ExpiresAt == nil):
+		return Term{Text: dash}
+	case in.Domain.ExpiresAt == nil:
+		return Term{Text: "неизвестно"}
+	}
+	return newTerm(*in.Domain.ExpiresAt, now, domains.WarnDays(in.Probe, in.Settings))
+}

@@ -575,6 +575,10 @@ func (h *Handler) probePause(pause bool) http.HandlerFunc {
 			h.fail(w, r, err)
 			return
 		}
+		if r.PostFormValue("back") == "probe" { // кнопка на странице пробы в мониторинге
+			seeOther(w, r, fmt.Sprintf("/probes/%d", id))
+			return
+		}
 		seeOther(w, r, fmt.Sprintf("/admin/probes/%d", id))
 	}
 }

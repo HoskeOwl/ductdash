@@ -139,17 +139,20 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 	if next.RawDays() < cur.Settings.RawDays() {
 		cut.Results = now.AddDate(0, 0, -next.RawDays())
 	}
+	if next.HourlyDays() < cur.Settings.HourlyDays() {
+		cut.Hourly = now.AddDate(0, 0, -next.HourlyDays())
+	}
 	if next.IncidentsDays() < cur.Settings.IncidentsDays() {
 		cut.Incidents = now.AddDate(0, 0, -next.IncidentsDays())
 	}
-	results, incidents, err := h.Store.CountOlder(r.Context(), cut)
+	old, err := h.Store.CountOlder(r.Context(), cut)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	purge := results+incidents > 0
+	purge := old != store.Counts{}
 	if purge && f.Get("confirm") != "1" {
-		h.confirmPurge(w, r, f, next, results, incidents)
+		h.confirmPurge(w, r, f, next, old)
 		return
 	}
 	if _, err := h.update(r.Context(), func(s *config.Snapshot) error {
@@ -162,28 +165,26 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if purge {
-		h.Go(func(ctx context.Context) {
-			if err := h.Store.Purge(ctx, cut); err != nil && ctx.Err() == nil {
-				h.Log.Error("очистка после смены срока хранения", "err", err)
-				return
-			}
-			h.Log.Info("старые данные удалены", "results", results, "incidents", incidents)
-		})
+		h.Cleanup()
 	}
 	seeOther(w, r, "/admin/settings?done=saved")
 }
 
-func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, next config.Settings, results, incidents int64) {
+func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, next config.Settings, old store.Counts) {
 	var parts []string
-	if results > 0 {
-		parts = append(parts, fmt.Sprintf("%s %s старше %s", thousands(results),
-			public.Plural(int(results%100), "проверка", "проверки", "проверок"), days(next.RawDays())))
+	add := func(n int64, one, few, many string, d int) {
+		if n > 0 {
+			parts = append(parts, fmt.Sprintf("%s %s старше %s", thousands(n), public.Plural(int(n%100), one, few, many), days(d)))
+		}
 	}
-	if incidents > 0 {
-		parts = append(parts, fmt.Sprintf("%s %s старше %s", thousands(incidents),
-			public.Plural(int(incidents%100), "инцидент", "инцидента", "инцидентов"), days(next.IncidentsDays())))
+	add(old.Results, "проверка", "проверки", "проверок", next.RawDays())
+	add(old.Hourly, "почасовая сводка", "почасовые сводки", "почасовых сводок", next.HourlyDays())
+	add(old.Incidents, "инцидент", "инцидента", "инцидентов", next.IncidentsDays())
+	list := parts[len(parts)-1]
+	if n := len(parts) - 1; n > 0 {
+		list = strings.Join(parts[:n], ", ") + " и " + list
 	}
-	c := Confirm{Title: "Удалить старые данные?", Text: "Удалятся: " + strings.Join(parts, " и ") + ". Вернуть их нельзя.",
+	c := Confirm{Title: "Удалить старые данные?", Text: "Удалятся: " + list + ". Вернуть их нельзя.",
 		Action: "/admin/settings", Button: "Сохранить и удалить", Back: "/admin/settings"}
 	f.Values.Set("confirm", "1")
 	for _, k := range []string{"title", "timezone", "theme", "interval", "domain_days", "domain_check", "raw", "hourly", "incidents", "confirm"} {

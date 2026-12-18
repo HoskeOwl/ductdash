@@ -45,15 +45,15 @@ func TestPurge(t *testing.T) {
 		}
 	}
 	cut := Cutoffs{Results: t0.AddDate(0, 0, -4).Add(-time.Hour), Incidents: t0}
-	res, inc, err := st.CountOlder(ctx, cut)
-	if err != nil || res != 5 || inc != 1 {
-		t.Fatalf("к удалению %d проверок, %d инцидентов, %v", res, inc, err)
+	n, err := st.CountOlder(ctx, cut)
+	if err != nil || n.Results != 5 || n.Incidents != 1 {
+		t.Fatalf("к удалению %+v, %v", n, err)
 	}
-	if err := st.Purge(ctx, cut); err != nil {
+	if _, err := st.Purge(ctx, cut); err != nil {
 		t.Fatal(err)
 	}
-	if res, inc, err = st.CountOlder(ctx, Cutoffs{Results: t0.Add(time.Hour), Incidents: t0}); err != nil || res != 5 || inc != 0 {
-		t.Errorf("осталось %d проверок, %d закрытых инцидентов, %v", res, inc, err)
+	if n, err = st.CountOlder(ctx, Cutoffs{Results: t0.Add(time.Hour), Incidents: t0}); err != nil || n.Results != 5 || n.Incidents != 0 {
+		t.Errorf("осталось %+v, %v", n, err)
 	}
 	var open int
 	if err := st.r.QueryRowContext(ctx, "SELECT count(*) FROM incidents").Scan(&open); err != nil || open != 1 {
