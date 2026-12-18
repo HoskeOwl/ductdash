@@ -43,6 +43,7 @@ type env struct {
 	tracker *state.Tracker
 	clk     *clock.Fake
 	snap    *config.Snapshot
+	st      *store.Store
 }
 
 // newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
@@ -87,14 +88,14 @@ func newEnv(t *testing.T, fixture, theme string) *env {
 	tr := state.NewTracker(log)
 	tr.Init(cfg.Get().Probes, nil, clk.Now())
 	h, err := NewHandler(Options{
-		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr,
+		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{srv: srv, icons: idir, tracker: tr, clk: clk, snap: cfg.Get()}
+	return &env{srv: srv, icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st}
 }
 
 var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

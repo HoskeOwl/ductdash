@@ -13,14 +13,17 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
 	_ "time/tzdata" // база часовых поясов внутри бинарника
 
+	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/scheduler"
 	"github.com/HoskeOwl/ductdash/internal/state"
@@ -38,6 +41,7 @@ const usage = `Использование:
   HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
   HOMEWATCH_DATA    каталог с базой и иконками (по умолчанию /data)
   HOMEWATCH_IMPORT  YAML для импорта при первом запуске с пустой базой
+  HOMEWATCH_TG_URL  telegram://TOKEN@telegram?chats=ID для канала с url: env:HOMEWATCH_TG_URL
 `
 
 func main() {
@@ -123,6 +127,14 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	tracker := state.NewTracker(log)
 	writer := st.NewResultWriter(clk, log)
 	tracker.SetPersister(writer)
+
+	// Алерты: инциденты пишутся вместе с состоянием пробы, сообщения уходят через outbox.
+	var disp *notify.Dispatcher
+	engine := alert.New(alert.Options{Store: st, Config: cfg.Get, Clock: clk, Log: log,
+		Changed: func() { disp.Wake(); tracker.Touch() }})
+	disp = notify.NewDispatcher(notify.DispatcherOptions{Queue: st, Notifier: notify.NewShoutrrr(), Clock: clk, Log: log,
+		Silent: engine.Silent, Changed: tracker.Touch})
+	writer.SetAlerter(engine)
 	tracker.Init(snap.Probes, saved, clk.Now())
 
 	transports := probe.NewTransports()
@@ -140,15 +152,22 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	schedCtx, stopSched := context.WithCancel(ctx)
 	schedDone := make(chan struct{})
 	go func() { defer close(schedDone); sched.Run(schedCtx, snap) }()
+	var alerts sync.WaitGroup
+	alertCtx, stopAlerts := context.WithCancel(ctx)
+	alerts.Go(func() { engine.Run(alertCtx) })
+	alerts.Go(func() { disp.Run(alertCtx) })
 	defer func() {
 		stopSched()
 		<-schedDone
 		stopWriter()
 		<-writerDone
+		// Начатые отправки завершаются, остальные сообщения уйдут из outbox после запуска.
+		stopAlerts()
+		alerts.Wait()
 	}()
 
 	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk,
-		Tracker: tracker, Scheduler: sched}
+		Tracker: tracker, Scheduler: sched, Alerts: st}
 	if *dev {
 		if opts.DevDir, err = os.Getwd(); err != nil {
 			return fmt.Errorf("рабочий каталог: %w", err)

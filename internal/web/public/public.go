@@ -2,6 +2,7 @@
 package public
 
 import (
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -27,6 +28,8 @@ type Handler struct {
 	Clock   clock.Clock
 	Tracker Tracker
 	Subs    Subscriber
+	Alerts  AlertSource // nil — без баннеров
+	Log     *slog.Logger
 }
 
 // Dashboard — главная: разделы и карточки-ссылки.

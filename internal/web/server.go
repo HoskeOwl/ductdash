@@ -54,6 +54,7 @@ type Options struct {
 	Clock     clock.Clock
 	Tracker   Tracker
 	Scheduler Runner
+	Alerts    public.AlertSource // инциденты и сбои доставки для баннеров
 	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
 	DevDir string
 }
@@ -77,7 +78,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		return nil, err
 	}
 	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
-		Tracker: o.Tracker, Subs: o.Tracker}
+		Tracker: o.Tracker, Subs: o.Tracker, Alerts: o.Alerts, Log: o.Log}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer, securityHeaders)

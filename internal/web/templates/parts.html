@@ -21,3 +21,7 @@
 
 {{/* Мониторинг без проб. */}}
 {{define "status-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую пробу</h2><p>Проба проверяет адрес сервиса по расписанию и показывает здесь его статус. Пробы настраиваются в админке или загружаются из YAML.</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Добавить пробу</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}
+
+{{/* Баннеры над таблицей проб. Тот же блок приходит по SSE событием banners. */}}
+{{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p><a href="{{.Link}}">{{.LinkText}}</a></div>
+{{end}}{{end}}

@@ -52,10 +52,27 @@ func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 	return out, nil
 }
 
+// Alerter обрабатывает смены состояний: инциденты и уведомления.
+type Alerter interface {
+	// HandleTransition вызывается в той же транзакции, в которой пишется состояние пробы:
+	// после рестарта состояние, инцидент и очередь сообщений всегда согласованы.
+	HandleTransition(ctx context.Context, tx *AlertTx, tr state.Transition) error
+	// Committed вызывается после фиксации транзакции, в которой были смены состояний.
+	Committed()
+}
+
+const (
+	// maxFlushTries — после стольких неудачных записей подряд смены состояний отбрасываются.
+	maxFlushTries = 10
+	// maxPending — сколько результатов держать в памяти, пока база не принимает запись.
+	maxPending = 5000
+)
+
 // ResultWriter копит результаты и пишет их пачкой раз в FlushInterval.
 // Смена состояния пишется сразу вместе со всем накопленным.
 type ResultWriter struct {
 	s    *Store
+	al   Alerter
 	clk  clock.Clock
 	log  *slog.Logger
 	in   chan state.Update
@@ -66,6 +83,9 @@ type ResultWriter struct {
 func (s *Store) NewResultWriter(clk clock.Clock, log *slog.Logger) *ResultWriter {
 	return &ResultWriter{s: s, clk: clk, log: log, in: make(chan state.Update, 256), done: make(chan struct{})}
 }
+
+// SetAlerter задаёт обработчик смен состояний. Вызывается до Run.
+func (w *ResultWriter) SetAlerter(a Alerter) { w.al = a }
 
 // Save ставит изменение в очередь. После остановки писателя изменения отбрасываются.
 func (w *ResultWriter) Save(u state.Update) {
@@ -110,6 +130,9 @@ func (w *ResultWriter) Run(ctx context.Context) {
 type batch struct {
 	results []probe.Result
 	states  map[int64]state.Snapshot
+	// transitions — смены состояний в порядке появления.
+	transitions []state.Transition
+	tries       int
 }
 
 func (b *batch) add(u state.Update) {
@@ -120,6 +143,9 @@ func (b *batch) add(u state.Update) {
 		b.states = map[int64]state.Snapshot{}
 	}
 	b.states[u.State.ProbeID] = u.State
+	if u.Transition != nil {
+		b.transitions = append(b.transitions, *u.Transition)
+	}
 }
 
 func (w *ResultWriter) flush(b *batch) {
@@ -129,14 +155,28 @@ func (w *ResultWriter) flush(b *batch) {
 	// Отдельный контекст: остаток дописывается и после отмены основного.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := w.s.writeBatch(ctx, b.results, b.states); err != nil {
-		w.log.Error("запись результатов проверок", "results", len(b.results), "err", err)
+	if err := w.s.writeBatch(ctx, b.results, b.states, b.transitions, w.al); err != nil {
+		b.tries++
+		w.log.Error("запись результатов проверок", "results", len(b.results), "transitions", len(b.transitions), "try", b.tries, "err", err)
+		// Пачка остаётся до следующей попытки: потерянная смена состояния — это потерянный алерт.
+		if n := len(b.results) - maxPending; n > 0 {
+			b.results = append(b.results[:0], b.results[n:]...)
+		}
+		if b.tries >= maxFlushTries && len(b.transitions) > 0 {
+			w.log.Error("смены состояний отброшены, уведомлений о них не будет", "transitions", len(b.transitions))
+			b.transitions, b.tries = nil, 0
+		}
+		return
 	}
-	b.results = b.results[:0]
+	if w.al != nil && len(b.transitions) > 0 {
+		w.al.Committed()
+	}
+	b.results, b.transitions, b.tries = b.results[:0], b.transitions[:0], 0
 	clear(b.states)
 }
 
-func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states map[int64]state.Snapshot) error {
+func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states map[int64]state.Snapshot,
+	transitions []state.Transition, al Alerter) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("начало транзакции: %w", err)
@@ -176,6 +216,14 @@ func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states m
 		if _, err := insState.ExecContext(ctx, id, string(sn.Status), sn.Since.Unix(), sn.FailStreak, sn.OKStreak,
 			sn.SlowStreak, lat, cert, id); err != nil {
 			return fmt.Errorf("запись состояния пробы %d: %w", id, err)
+		}
+	}
+	if al != nil {
+		a := &AlertTx{tx: tx}
+		for _, tr := range transitions {
+			if err := al.HandleTransition(ctx, a, tr); err != nil {
+				return fmt.Errorf("уведомления пробы %d: %w", tr.ProbeID, err)
+			}
 		}
 	}
 	if err := tx.Commit(); err != nil {

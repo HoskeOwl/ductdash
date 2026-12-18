@@ -23,6 +23,7 @@ type Tracker interface {
 // StatusView — данные страницы мониторинга.
 type StatusView struct {
 	Summary string
+	Banners []Banner
 	Rows    []Row
 	Empty   bool
 }
@@ -131,7 +132,9 @@ func FormatLatency(d time.Duration) string {
 
 // Status — страница мониторинга.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
-	h.Render.Render(w, r, http.StatusOK, "status", "status", BuildStatus(h.Tracker.All()))
+	v := BuildStatus(h.Tracker.All())
+	v.Banners = h.banners(r.Context())
+	h.Render.Render(w, r, http.StatusOK, "status", "status", v)
 }
 
 // ProbeRow — фрагмент одной строки мониторинга.

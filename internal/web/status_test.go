@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/probe"
+	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
 // probeID ищет id пробы по названию.
@@ -256,5 +257,46 @@ func TestEventsDown(t *testing.T) {
 			t.Errorf("%s: счётчик %s", tt.view, badge.data)
 		}
 		waitEvent(t, c, "summary", "1 требует внимания")
+	}
+}
+
+// TestBanners — баннер виден при открытии страницы, а новый приходит по SSE без перезагрузки.
+func TestBanners(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.srv.URL+"/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	c := readEvents(resp)
+	if ev := waitEvent(t, c, "banners", ""); ev.data != "" {
+		t.Errorf("баннеры без сбоев: %s", ev.data)
+	}
+
+	if _, err := e.st.UpdateAlerts(ctx, func(tx *store.AlertTx) error {
+		_, err := tx.CreateIncident(ctx, store.Incident{ProbeID: e.probeID(t, "Paperless"), Kind: store.IncidentDown,
+			StartedAt: e.clk.Now(), Cause: "<b>сбой</b>"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.tracker.Touch()
+	want := []string{`class="banner banner-down"`, "Paperless не отвечает меньше минуты.", "&lt;b&gt;сбой&lt;/b&gt;, три неудачи подряд."}
+	ev := waitEvent(t, c, "banners", want[1])
+	for _, view := range []string{"desktop", "mobile"} {
+		_, body := get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=" + view})
+		for _, w := range append(want, `sse-swap="banners"`) {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: нет %q", view, w)
+			}
+		}
+	}
+	for _, w := range want {
+		if !strings.Contains(ev.data, w) {
+			t.Errorf("SSE: нет %q в %s", w, ev.data)
+		}
 	}
 }

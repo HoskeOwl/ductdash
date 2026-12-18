@@ -26,6 +26,7 @@ type Subscriber interface {
 //	probe-{id}  готовый HTML строки мониторинга в варианте разметки этого подключения
 //	attention   содержимое счётчика в меню
 //	summary     строка под заголовком мониторинга
+//	banners     баннеры над таблицей: упавшие пробы и недоставленные уведомления
 //
 // При подключении сразу отправляется всё, чтобы после переподключения страница догнала изменения.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
@@ -44,7 +45,9 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	for i, p := range all {
 		ids[i] = p.ProbeID
 	}
-	if err := h.sendChanges(w, r, ids, true); err != nil {
+	// banners — что уже показано в этом подключении: повторно тот же HTML не шлём.
+	banners := noBanners
+	if err := h.sendChanges(w, r, ids, true, &banners); err != nil {
 		return
 	}
 	if err := rc.Flush(); err != nil {
@@ -61,10 +64,14 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
+			// В баннере стоит «не отвечает 3 минуты»: текст меняется и без событий.
+			if err := h.sendBanners(w, r, &banners); err != nil {
+				return
+			}
 			tick = h.Clock.NewTimer(heartbeat)
 		case <-sub.Changes():
 			ids, statusChanged := sub.Take()
-			if err := h.sendChanges(w, r, ids, statusChanged); err != nil {
+			if err := h.sendChanges(w, r, ids, statusChanged, &banners); err != nil {
 				return
 			}
 		}
@@ -74,7 +81,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusChanged bool) error {
+func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusChanged bool, banners *string) error {
 	for _, id := range ids {
 		p, ok := h.Tracker.Get(id)
 		if !ok {
@@ -98,7 +105,26 @@ func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusC
 	if err := writeEvent(w, "attention", badge); err != nil {
 		return err
 	}
-	return writeEvent(w, "summary", html.EscapeString(Summary(h.Tracker.All())))
+	if err := writeEvent(w, "summary", html.EscapeString(Summary(h.Tracker.All()))); err != nil {
+		return err
+	}
+	return h.sendBanners(w, r, banners)
+}
+
+// noBanners — в подключение ещё ничего не отправлялось.
+const noBanners = "\x00"
+
+// sendBanners отправляет баннеры, если они отличаются от last.
+func (h *Handler) sendBanners(w io.Writer, r *http.Request, last *string) error {
+	s, err := h.bannersHTML(r)
+	if err != nil {
+		return err
+	}
+	if s == *last {
+		return nil
+	}
+	*last = s
+	return writeEvent(w, "banners", s)
 }
 
 // writeEvent пишет событие SSE. Каждая строка данных идёт отдельным полем data.

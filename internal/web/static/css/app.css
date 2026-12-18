@@ -98,6 +98,15 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .chip-unknown { background: var(--info); }
 .chip-paused { background: var(--idle); }
 
+/* Мониторинг: баннеры сбоев и недоставки */
+.banners { display: flex; flex-direction: column; gap: 10px; }
+.banners:empty { display: none; }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--radius-lg); color: var(--on-status); }
+.banner-down { background: var(--down); }
+.banner-degraded { background: var(--degraded); }
+.banner p { margin: 0; flex: 1 1 240px; }
+.banner a { color: var(--on-status); font-weight: 600; }
+
 /* Мониторинг: таблица */
 .table-wrap { overflow-x: auto; border-radius: var(--radius-lg); background: var(--card); }
 .t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; }

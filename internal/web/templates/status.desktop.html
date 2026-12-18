@@ -3,6 +3,7 @@
 {{define "content"}}{{with .Data -}}
 <header class="page-head"><div><h1 class="page-title">Мониторинг</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
 <div class="actions"><a class="btn btn-secondary" href="/admin/probes">Настроить пробы</a></div></header>
+<div class="banners" sse-swap="banners" hx-target="this" hx-swap="innerHTML">{{template "banners" .Banners}}</div>
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}

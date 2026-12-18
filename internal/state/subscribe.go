@@ -32,6 +32,17 @@ func (s *Sub) push(id int64, statusChanged bool) {
 	s.pending[id] = struct{}{}
 	s.attention = s.attention || statusChanged
 	s.mu.Unlock()
+	s.signal()
+}
+
+func (s *Sub) touch() {
+	s.mu.Lock()
+	s.attention = true
+	s.mu.Unlock()
+	s.signal()
+}
+
+func (s *Sub) signal() {
 	select {
 	case s.c <- struct{}{}:
 	default:
@@ -59,5 +70,15 @@ func (t *Tracker) notify(id int64, statusChanged bool) {
 	defer t.mu.RUnlock()
 	for s := range t.subs {
 		s.push(id, statusChanged)
+	}
+}
+
+// Touch просит подписчиков перерисовать общие части страницы: баннеры, счётчик, сводку.
+// Нужен, когда меняются уведомления, а не сами пробы.
+func (t *Tracker) Touch() {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for s := range t.subs {
+		s.touch()
 	}
 }
