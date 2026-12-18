@@ -1,34 +1,44 @@
 # ductdash
-small self hosted homepage + monitoring
 
-## Запуск
+A small self-hosted homepage with uptime monitoring, in a single Go binary.
+
+- **Homepage** (`/`): cards that open your links.
+- **Monitoring** (`/status`): HTTP(S) and gRPC probes, incidents, and Telegram alerts.
+
+All data lives in one SQLite file, and everything is configured in the built-in admin panel. The interface is in Russian, so this document gives the original labels in parentheses.
+
+## Getting started
 
 ```sh
 CGO_ENABLED=0 go build ./cmd/ductdash
-export HOMEWATCH_DATA=./data            # база homewatch.db и свои иконки
-./ductdash import backup.yaml          # --mode=merge (по умолчанию) или replace
-./ductdash serve                       # http://localhost:8080, -dev читает шаблоны с диска
+export HOMEWATCH_DATA=./data     # holds the homewatch.db database and custom icons
+./ductdash import backup.yaml    # --mode=merge (default) or replace
+./ductdash serve                 # http://localhost:8080; -dev reads templates from disk
 ./ductdash export > backup.yaml
 ```
 
-Пример файла настроек: `internal/web/testdata/mockup.yaml` (карточки) и `internal/web/testdata/status.yaml` (пробы).
+The environment variables and the database file still use the project's former name, Homewatch.
 
-Мониторинг: `/status`. Пробы из настроек запускаются при старте `serve`, статусы приходят по SSE (`/events`) и сохраняются в базе, после рестарта восстанавливаются.
+Example settings files: `internal/web/testdata/mockup.yaml` (cards) and `internal/web/testdata/status.yaml` (probes).
 
-На `/status` у каждой пробы аптайм за 24 часа, 7 и 30 дней, среднее и p95, инциденты, сроки сертификата и домена. Нажатие на название открывает страницу пробы с последними проверками. То же в JSON для скриптов: `/api/v1/status`.
+## Monitoring
 
-Срок регистрации домена включается в форме пробы («Дополнительно»). Раз в сутки сервис спрашивает реестр по RDAP или WHOIS; IP-адреса и локальные имена наружу не отправляются. Старые данные удаляются раз в час по срокам хранения из «Настроек».
+Probes start together with `serve`. Open pages receive status changes over SSE (`/events`). Statuses are stored in the database and restored after a restart.
 
-## Установка на сервер
+For each probe, `/status` shows uptime over 24 hours, 7 days, and 30 days, average and p95 response times, incidents, and the certificate and domain expiry dates. Click a probe's name to see its latest checks. The same data is available to scripts as JSON at `/api/v1/status`.
+
+Domain expiry checks are turned on in the probe form, under "Advanced" («Дополнительно»). Once a day, the service queries the registry over RDAP or WHOIS. IP addresses and local names are never sent out. Old data is deleted hourly according to the retention periods in "Settings" («Настройки»).
+
+## Installing on a server
 
 ### Docker
 
 ```sh
-mkdir -p data && sudo chown -R 65532:65532 data   # контейнер работает от nonroot (uid 65532)
+mkdir -p data && sudo chown -R 65532:65532 data   # the container runs as nonroot (uid 65532)
 docker compose up -d --build                      # http://localhost:8080
 ```
 
-Токен для канала `env:HOMEWATCH_TG_URL` положите в файл `.env` рядом с `compose.yaml`. Состояние контейнера видно в `docker compose ps`: раз в 30 секунд его проверяет `ductdash healthcheck`.
+If a channel uses `env:HOMEWATCH_TG_URL`, put that variable in an `.env` file next to `compose.yaml`. `docker compose ps` shows the container's health, which `ductdash healthcheck` checks every 30 seconds.
 
 ### systemd
 
@@ -40,42 +50,48 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now ductdash
 ```
 
-База лежит в `/var/lib/ductdash`. Переменные окружения, в том числе `HOMEWATCH_TG_URL=...`, можно записать в `/etc/ductdash/env`.
+The database is stored in `/var/lib/ductdash`. Environment variables, including `HOMEWATCH_TG_URL=...`, can go in `/etc/ductdash/env`.
 
-### Бэкап и восстановление
+### Backup and restore
 
-Копия снимается на ходу. `.zip` — база вместе со своими иконками, любое другое имя — только база. То же скачивается в админке, «Импорт и бэкап». В копии бывают токены каналов, храните её как пароль.
+Backups are taken without stopping the server. A `.zip` file contains the database and custom icons; any other file name gives you the database only. You can also download the archive from the admin panel, under "Import and backup" («Импорт и бэкап»). A backup may contain channel tokens, so store it as carefully as a password.
 
 ```sh
-docker compose exec ductdash /ductdash backup /data/backup.zip                    # Docker, файл появится в ./data
+docker compose exec ductdash /ductdash backup /data/backup.zip                    # Docker: the file appears in ./data
 sudo HOMEWATCH_DATA=/var/lib/ductdash ductdash backup /root/ductdash-backup.zip   # systemd
 ```
 
-Чтобы развернуть копию на новом сервере, распакуйте архив в пустой каталог данных до первого запуска: `unzip backup.zip -d data`. Для Docker затем повторите `chown` из начала раздела.
+To restore on a new server, unpack the archive into an empty data directory before the first start: `unzip backup.zip -d data`. With Docker, run the `chown` command from the Docker section again afterwards.
 
-### Память
+### Memory usage
 
-Цель — 15–40 МБ на 30 пробах. Замер 18.12.2026, linux/amd64: 24 пробы HTTP и HTTPS и 5 gRPC успешные, одна HTTP лежит, интервал 60 с, в базе 10 дней истории, страница мониторинга открыта весь час, остальные страницы открывались в обоих вариантах разметки.
+The target is 15–40 MB with 30 probes. Measured on 18 December 2026 on linux/amd64 with a 60-second interval and 10 days of history in the database. Of the 30 probes, 24 HTTP(S) and 5 gRPC probes were succeeding and one HTTP probe was down. A client stayed connected to the live update stream for the whole hour, and the other pages were opened in both the desktop and mobile layouts.
 
-| Запуск | После старта | Через час | Пик |
+| Setup | After start | After one hour | Peak |
 | --- | --- | --- | --- |
-| Бинарник под systemd | 27 МБ | 38 МБ | 44 МБ |
-| Docker | 34 МБ | 40 МБ | 45 МБ |
+| Binary under systemd | 27 MB | 38 MB | 44 MB |
+| Docker | 34 MB | 40 MB | 45 MB |
 
-Это RSS процесса. Около половины — страницы самого бинарника, их система при нехватке памяти может вытеснить. Через час процесс держится у верхней границы цели, выше неё он поднимался ненадолго, во время бэкапа. Лимит контейнера и юнита — 64 МБ.
+These figures are the process RSS. About half of it is the executable itself, which the system can evict when memory runs low. After an hour, the process sits at the upper end of the target; it briefly went above it during a backup. Both the container and the systemd unit are limited to 64 MB.
 
-## Админка
+## Admin panel
 
-`/admin`: карточки и свои иконки, пробы, уведомления, импорт с показом разницы, бэкап, настройки. Сохранённое применяется сразу, без перезапуска.
+Use `/admin` to manage cards and their icons, probes, notifications, and settings, to import settings with a preview of the changes, and to download backups. Saved changes apply immediately, with no restart.
 
-Без пароля админку откроет любой в домашней сети. Задайте его на странице «Настройки» или при первом запуске через `HOMEWATCH_ADMIN_PASSWORD`; дальше переменная не действует, пароль меняется в админке.
+Without a password, anyone on your network can open the admin panel. Set one on the "Settings" («Настройки») page, or with `HOMEWATCH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
-## Уведомления в Telegram
+## Telegram notifications
 
-В админке: «Уведомления», «Добавить канал», токен от @BotFather, затем «Найти chatId»: напишите боту и выберите чат из списка. То же через переменную окружения, тогда токен не попадает в базу и бэкап:
+1. In the admin panel, open "Notifications" («Уведомления») and choose "Add channel" («Добавить канал»).
+2. Enter the bot token from @BotFather.
+3. Click "Find chatId" («Найти chatId»), send your bot a message, and pick the chat from the list.
+
+You can also use an environment variable, which keeps the token out of the database and backups:
 
 ```sh
 export HOMEWATCH_TG_URL='telegram://TOKEN@telegram?chats=123456789'
 ```
 
-В YAML добавьте канал с `url: env:HOMEWATCH_TG_URL`, группу с этим каналом и укажите группу в `notify` пробы. Полный пример с тихими часами и напоминаниями: `internal/yamlio/testdata/full.yaml`. После импорта из командной строки перезапустите `serve`, импорт в админке применяется сразу. Если канал не работает, на `/status` появится баннер, причина пишется в лог без токена.
+In the YAML file, add a channel with `url: env:HOMEWATCH_TG_URL`, add a group that uses this channel, and list the group in the probe's `notify` field. For a full example with quiet hours and reminders, see `internal/yamlio/testdata/full.yaml`.
+
+After importing from the command line, restart `serve`. Imports made in the admin panel apply immediately. If a channel stops working, a banner appears on `/status`, and the reason is written to the log without the token.
