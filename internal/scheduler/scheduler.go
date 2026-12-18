@@ -7,6 +7,7 @@ import (
 	"context"
 	"log/slog"
 	"math/rand/v2"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,6 +20,9 @@ import (
 
 // DefaultConcurrency — сколько проверок идёт одновременно.
 const DefaultConcurrency = 8
+
+// updateSpread — на какое время растягиваются первые проверки после изменения настроек.
+const updateSpread = 3 * time.Second
 
 // Recorder принимает результаты проверок.
 type Recorder interface {
@@ -44,6 +48,11 @@ type Scheduler struct {
 	o       Options
 	sem     chan struct{}
 	running atomic.Bool
+
+	mu      sync.Mutex
+	ctx     context.Context // nil до Run
+	tasks   map[int64]*task
+	pending *config.Snapshot // снапшот, который пришёл до Run
 }
 
 // New создаёт планировщик.
@@ -62,19 +71,93 @@ func New(o Options) *Scheduler {
 			return time.Duration(rand.Int64N(int64(d)))
 		}
 	}
-	return &Scheduler{o: o, sem: make(chan struct{}, o.Concurrency)}
+	return &Scheduler{o: o, sem: make(chan struct{}, o.Concurrency), tasks: map[int64]*task{}}
 }
 
 // Running сообщает, что планировщик запущен. Нужен для /healthz.
 func (s *Scheduler) Running() bool { return s.running.Load() }
 
+// task — запущенная проба.
+type task struct {
+	spec   spec
+	cancel context.CancelFunc
+	done   chan struct{}
+	closer probe.Closer
+}
+
+// spec — настройки, от которых зависит проверка. Название, группы и пороги в неё не входят:
+// их читают трекер и алерты, перезапускать пробу из-за них не нужно.
+type spec struct {
+	typ, target       string
+	interval, timeout time.Duration
+	http              *config.HTTPSpec
+	grpc              *config.GRPCSpec
+}
+
+func specOf(snap *config.Snapshot, p config.Probe) spec {
+	return spec{typ: p.Type, target: p.Target, interval: snap.ProbeInterval(p),
+		timeout: time.Duration(p.TimeoutMS) * time.Millisecond, http: p.HTTP, grpc: p.GRPC}
+}
+
 // Run запускает активные пробы из снапшота и ждёт отмены ctx.
 // Возвращается, когда все горутины проб завершились.
 func (s *Scheduler) Run(ctx context.Context, snap *config.Snapshot) {
-	var wg sync.WaitGroup
-	var closers []probe.Closer
+	s.mu.Lock()
+	s.ctx = ctx
+	// Update мог прийти раньше Run: тогда снапшот при запуске уже устарел.
+	if s.pending != nil {
+		snap, s.pending = s.pending, nil
+	}
+	s.start(snap, s.o.Jitter)
+	s.running.Store(true)
+	s.mu.Unlock()
+	s.o.Log.Info("планировщик запущен", "probes", len(snap.Probes))
+
+	<-ctx.Done()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stop(func(int64, *task) bool { return true })
+	s.running.Store(false)
+}
+
+// Update применяет новые настройки: удалённые и изменённые пробы останавливаются, новые
+// и изменённые запускаются, остальные продолжают работать по своему расписанию.
+// sync вызывается между остановкой и запуском: в этот момент ни одна изменённая проба
+// не выполняется, и её состояние можно безопасно сбросить.
+func (s *Scheduler) Update(snap *config.Snapshot, sync func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ctx == nil {
+		s.pending = snap
+		sync()
+		return
+	}
+	want := map[int64]spec{}
 	for _, p := range snap.Probes {
-		if p.Paused {
+		if !p.Paused {
+			want[p.ID] = specOf(snap, p)
+		}
+	}
+	stopped := s.stop(func(id int64, t *task) bool {
+		w, ok := want[id]
+		return !ok || !reflect.DeepEqual(w, t.spec)
+	})
+	sync()
+	if s.ctx.Err() != nil {
+		return
+	}
+	// Результат новой настройки ждут сразу, поэтому первый запуск почти без сдвига.
+	started := s.start(snap, func(d time.Duration) time.Duration { return s.o.Jitter(min(d, updateSpread)) })
+	if stopped+started > 0 {
+		s.o.Log.Info("настройки проб применены", "stopped", stopped, "started", started, "kept", len(s.tasks)-started)
+	}
+}
+
+// start запускает активные пробы, которые ещё не запущены. Вызывается под mu.
+func (s *Scheduler) start(snap *config.Snapshot, jitter func(time.Duration) time.Duration) int {
+	n := 0
+	for _, p := range snap.Probes {
+		if p.Paused || s.tasks[p.ID] != nil {
 			continue
 		}
 		pr, err := s.o.NewProber(p)
@@ -83,26 +166,41 @@ func (s *Scheduler) Run(ctx context.Context, snap *config.Snapshot) {
 			s.o.Log.Error("проба не запущена", "probe", p.Name, "id", p.ID, "err", err)
 			continue
 		}
-		if c, ok := pr.(probe.Closer); ok {
-			closers = append(closers, c)
+		sp := specOf(snap, p)
+		ctx, cancel := context.WithCancel(s.ctx)
+		t := &task{spec: sp, cancel: cancel, done: make(chan struct{})}
+		t.closer, _ = pr.(probe.Closer)
+		s.tasks[p.ID] = t
+		n++
+		go func() {
+			defer close(t.done)
+			s.loop(ctx, p.ID, pr, jitter(sp.interval), sp.interval, sp.timeout)
+		}()
+	}
+	return n
+}
+
+// stop останавливает подходящие пробы и ждёт их завершения. Вызывается под mu.
+func (s *Scheduler) stop(match func(id int64, t *task) bool) int {
+	var out []*task
+	for id, t := range s.tasks {
+		if match(id, t) {
+			t.cancel()
+			out = append(out, t)
+			delete(s.tasks, id)
 		}
-		interval := snap.ProbeInterval(p)
-		timeout := time.Duration(p.TimeoutMS) * time.Millisecond
-		wg.Go(func() { s.loop(ctx, p.ID, pr, interval, timeout) })
 	}
-	s.running.Store(true)
-	s.o.Log.Info("планировщик запущен", "probes", len(snap.Probes))
-	<-ctx.Done()
-	wg.Wait()
-	s.running.Store(false)
-	for _, c := range closers {
-		_ = c.Close()
+	for _, t := range out {
+		<-t.done
+		if t.closer != nil {
+			_ = t.closer.Close()
+		}
 	}
+	return len(out)
 }
 
 // loop — горутина одной пробы.
-func (s *Scheduler) loop(ctx context.Context, id int64, pr probe.Prober, interval, timeout time.Duration) {
-	delay := s.o.Jitter(interval)
+func (s *Scheduler) loop(ctx context.Context, id int64, pr probe.Prober, delay, interval, timeout time.Duration) {
 	for {
 		t := s.o.Clock.NewTimer(delay)
 		select {

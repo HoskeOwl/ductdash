@@ -103,3 +103,27 @@ func TestTrackerRecordNotifies(t *testing.T) {
 		t.Error("результат неизвестной пробы принят")
 	}
 }
+
+// TestTrackerSync — состояние нетронутой пробы сохраняется, новая цель сбрасывает его, страницы получают reload.
+func TestTrackerSync(t *testing.T) {
+	a := config.Probe{ID: 1, Name: "a", Target: "x", FailThreshold: 1, OKThreshold: 1}
+	b := config.Probe{ID: 2, Name: "b", Target: "x", FailThreshold: 1, OKThreshold: 1}
+	tr, p := newTestTracker([]config.Probe{a, b}, []Snapshot{{ProbeID: 1, Status: Up, Since: t0}, {ProbeID: 2, Status: Down, Since: t0}})
+	sub := tr.Subscribe()
+	defer tr.Unsubscribe(sub)
+	p.updates = nil
+	a.Name, b.Target = "новое имя", "y"
+	tr.Sync([]config.Probe{a, b}, t0.Add(time.Minute))
+	if v, _ := tr.Get(1); v.Status != Up || v.Name != "новое имя" {
+		t.Errorf("нетронутая проба: %+v", v)
+	}
+	if v, _ := tr.Get(2); v.Status != Unknown {
+		t.Errorf("проба с новой целью: %+v", v)
+	}
+	if len(p.updates) != 1 || p.updates[0].Transition == nil {
+		t.Errorf("сохранения: %+v", p.updates)
+	}
+	if !sub.TakeReload() || sub.TakeReload() {
+		t.Error("reload должен прийти один раз")
+	}
+}

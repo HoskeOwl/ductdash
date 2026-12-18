@@ -1,0 +1,13 @@
+{{/* Каркас админки: на телефоне шапка и лента разделов, на десктопе разделы стоят в боковом меню. */}}
+{{define "content"}}{{if .Mobile}}{{template "top-m" .}}<nav class="admin-tabs" aria-label="Разделы админки">
+{{- template "admin-link" (link . "/admin" "index" "Обзор")}}
+{{- template "admin-link" (link . "/admin/cards" "cards" "Карточки")}}
+{{- template "admin-link" (link . "/admin/probes" "probes" "Пробы")}}
+{{- template "admin-link" (link . "/admin/notify/channels" "notify" "Уведомления")}}
+{{- template "admin-link" (link . "/admin/import" "import" "Импорт и бэкап")}}
+{{- template "admin-link" (link . "/admin/settings" "settings" "Настройки")}}</nav>
+<main class="main-m page-m">
+{{template "admin" .}}
+</main>{{else}}{{template "admin" .}}{{end}}{{end}}
+
+{{define "notice"}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "up"}}{{ui "status-up" 18}}{{else if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{end}}</div>{{end}}

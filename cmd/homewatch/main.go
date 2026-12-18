@@ -29,6 +29,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 	"github.com/HoskeOwl/ductdash/internal/web"
+	"github.com/HoskeOwl/ductdash/internal/web/admin"
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
 )
 
@@ -41,6 +42,7 @@ const usage = `Использование:
   HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
   HOMEWATCH_DATA    каталог с базой и иконками (по умолчанию /data)
   HOMEWATCH_IMPORT  YAML для импорта при первом запуске с пустой базой
+  HOMEWATCH_ADMIN_PASSWORD  пароль админки при первом запуске, дальше меняется в админке
   HOMEWATCH_TG_URL  telegram://TOKEN@telegram?chats=ID для канала с url: env:HOMEWATCH_TG_URL
 `
 
@@ -112,6 +114,20 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		}
 	}
 
+	if pw := os.Getenv("HOMEWATCH_ADMIN_PASSWORD"); pw != "" {
+		hash, err := admin.HashPassword(pw)
+		if err != nil {
+			return err
+		}
+		set, err := st.InitPassword(ctx, hash)
+		if err != nil {
+			return err
+		}
+		if set {
+			log.Info("пароль админки задан из HOMEWATCH_ADMIN_PASSWORD")
+		}
+	}
+
 	cfg, err := config.NewHolder(ctx, st)
 	if err != nil {
 		return err
@@ -132,18 +148,24 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	var disp *notify.Dispatcher
 	engine := alert.New(alert.Options{Store: st, Config: cfg.Get, Clock: clk, Log: log,
 		Changed: func() { disp.Wake(); tracker.Touch() }})
-	disp = notify.NewDispatcher(notify.DispatcherOptions{Queue: st, Notifier: notify.NewShoutrrr(), Clock: clk, Log: log,
+	notifier := notify.NewShoutrrr()
+	disp = notify.NewDispatcher(notify.DispatcherOptions{Queue: st, Notifier: notifier, Clock: clk, Log: log,
 		Silent: engine.Silent, Changed: tracker.Touch})
 	writer.SetAlerter(engine)
 	tracker.Init(snap.Probes, saved, clk.Now())
 
 	transports := probe.NewTransports()
 	defer transports.CloseIdle()
+	newProber := scheduler.NewFactory(transports, clk.Now)
 	sched := scheduler.New(scheduler.Options{
 		Clock:     clk,
 		Log:       log,
 		Recorder:  tracker,
-		NewProber: scheduler.NewFactory(transports, clk.Now),
+		NewProber: newProber,
+	})
+	// Сохранённая форма сразу меняет расписание проб и открытые страницы.
+	cfg.OnChange(func(s *config.Snapshot) {
+		sched.Update(s, func() { tracker.Sync(s.Probes, clk.Now()) })
 	})
 	// Писатель останавливается после планировщика, чтобы дописать последние результаты.
 	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
@@ -167,7 +189,10 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}()
 
 	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk,
-		Tracker: tracker, Scheduler: sched, Alerts: st}
+		Tracker: tracker, Scheduler: sched, Alerts: st,
+		Admin: web.AdminOptions{Store: st, NewProber: newProber, Notifier: notifier, Chats: notify.NewChatFinder(clk.Now),
+			Getenv: os.Getenv, WakeOutbox: disp.Wake, TempDir: dataDir(),
+			Go: func(fn func(context.Context)) { alerts.Go(func() { fn(alertCtx) }) }}}
 	if *dev {
 		if opts.DevDir, err = os.Getwd(); err != nil {
 			return fmt.Errorf("рабочий каталог: %w", err)

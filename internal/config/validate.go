@@ -46,6 +46,13 @@ const (
 	MaxIntervalS = 24 * 60 * 60
 )
 
+// Пределы сроков хранения в днях.
+const (
+	MaxRawDays  = 3 * 365
+	MinLongDays = 7
+	MaxLongDays = 5 * 365
+)
+
 // Validate проверяет снапшот целиком и возвращает ValidationError или nil.
 func Validate(s *Snapshot) error {
 	var errs ValidationError
@@ -67,6 +74,20 @@ func Validate(s *Snapshot) error {
 	}
 	if st.DefaultIntervalS != 0 && (st.DefaultIntervalS < MinIntervalS || st.DefaultIntervalS > MaxIntervalS) {
 		add("default_interval", "от 1 с до 24 ч")
+	}
+	if d := st.RawDays(); d < 1 || d > MaxRawDays {
+		add("retention_raw", "от 1 до %d дней", MaxRawDays)
+	}
+	if d := st.HourlyDays(); d < MinLongDays || d > MaxLongDays {
+		add("retention_hourly", "от %d до %d дней", MinLongDays, MaxLongDays)
+	} else if d < st.RawDays() {
+		add("retention_hourly", "не меньше срока всех проверок")
+	}
+	if d := st.IncidentsDays(); d < MinLongDays || d > MaxLongDays {
+		add("retention_incidents", "от %d до %d дней", MinLongDays, MaxLongDays)
+	}
+	if d := st.DomainWarn(); d < 1 || d > 365 {
+		add("domain_warn", "от 1 до 365 дней")
 	}
 
 	secNames := map[string]bool{}
@@ -233,6 +254,9 @@ func Validate(s *Snapshot) error {
 	return errs
 }
 
+// ValidColor проверяет цвет плитки вида #rrggbb.
+func ValidColor(s string) bool { return colorRe.MatchString(s) }
+
 func validHostPort(s string) bool {
 	host, port, err := net.SplitHostPort(s)
 	if err != nil || host == "" || strings.ContainsAny(host, "/?#@") {
@@ -278,6 +302,76 @@ func MaskURL(s string) string {
 		return HiddenSecret
 	}
 	return scheme + "://" + HiddenSecret
+}
+
+// DisplayURL — адрес канала для админки. У Telegram видны только id чатов,
+// у остальных каналов секрет может стоять где угодно, поэтому видна только схема.
+func DisplayURL(s string) string {
+	if strings.HasPrefix(s, "env:") {
+		return s
+	}
+	scheme, _, ok := strings.Cut(s, "://")
+	if !ok {
+		return "••••••"
+	}
+	if tg, ok := ParseTelegramURL(s); ok {
+		return "telegram://••••••@telegram?chats=" + strings.Join(tg.Chats, ",")
+	}
+	return scheme + "://••••••"
+}
+
+// Telegram — части адреса telegram://TOKEN@telegram?chats=…
+type Telegram struct {
+	Token string // секрет
+	Chats []string
+	Extra url.Values // остальные параметры shoutrrr: preview, parsemode и так далее
+}
+
+var (
+	tgTokenRe = regexp.MustCompile(`^[0-9]+:[A-Za-z0-9_-]+$`)
+	tgChatRe  = regexp.MustCompile(`^(-?[0-9]+|@[A-Za-z0-9_]+)$`)
+)
+
+// ValidTelegramToken проверяет вид токена бота.
+func ValidTelegramToken(s string) bool { return tgTokenRe.MatchString(s) }
+
+// ValidTelegramChat проверяет id чата или @имя канала.
+func ValidTelegramChat(s string) bool { return tgChatRe.MatchString(s) }
+
+// ParseTelegramURL разбирает адрес канала Telegram. Ошибка намеренно без текста: в адресе токен.
+func ParseTelegramURL(s string) (Telegram, bool) {
+	scheme, _, _ := strings.Cut(s, "://")
+	if !strings.EqualFold(scheme, "telegram") {
+		return Telegram{}, false
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.User == nil {
+		return Telegram{}, false
+	}
+	t := Telegram{Token: u.User.Username(), Extra: u.Query()}
+	if p, ok := u.User.Password(); ok {
+		t.Token += ":" + p
+	}
+	for _, key := range []string{"chats", "channels"} {
+		for _, v := range t.Extra[key] {
+			for c := range strings.SplitSeq(v, ",") {
+				if c = strings.TrimSpace(c); c != "" {
+					t.Chats = append(t.Chats, c)
+				}
+			}
+		}
+		t.Extra.Del(key)
+	}
+	return t, ValidTelegramToken(t.Token)
+}
+
+// URL собирает адрес shoutrrr.
+func (t Telegram) URL() string {
+	s := "telegram://" + t.Token + "@telegram?chats=" + strings.Join(t.Chats, ",")
+	if len(t.Extra) > 0 {
+		s += "&" + t.Extra.Encode()
+	}
+	return s
 }
 
 // IsMasked сообщает, что URL получен из MaskURL и настоящего значения в нём нет.

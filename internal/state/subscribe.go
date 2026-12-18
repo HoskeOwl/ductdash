@@ -10,6 +10,7 @@ type Sub struct {
 	mu        sync.Mutex
 	pending   map[int64]struct{}
 	attention bool // менялся статус: пересчитать счётчик и сводку
+	reload    bool // менялись настройки: перерисовать открытую страницу
 }
 
 // Changes — сигнал, что есть изменения. Забрать их можно через Take.
@@ -42,6 +43,22 @@ func (s *Sub) touch() {
 	s.signal()
 }
 
+func (s *Sub) reloadPage() {
+	s.mu.Lock()
+	s.reload, s.attention = true, true
+	s.mu.Unlock()
+	s.signal()
+}
+
+// TakeReload сообщает один раз, что настройки изменились.
+func (s *Sub) TakeReload() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.reload
+	s.reload = false
+	return r
+}
+
 func (s *Sub) signal() {
 	select {
 	case s.c <- struct{}{}:
@@ -70,6 +87,15 @@ func (t *Tracker) notify(id int64, statusChanged bool) {
 	defer t.mu.RUnlock()
 	for s := range t.subs {
 		s.push(id, statusChanged)
+	}
+}
+
+// ReloadPages просит открытые страницы перерисоваться целиком.
+func (t *Tracker) ReloadPages() {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for s := range t.subs {
+		s.reloadPage()
 	}
 }
 

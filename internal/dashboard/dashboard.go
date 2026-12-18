@@ -58,7 +58,7 @@ func Build(s *config.Snapshot, dir icons.Dir, now time.Time) View {
 		}
 		vs := Section{Name: sec.Name, Open: len(v.Sections) < mobileOpenSections}
 		for _, c := range sec.Cards {
-			vs.Cards = append(vs.Cards, card(c, dir))
+			vs.Cards = append(vs.Cards, NewCard(c, dir))
 		}
 		v.Sections = append(v.Sections, vs)
 	}
@@ -66,7 +66,8 @@ func Build(s *config.Snapshot, dir icons.Dir, now time.Time) View {
 	return v
 }
 
-func card(c config.Card, dir icons.Dir) Card {
+// NewCard собирает карточку: плитку с цветом, встроенную или свою иконку.
+func NewCard(c config.Card, dir icons.Dir) Card {
 	vc := Card{Name: c.Name, URL: c.URL, Description: c.Description, Color: c.Color}
 	if vc.Color == "" {
 		vc.Color = defaultColor
@@ -99,5 +100,8 @@ var (
 
 // FormatDate пишет дату по-русски: «Четверг, 17 декабря».
 func FormatDate(t time.Time) string {
-	return weekdays[t.Weekday()] + ", " + strconv.Itoa(t.Day()) + " " + months[t.Month()-1]
+	return weekdays[t.Weekday()] + ", " + FormatDay(t)
 }
+
+// FormatDay пишет день и месяц: «17 декабря».
+func FormatDay(t time.Time) string { return strconv.Itoa(t.Day()) + " " + months[t.Month()-1] }

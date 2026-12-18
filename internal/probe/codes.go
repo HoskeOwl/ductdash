@@ -54,11 +54,11 @@ func ParseHTTPCodes(s string) (HTTPCodes, error) {
 
 func parseHTTPCode(s string) (int, error) {
 	n, err := strconv.Atoi(s)
-	if err != nil || len(s) != 3 {
+	if err != nil {
 		return 0, fmt.Errorf("%q — не код HTTP: нужны три цифры", s)
 	}
-	if n < 100 || n > 599 {
-		return 0, fmt.Errorf("код %d вне диапазона 100–599", n)
+	if n < 100 || n > 599 || len(s) != 3 {
+		return 0, fmt.Errorf("код бывает от 100 до 599. Исправьте %s", s)
 	}
 	return n, nil
 }
@@ -144,4 +144,13 @@ next:
 // Match сообщает, входит ли статус вызова в коды успеха.
 func (c GRPCCodes) Match(code codes.Code) bool {
 	return c.any || c.set[code]
+}
+
+// GRPCCodeNames возвращает имена всех кодов gRPC по порядку номеров.
+func GRPCCodeNames() []string {
+	out := make([]string, len(grpcNames))
+	for i, n := range grpcNames {
+		out[i] = n.name
+	}
+	return out
 }

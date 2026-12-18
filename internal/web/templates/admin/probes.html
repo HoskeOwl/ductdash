@@ -1,0 +1,8 @@
+{{define "title"}}Пробы{{end}}
+
+{{define "admin"}}<header class="page-head"><div><h1 class="page-title">Пробы</h1><p class="page-sub">Что проверяет мониторинг. С карточками на главной не связаны</p></div><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Добавить пробу</a></div></header>
+{{if not .Data}}<p class="muted no-margin">Проб пока нет.</p>
+{{- else if .Mobile}}<ul class="panel rows rows-m" aria-label="Пробы">{{range .Data}}<li class="row row-between"><div class="row-name"><a href="/admin/probes/{{.ID}}">{{.Name}}</a><p class="hint">{{.Type}}, {{.Address}}</p></div>{{template "chip" .Status}}</li>{{end}}</ul>
+{{- else}}<div class="table-wrap"><table class="t t-probes" aria-label="Пробы"><thead><tr><th scope="col">Название</th><th scope="col">Тип</th><th scope="col">Адрес</th><th scope="col" class="num">Интервал</th><th scope="col">Группы</th><th scope="col">Статус</th></tr></thead><tbody>
+{{range .Data}}<tr><th scope="row" class="cell-name"><a href="/admin/probes/{{.ID}}">{{.Name}}</a></th><td>{{.Type}}</td><td>{{.Address}}</td><td class="num">{{.Interval}}</td><td>{{.Groups}}</td><td>{{template "chip" .Status}}</td></tr>
+{{end}}</tbody></table></div>{{end}}{{end}}

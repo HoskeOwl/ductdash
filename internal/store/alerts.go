@@ -306,7 +306,9 @@ type DownAlert struct {
 
 // ChannelAlert — канал, который не доставляет сообщения.
 type ChannelAlert struct {
+	ID      int64
 	Channel string
+	Error   string // причина последнего сбоя, без токена
 	Since   time.Time
 	Queued  int        // сообщений в очереди
 	NextAt  *time.Time // следующая попытка
@@ -336,7 +338,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 		return nil, nil, fmt.Errorf("чтение открытых инцидентов: %w", err)
 	}
 
-	rows, err = s.r.QueryContext(ctx, `SELECT c.name, f.since, f.dropped,
+	rows, err = s.r.QueryContext(ctx, `SELECT c.id, c.name, f.last_error, f.since, f.dropped,
 			(SELECT count(*) FROM outbox o WHERE o.channel_id = c.id),
 			(SELECT o.next_at FROM outbox o WHERE o.channel_id = c.id ORDER BY o.id LIMIT 1)
 		FROM channel_failures f JOIN notify_channels c ON c.id = f.channel_id ORDER BY c.name`)
@@ -348,7 +350,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 		var c ChannelAlert
 		var since int64
 		var next sql.NullInt64
-		if err := rows.Scan(&c.Channel, &since, &c.Dropped, &c.Queued, &next); err != nil {
+		if err := rows.Scan(&c.ID, &c.Channel, &c.Error, &since, &c.Dropped, &c.Queued, &next); err != nil {
 			return err
 		}
 		c.Since, c.NextAt = unix(since), unixPtr(next)

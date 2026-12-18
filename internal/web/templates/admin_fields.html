@@ -1,0 +1,11 @@
+{{/* Баннер со списком полей, которые нужно исправить. */}}
+{{define "form-errors"}}{{if not .OK}}<div role="alert" class="banner banner-down">{{ui "status-down" 18}}<p><strong>{{.Title}}</strong> {{.List}}</p></div>{{end}}{{end}}
+
+{{/* Поле ввода: подпись сверху, подсказка или ошибка снизу. */}}
+{{define "field"}}<div class="field field-{{.Size}}"><label for="{{.ID}}">{{.Label}}</label><input class="input" id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}" autocomplete="{{.Autocomplete}}"{{with .Placeholder}} placeholder="{{.}}"{{end}}{{with .InputMode}} inputmode="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if or .Error .Hint}} aria-describedby="{{.ID}}-h"{{end}}>
+{{- if .Error}}<span class="field-error" id="{{.ID}}-h">{{.Error}}</span>{{else if .Hint}}<span class="hint" id="{{.ID}}-h">{{.Hint}}</span>{{end}}</div>{{end}}
+
+{{/* Ошибка группы галочек. */}}
+{{define "group-error"}}{{with .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
+
+{{define "hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}

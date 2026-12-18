@@ -34,9 +34,10 @@ type Tracker struct {
 }
 
 type entry struct {
-	name string
-	th   Thresholds
-	snap Snapshot
+	name        string
+	typ, target string
+	th          Thresholds
+	snap        Snapshot
 }
 
 // NewTracker создаёт пустой трекер.
@@ -58,11 +59,59 @@ func (t *Tracker) Init(probes []config.Probe, saved []Snapshot, now time.Time) {
 	for _, s := range saved {
 		byID[s.ProbeID] = s
 	}
-	var updates []Update
 	t.mu.Lock()
-	t.probes = make(map[int64]*entry, len(probes))
-	for _, p := range probes {
+	updates := t.replace(probes, now, func(p config.Probe) (Snapshot, bool) {
 		s, ok := byID[p.ID]
+		return s, ok
+	})
+	persist := t.persist
+	t.mu.Unlock()
+	save(persist, updates)
+}
+
+// Sync применяет изменённые настройки к работающему трекеру. Состояние проб сохраняется,
+// а у пробы с новой целью или типом сбрасывается в UNKNOWN. Подписчики получают reload.
+func (t *Tracker) Sync(probes []config.Probe, now time.Time) {
+	t.mu.Lock()
+	old := t.probes
+	var reset []Update
+	updates := t.replace(probes, now, func(p config.Probe) (Snapshot, bool) {
+		e, ok := old[p.ID]
+		if !ok {
+			return Snapshot{}, false
+		}
+		if e.typ == p.Type && e.target == p.Target {
+			return e.snap, true
+		}
+		s := Snapshot{ProbeID: p.ID, Status: Unknown, Since: now}
+		// Переход закрывает открытый инцидент без сообщения.
+		reset = append(reset, Update{State: s, Transition: &Transition{ProbeID: p.ID, From: e.snap.Status, To: Unknown, At: now}})
+		return s, true
+	})
+	persist := t.persist
+	for s := range t.subs {
+		s.reloadPage()
+	}
+	t.mu.Unlock()
+	// Сначала сброс, потом пауза: если поменяли и то, и другое, последним запишется PAUSED.
+	save(persist, append(reset, updates...))
+}
+
+func save(p Persister, updates []Update) {
+	if p == nil {
+		return
+	}
+	for _, u := range updates {
+		p.Save(u)
+	}
+}
+
+// replace собирает новый список проб. prev возвращает прежнее состояние. Вызывается под mu.
+func (t *Tracker) replace(probes []config.Probe, now time.Time, prev func(config.Probe) (Snapshot, bool)) []Update {
+	var updates []Update
+	next := make(map[int64]*entry, len(probes))
+	for _, p := range probes {
+		s, ok := prev(p)
 		if !ok || !s.Status.Valid() {
 			s = Snapshot{ProbeID: p.ID, Status: Unknown, Since: now}
 		}
@@ -75,15 +124,11 @@ func (t *Tracker) Init(probes []config.Probe, saved []Snapshot, now time.Time) {
 		if tr != nil || !ok {
 			updates = append(updates, Update{State: s, Transition: tr})
 		}
-		t.probes[p.ID] = &entry{name: p.Name, th: Thresholds{Fail: p.FailThreshold, OK: p.OKThreshold}, snap: s}
+		next[p.ID] = &entry{name: p.Name, typ: p.Type, target: p.Target,
+			th: Thresholds{Fail: p.FailThreshold, OK: p.OKThreshold}, snap: s}
 	}
-	persist := t.persist
-	t.mu.Unlock()
-	if persist != nil {
-		for _, u := range updates {
-			persist.Save(u)
-		}
-	}
+	t.probes = next
+	return updates
 }
 
 // Record применяет результат проверки. Возвращает переход, если состояние сменилось.

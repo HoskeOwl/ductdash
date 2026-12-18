@@ -6,10 +6,12 @@ package config
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -26,6 +28,9 @@ const (
 	DefaultCertWarnDays  = 14
 	DefaultDomainWarn    = 30
 	DefaultTheme         = ThemeAuto
+	DefaultRawDays       = 90
+	DefaultHourlyDays    = 365
+	DefaultIncidentsDays = 365
 )
 
 // Темы интерфейса.
@@ -57,7 +62,43 @@ type Settings struct {
 	Theme            string // тема по умолчанию: dark, light, auto; пусто — DefaultTheme
 	Timezone         string // IANA; пусто — пояс хоста
 	DefaultIntervalS int    // 0 — DefaultIntervalS
+
+	// Сроки хранения в днях; 0 — значение по умолчанию.
+	RetentionRawDays       int
+	RetentionHourlyDays    int
+	RetentionIncidentsDays int
+
+	DomainCheckOff bool // не проверять срок регистрации доменов
+	DomainWarnDays int  // за сколько дней предупреждать о домене в новых пробах; 0 — DefaultDomainWarn
+
+	// PasswordHash — хеш пароля админки (package auth); пусто — вход без пароля.
+	// В YAML не попадает.
+	PasswordHash string
 }
+
+func orDefault(v, def int) int {
+	if v == 0 {
+		return def
+	}
+	return v
+}
+
+// Interval возвращает общий интервал проб в секундах.
+func (s Settings) Interval() int { return orDefault(s.DefaultIntervalS, DefaultIntervalS) }
+
+// RawDays возвращает срок хранения проверок в днях.
+func (s Settings) RawDays() int { return orDefault(s.RetentionRawDays, DefaultRawDays) }
+
+// HourlyDays возвращает срок хранения почасовых сводок в днях.
+func (s Settings) HourlyDays() int { return orDefault(s.RetentionHourlyDays, DefaultHourlyDays) }
+
+// IncidentsDays возвращает срок хранения инцидентов и истории уведомлений в днях.
+func (s Settings) IncidentsDays() int {
+	return orDefault(s.RetentionIncidentsDays, DefaultIncidentsDays)
+}
+
+// DomainWarn возвращает, за сколько дней предупреждать о домене.
+func (s Settings) DomainWarn() int { return orDefault(s.DomainWarnDays, DefaultDomainWarn) }
 
 // Section — раздел главной страницы.
 type Section struct {
@@ -187,10 +228,45 @@ type Loader interface {
 	LoadSnapshot(ctx context.Context) (*Snapshot, error)
 }
 
+// Applier сохраняет настройки в одной транзакции (store.Store).
+type Applier interface {
+	ApplySettings(ctx context.Context, fn func(cur *Snapshot) (*Snapshot, error)) (*Snapshot, error)
+}
+
 // Holder хранит текущий снапшот и подменяет его атомарно.
 type Holder struct {
 	loader Loader
 	cur    atomic.Pointer[Snapshot]
+
+	mu       sync.Mutex // изменения идут по одному: подписчики видят снапшоты по порядку
+	onChange []func(*Snapshot)
+}
+
+// OnChange добавляет подписчика на новые настройки. Вызывается до первого Update.
+func (h *Holder) OnChange(fn func(*Snapshot)) { h.onChange = append(h.onChange, fn) }
+
+// Update сохраняет изменение настроек, публикует новый снапшот и сообщает подписчикам.
+// fn получает копию настроек из базы и может её менять. Если fn вернула ошибку или настройки
+// не прошли проверку, ничего не меняется.
+func (h *Holder) Update(ctx context.Context, fn func(s *Snapshot) error) (*Snapshot, error) {
+	a, ok := h.loader.(Applier)
+	if !ok {
+		return nil, errors.New("хранилище настроек только для чтения")
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	next, err := a.ApplySettings(ctx, func(cur *Snapshot) (*Snapshot, error) { return cur, fn(cur) })
+	if err != nil {
+		return nil, err
+	}
+	// Запись уже зафиксирована: закрытая вкладка не должна помешать её применить.
+	if err := h.Reload(context.WithoutCancel(ctx)); err != nil {
+		return nil, err
+	}
+	for _, f := range h.onChange {
+		f(h.Get())
+	}
+	return next, nil
 }
 
 // NewHolder читает первый снапшот из хранилища.

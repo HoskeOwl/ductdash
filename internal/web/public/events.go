@@ -27,6 +27,7 @@ type Subscriber interface {
 //	attention   содержимое счётчика в меню
 //	summary     строка под заголовком мониторинга
 //	banners     баннеры над таблицей: упавшие пробы и недоставленные уведомления
+//	reload      настройки изменились: открытая страница запрашивает себя заново
 //
 // При подключении сразу отправляется всё, чтобы после переподключения страница догнала изменения.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +71,12 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			}
 			tick = h.Clock.NewTimer(heartbeat)
 		case <-sub.Changes():
+			if sub.TakeReload() {
+				// Настройки изменились: страница сама запросит себя заново.
+				if err := writeEvent(w, "reload", "1"); err != nil {
+					return
+				}
+			}
 			ids, statusChanged := sub.Take()
 			if err := h.sendChanges(w, r, ids, statusChanged, &banners); err != nil {
 				return

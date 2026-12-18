@@ -18,7 +18,17 @@ const (
 	keyTheme           = "theme"
 	keyTimezone        = "timezone"
 	keyDefaultInterval = "default_interval_s"
+	keyRawDays         = "retention_raw_days"
+	keyHourlyDays      = "retention_hourly_days"
+	keyIncidentsDays   = "retention_incidents_days"
+	keyDomainCheck     = "domain_check" // off — проверка выключена
+	keyDomainWarn      = "domain_warn_days"
+	keyPassword        = "admin_password" // хеш или passwordNone
 )
+
+// passwordNone записывается, когда пароль убрали в админке: тогда HOMEWATCH_ADMIN_PASSWORD
+// при следующем запуске его не вернёт.
+const passwordNone = "none"
 
 type querier interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
@@ -49,7 +59,8 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 
 // ApplySettings читает текущие настройки, передаёт их в fn и записывает результат
 // в той же транзакции. Элементы с ID обновляются, без ID добавляются, отсутствующие
-// в результате удаляются. Счётчик config_rev увеличивается.
+// в результате удаляются. Счётчик config_rev увеличивается. В возвращённом снапшоте у новых
+// элементов проставлены ID. Пароль админки здесь не меняется: для него есть SetPassword.
 func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -74,7 +85,30 @@ func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot)
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("сохранение настроек: %w", err)
 	}
+	next.Rev = cur.Rev + 1
 	return next, nil
+}
+
+// SetPassword записывает хеш пароля админки; пустой хеш убирает пароль.
+func (s *Store) SetPassword(ctx context.Context, hash string) error {
+	if hash == "" {
+		hash = passwordNone
+	}
+	if _, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, keyPassword, hash); err != nil {
+		return fmt.Errorf("запись пароля админки: %w", err)
+	}
+	return nil
+}
+
+// InitPassword записывает хеш, только если пароль ещё ни разу не задавали и не убирали.
+func (s *Store) InitPassword(ctx context.Context, hash string) (bool, error) {
+	res, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`, keyPassword, hash)
+	if err != nil {
+		return false, fmt.Errorf("запись пароля админки: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
@@ -101,7 +135,19 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		Theme:    kv[keyTheme],
 		Timezone: kv[keyTimezone],
 	}
-	snap.Settings.DefaultIntervalS, _ = strconv.Atoi(kv[keyDefaultInterval])
+	for key, dst := range map[string]*int{
+		keyDefaultInterval: &snap.Settings.DefaultIntervalS,
+		keyRawDays:         &snap.Settings.RetentionRawDays,
+		keyHourlyDays:      &snap.Settings.RetentionHourlyDays,
+		keyIncidentsDays:   &snap.Settings.RetentionIncidentsDays,
+		keyDomainWarn:      &snap.Settings.DomainWarnDays,
+	} {
+		*dst, _ = strconv.Atoi(kv[key])
+	}
+	snap.Settings.DomainCheckOff = kv[keyDomainCheck] == "off"
+	if kv[keyPassword] != passwordNone {
+		snap.Settings.PasswordHash = kv[keyPassword]
+	}
 
 	secIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, "SELECT id, name, icon, sort FROM sections ORDER BY sort, id")
@@ -321,16 +367,27 @@ func setKey(ctx context.Context, tx *sql.Tx, key, value string) error {
 }
 
 func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapshot) error {
-	interval := ""
-	if s.Settings.DefaultIntervalS != 0 {
-		interval = strconv.Itoa(s.Settings.DefaultIntervalS)
+	num := func(n int) string {
+		if n == 0 {
+			return ""
+		}
+		return strconv.Itoa(n)
+	}
+	domainCheck := ""
+	if s.Settings.DomainCheckOff {
+		domainCheck = "off"
 	}
 	for k, v := range map[string]string{
 		keyRev:             strconv.FormatInt(rev, 10),
 		keyTitle:           s.Settings.Title,
 		keyTheme:           s.Settings.Theme,
 		keyTimezone:        s.Settings.Timezone,
-		keyDefaultInterval: interval,
+		keyDefaultInterval: num(s.Settings.DefaultIntervalS),
+		keyRawDays:         num(s.Settings.RetentionRawDays),
+		keyHourlyDays:      num(s.Settings.RetentionHourlyDays),
+		keyIncidentsDays:   num(s.Settings.RetentionIncidentsDays),
+		keyDomainWarn:      num(s.Settings.DomainWarnDays),
+		keyDomainCheck:     domainCheck,
 	} {
 		if err := setKey(ctx, tx, k, v); err != nil {
 			return err
@@ -374,18 +431,21 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		if err != nil {
 			return fmt.Errorf("раздел %q: %w", sec.Name, err)
 		}
+		s.Sections[i].ID = secID
 		for j, c := range sec.Cards {
-			if _, err := upsert(ctx, tx, c.ID,
+			id, err := upsert(ctx, tx, c.ID,
 				`UPDATE cards SET section_id = ?, name = ?, url = ?, description = ?, icon = ?, color = ?, sort = ? WHERE id = ?`,
 				`INSERT INTO cards (section_id, name, url, description, icon, color, sort) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				secID, c.Name, c.URL, c.Description, c.Icon, c.Color, j); err != nil {
+				secID, c.Name, c.URL, c.Description, c.Icon, c.Color, j)
+			if err != nil {
 				return fmt.Errorf("карточка %q: %w", c.Name, err)
 			}
+			s.Sections[i].Cards[j].ID, s.Sections[i].Cards[j].SectionID = id, secID
 		}
 	}
 
 	chanByName := map[string]int64{}
-	for _, c := range s.Channels {
+	for i, c := range s.Channels {
 		id, err := upsert(ctx, tx, c.ID,
 			"UPDATE notify_channels SET name = ?, type = ?, url = ? WHERE id = ?",
 			"INSERT INTO notify_channels (name, type, url) VALUES (?, ?, ?)",
@@ -395,13 +455,14 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			return fmt.Errorf("канал %q: %w", c.Name, err)
 		}
 		chanByName[c.Name] = id
+		s.Channels[i].ID = id
 	}
 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM notify_group_channels"); err != nil {
 		return fmt.Errorf("очистка notify_group_channels: %w", err)
 	}
 	groupByName := map[string]int64{}
-	for _, g := range s.Groups {
+	for gi, g := range s.Groups {
 		id, err := upsert(ctx, tx, g.ID,
 			`UPDATE notify_groups SET name = ?, events = ?, quiet_from = ?, quiet_to = ?, quiet_mode = ?, remind_every_s = ? WHERE id = ?`,
 			`INSERT INTO notify_groups (name, events, quiet_from, quiet_to, quiet_mode, remind_every_s) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -410,6 +471,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			return fmt.Errorf("группа %q: %w", g.Name, err)
 		}
 		groupByName[g.Name] = id
+		s.Groups[gi].ID = id
 		for i, ch := range g.Channels {
 			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO notify_group_channels (group_id, channel_id, sort) VALUES (?, ?, ?)",
 				id, chanByName[ch], i); err != nil {
@@ -421,7 +483,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 	if _, err := tx.ExecContext(ctx, "DELETE FROM probe_notify_groups"); err != nil {
 		return fmt.Errorf("очистка probe_notify_groups: %w", err)
 	}
-	for _, p := range s.Probes {
+	for pi, p := range s.Probes {
 		spec, err := encodeSpec(p)
 		if err != nil {
 			return fmt.Errorf("проба %q: %w", p.Name, err)
@@ -435,6 +497,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		if err != nil {
 			return fmt.Errorf("проба %q: %w", p.Name, err)
 		}
+		s.Probes[pi].ID = id
 		for i, g := range p.Notify {
 			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO probe_notify_groups (probe_id, group_id, sort) VALUES (?, ?, ?)",
 				id, groupByName[g], i); err != nil {

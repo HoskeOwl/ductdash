@@ -213,3 +213,48 @@ func TestStoppedServiceGoesDown(t *testing.T) {
 		t.Error("счётчик не вырос")
 	}
 }
+
+// TestUpdate — hot-reload: нетронутая проба не перезапускается, изменённая и новая запускаются, удалённая останавливается.
+func TestUpdate(t *testing.T) {
+	clk := clock.NewFake(t0)
+	rec := chanRecorder{make(chan probe.Result)}
+	var mu sync.Mutex
+	created := map[int64]int{}
+	s := New(Options{
+		Clock: clk, Log: discard(), Recorder: rec,
+		Jitter: func(d time.Duration) time.Duration { return d / 6 },
+		NewProber: func(p config.Probe) (probe.Prober, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			created[p.ID]++
+			return &fakeProber{clk: clk}, nil
+		},
+	})
+	p := func(id int64, name, target string) config.Probe {
+		return config.Probe{ID: id, Name: name, Target: target, IntervalS: 60, TimeoutMS: 1000}
+	}
+	stop := run(t, s, &config.Snapshot{Probes: []config.Probe{p(1, "a", "x"), p(2, "b", "x"), p(3, "c", "x")}})
+	defer stop()
+	clk.BlockUntil(3)
+
+	synced := false
+	s.Update(&config.Snapshot{Probes: []config.Probe{p(1, "a", "x"), p(2, "b", "y"), p(4, "d", "x")}}, func() { synced = true })
+	if !synced {
+		t.Error("sync не вызван")
+	}
+	mu.Lock()
+	got := [5]int{0, created[1], created[2], created[3], created[4]}
+	mu.Unlock()
+	if want := [5]int{0, 1, 2, 1, 1}; got != want {
+		t.Errorf("запуски проб %v, нужно %v", got, want)
+	}
+	clk.BlockUntil(3)
+	clk.Advance(10 * time.Second)
+	seen := map[int64]bool{}
+	for range 3 {
+		seen[(<-rec.c).ProbeID] = true
+	}
+	if !seen[1] || !seen[2] || !seen[4] {
+		t.Errorf("проверены %v", seen)
+	}
+}

@@ -1,0 +1,42 @@
+{{define "title"}}{{.Data.Title}}{{end}}
+
+{{define "admin"}}{{with .Data}}{{$f := .Form}}<header class="page-head"><div><h1 class="page-title">{{.Title}}</h1><p class="page-sub">Изменения применяются сразу после сохранения</p></div><div class="actions">{{if .ID}}<form method="post" action="/admin/probes/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><button type="submit" class="btn btn-secondary">{{if .Paused}}Снять с паузы{{else}}Поставить на паузу{{end}}</button></form><a class="btn btn-remove" href="/admin/probes/{{.ID}}/delete" hx-get="/admin/probes/{{.ID}}/delete" hx-target="#dialog" hx-swap="innerHTML" hx-push-url="false">Удалить</a>{{end}}<button type="submit" form="probe-form" class="btn btn-primary">Сохранить</button></div></header>
+{{template "form-errors" $f}}
+<div class="form-cols"><form class="form-main" id="probe-form" method="post" action="/admin/probes{{if .ID}}/{{.ID}}{{end}}"><input type="hidden" name="id" value="{{.ID}}">{{template "hidden" .Hidden}}<section class="panel panel-form"><h2 class="section-title">Что проверять</h2>
+{{- if .GRPC}}
+{{template "probe-type" .}}
+<div class="fields">{{template "field" (field $f "md" "name" "Название")}}{{template "field" (field $f "md" "target" "Адрес" "placeholder=backup.lan:50051")}}</div>
+<div class="fields">{{template "field" (field $f "md" "service" "Сервис" "hint=Пусто: здоровье сервера целиком")}}{{template "field" (field $f "md" "degraded" "Порог «Медленно», мс" "hint=Пусто: не проверять скорость" "mode=numeric")}}</div>
+<label class="check"><input type="checkbox" name="tls" value="1"{{if $f.On "tls"}} checked{{end}}><span class="check-text">Подключаться по TLS</span></label>
+{{template "probe-timing" .}}
+<fieldset class="set set-tight"><legend>Коды успеха</legend><label class="check"><input type="checkbox" name="any_grpc" value="1"{{if $f.On "any_grpc"}} checked{{end}}><span><span class="check-text">Все коды</span><span class="muted"> · любой ответ сервера считать успехом</span></span></label><div class="codes">{{range .Codes}}<label class="check"><input type="checkbox" name="grpc_codes" value="{{.}}"{{if $f.Has "grpc_codes" .}} checked{{end}}><span class="check-text code">{{.}}</span></label>{{end}}</div>{{template "group-error" ($f.Err "grpc_codes")}}{{template "group-error" ($f.Err "codes")}}</fieldset>
+<p class="muted no-margin">Если сервер не поддерживает проверку здоровья, отметьте UNIMPLEMENTED: раз он ответил, значит работает.</p>
+{{if .Groups}}<fieldset class="set set-tight"><legend>Кого уведомлять</legend>{{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.Value}}"{{if .Checked}} checked{{end}}><span class="check-text">{{.Name}}</span></label>{{end}}</fieldset>{{else}}{{template "no-groups"}}{{end}}
+{{- else}}
+<div class="fields">{{template "field" (field $f "md" "name" "Название")}}</div>
+{{template "probe-type" .}}
+<div class="fields">{{template "field" (field $f "lg" "target" "Адрес" "mode=url" "placeholder=https://")}}</div>
+{{template "probe-timing" .}}
+<div class="fields">{{template "field" (field $f "md" "codes" "Коды успеха" "hint=Например: 200-209,301")}}{{template "field" (field $f "md" "degraded" "Порог «Медленно», мс" "hint=Пусто: не проверять скорость" "mode=numeric")}}</div>
+<label class="check"><input type="checkbox" name="any_code" value="1"{{if $f.On "any_code"}} checked{{end}}><span><span class="check-text">Любой код</span><span class="muted"> · успех, если сервер вообще ответил</span></span></label>
+<div class="fields">{{template "field" (field $f "md" "body" "Текст в ответе" "hint=Пусто: текст не проверять")}}</div>
+{{if .Groups}}<fieldset class="set"><legend class="legend-tight">Кого уведомлять</legend>{{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.Value}}"{{if .Checked}} checked{{end}}><span><strong>{{.Name}}</strong><span class="muted"> · {{.Note}}</span></span></label>{{end}}</fieldset>{{else}}{{template "no-groups"}}{{end}}
+<details class="more"{{if .Advanced}} open{{end}}><summary>Дополнительно</summary><div class="more-body">
+<div class="fields"><div class="field field-sm"><label for="f-method">Метод</label><select class="input" id="f-method" name="method">{{$m := $f.Get "method"}}{{range .Methods}}<option{{if eq . $m}} selected{{end}}>{{.}}</option>{{end}}</select></div>{{template "field" (field $f "sm" "redirects" "Редиректов не больше" "hint=0: не переходить" "mode=numeric")}}{{template "field" (field $f "sm" "ok" "Успехов до восстановления" "mode=numeric")}}</div>
+<div class="field"><label for="f-headers">Заголовки</label><textarea class="input area" id="f-headers" name="headers" rows="3" placeholder="Authorization: Bearer ..." autocomplete="off" spellcheck="false" aria-describedby="f-headers-h"{{if $f.Err "headers"}} aria-invalid="true"{{end}}>
+{{$f.Values.Get "headers"}}</textarea>{{with $f.Err "headers"}}<span class="field-error" id="f-headers-h">{{.}}</span>{{else}}<span class="hint" id="f-headers-h">По одному в строке</span>{{end}}</div>
+<div class="fields">{{template "field" (field $f "md" "cert_days" "Предупреждать о сертификате за, дней" "mode=numeric")}}{{template "field" (field $f "md" "domain" "Домен для проверки срока" "hint=auto: взять из адреса, off: не проверять")}}</div>
+<label class="check"><input type="checkbox" name="insecure" value="1"{{if $f.On "insecure"}} checked{{end}}><span><span class="check-text">Не проверять TLS-сертификат</span><span class="muted"> · для самоподписанных</span></span></label>
+</div></details>
+{{- end}}
+</section></form>
+<aside class="form-side" aria-label="Пробная проверка"><section class="panel"><h2 class="section-title">Пробная проверка</h2><div class="check-result" id="check" aria-live="polite">{{if .Check}}{{template "check" .Check}}{{else}}<p class="muted no-margin">Проверяет значения из формы. Сохранять их для этого не нужно.</p>{{end}}</div><div><button type="submit" form="probe-form" class="btn btn-secondary" formaction="/admin/probes{{if .ID}}/{{.ID}}{{end}}/check" hx-post="/admin/probes{{if .ID}}/{{.ID}}{{end}}/check" hx-include="#probe-form" hx-target="#check" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="this">Проверить сейчас</button></div></section></aside></div>{{end}}{{end}}
+
+{{define "probe-type"}}<fieldset class="set{{if .GRPC}} set-tight{{end}}"><legend>Тип</legend><div class="actions">
+{{- range $v, $name := (types)}}<label class="pill"><input type="radio" name="type" value="{{$name.Value}}"{{if eq $.GRPC $name.Checked}} checked{{end}} hx-post="/admin/probes/form" hx-trigger="change" hx-target="#content" hx-swap="innerHTML show:none" hx-push-url="false">{{$name.Name}}</label>{{end}}<noscript><button type="submit" class="btn btn-secondary" formaction="/admin/probes/form">Показать поля типа</button></noscript></div></fieldset>{{end}}
+
+{{define "probe-timing"}}{{$f := .Form}}<div class="fields">{{if $f.Get "interval"}}{{template "field" (field $f "sm" "interval" "Интервал, с" "mode=numeric")}}{{else}}{{template "field" (field $f "sm" "interval" "Интервал, с" "mode=numeric" (printf "hint=Пусто: общий, %d с" .Interval))}}{{end}}{{template "field" (field $f "sm" "timeout" "Таймаут, с" "mode=decimal")}}{{template "field" (field $f "sm" "fail" "Неудач до сбоя" "mode=numeric")}}</div>{{end}}
+
+{{define "no-groups"}}<p class="muted no-margin">Уведомлять некого: <a href="/admin/notify/groups/new">добавьте группу</a>.</p>{{end}}
+
+{{define "check"}}{{if .Error}}<p class="field-error no-margin">{{.Error}}</p>{{else}}<div class="check-head">{{template "chip" .Status}}<strong>{{.Head}}</strong></div>{{with .Text}}<p class="muted no-margin">{{.}}</p>{{end}}{{end}}{{end}}

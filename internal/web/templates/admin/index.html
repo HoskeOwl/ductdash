@@ -1,0 +1,13 @@
+{{define "title"}}Обзор админки{{end}}
+
+{{define "admin"}}<header class="page-head"><div><h1 class="page-title">Обзор админки</h1><p class="page-sub">Что настроено и доходят ли уведомления</p></div><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Добавить карточку</a></div></header>
+{{range .Data.Notices}}{{template "notice" .}}
+{{end}}<div class="metrics">{{range .Data.Metrics}}<a class="metric" href="{{.Link}}"><span class="metric-label">{{.Label}}</span><strong class="metric-value">{{.Value}}</strong></a>{{end}}</div>
+<h2 class="section-title">Последние уведомления</h2>
+{{if not .Data.Recent}}<p class="muted no-margin">Уведомлений ещё не было.</p>
+{{- else if .Mobile}}<ul class="records-m" aria-label="Последние уведомления">{{range .Data.Recent}}<li class="record-m"><div class="record-m-head">{{.Time}}</div><dl><div><dt>Событие</dt><dd>{{.Event}}</dd></div><div><dt>Канал</dt><dd>{{.Channel}}</dd></div><div><dt>Результат</dt><dd>{{template "result-chip" .}}</dd></div></dl></li>{{end}}</ul>
+{{- else}}<div class="table-wrap"><table class="t t-recent" aria-label="Последние уведомления"><thead><tr><th scope="col">Время</th><th scope="col">Событие</th><th scope="col">Канал</th><th scope="col">Результат</th></tr></thead><tbody>
+{{range .Data.Recent}}<tr><th scope="row" class="cell-name">{{.Time}}</th><td>{{.Event}}</td><td>{{.Channel}}</td><td>{{template "result-chip" .}}</td></tr>
+{{end}}</tbody></table></div>{{end}}{{end}}
+
+{{define "result-chip"}}<span class="chip chip-{{.Kind}}">{{ui (printf "status-%s" .Kind) 11}}{{.Word}}</span>{{end}}

@@ -13,6 +13,7 @@ const (
 	KindDegraded = "degraded"
 	KindReminder = "reminder"
 	KindDigest   = "digest" // сводка в конце тихих часов
+	KindTest     = "test"   // проверка канала из админки
 )
 
 // Message — сообщение для канала. В очереди хранится как JSON.

@@ -22,6 +22,9 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/notify"
+	"github.com/HoskeOwl/ductdash/internal/probe"
+	"github.com/HoskeOwl/ductdash/internal/web/admin"
 	"github.com/HoskeOwl/ductdash/internal/web/public"
 )
 
@@ -37,6 +40,7 @@ type Pinger interface {
 type Tracker interface {
 	public.Tracker
 	public.Subscriber
+	admin.Tracker
 }
 
 // Runner сообщает, что планировщик проб работает.
@@ -55,8 +59,21 @@ type Options struct {
 	Tracker   Tracker
 	Scheduler Runner
 	Alerts    public.AlertSource // инциденты и сбои доставки для баннеров
+	Admin     AdminOptions
 	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
 	DevDir string
+}
+
+// AdminOptions — зависимости админки. Без Store админка не подключается.
+type AdminOptions struct {
+	Store      admin.Store
+	NewProber  func(p config.Probe) (probe.Prober, error)
+	Notifier   notify.Notifier
+	Chats      admin.ChatFinder
+	Getenv     func(string) string
+	WakeOutbox func()
+	Go         func(func(ctx context.Context))
+	TempDir    string
 }
 
 // NewHandler собирает роутер.
@@ -90,6 +107,13 @@ func NewHandler(o Options) (http.Handler, error) {
 
 	// Поток SSE живёт долго, поэтому общий таймаут на него не действует.
 	r.With(withPrefs(o.Config)).Get("/events", pub.Events)
+	if o.Admin.Store != nil {
+		a := o.Admin
+		adm := admin.New(admin.Options{Config: o.Config, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
+			Tracker: o.Tracker, NewProber: a.NewProber, Notifier: a.Notifier, Chats: a.Chats, Getenv: a.Getenv,
+			WakeOutbox: a.WakeOutbox, Go: a.Go, TempDir: a.TempDir})
+		r.With(withPrefs(o.Config)).Route("/admin", func(r chi.Router) { adm.Routes(r, middleware.Timeout(requestTimeout)) })
+	}
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.Timeout(requestTimeout))
 		r.Handle("/static/*", static)

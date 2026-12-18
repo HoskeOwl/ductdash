@@ -1,0 +1,719 @@
+package admin
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/notify"
+	"github.com/HoskeOwl/ductdash/internal/store"
+	"github.com/HoskeOwl/ductdash/internal/web/public"
+)
+
+const (
+	pageNotify      = "admin/notify"
+	pageChannelForm = "admin/channel_form"
+	pageChats       = "admin/chats"
+	// testTimeout — сколько ждать канал при отправке теста.
+	testTimeout = 20 * time.Second
+)
+
+// NotifyView — страница «Уведомления»: каналы, форма группы и список групп.
+type NotifyView struct {
+	Notice   *Notice
+	Channels []ChannelRow
+	Groups   []GroupRow
+	Group    *GroupFormView // nil — групп ещё нет
+}
+
+// ChannelRow — канал в списке. Адрес показан без токена.
+type ChannelRow struct {
+	ID      int64
+	Name    string
+	Address string
+	Failing bool
+	State   string // «Доставляет», «1 в очереди»
+}
+
+// GroupRow — группа в списке.
+type GroupRow struct {
+	ID      int64
+	Name    string
+	Summary string // «10 проб, ночью без звука»
+	Active  bool
+}
+
+// GroupFormView — форма группы.
+type GroupFormView struct {
+	ID       int64
+	Title    string
+	Form     *Form
+	Channels []GroupChoice
+	Events   []GroupChoice
+}
+
+var eventLabels = []struct{ value, text string }{
+	{"down", "Сервис упал"}, {"up", "Сервис поднялся"}, {"degraded", "Отвечает медленно"},
+	{"cert", "Истекает сертификат"}, {"domain", "Истекает домен"},
+}
+
+// serviceName — сервис канала по схеме адреса: Telegram, Discord.
+func (h *Handler) serviceName(c config.Channel) string {
+	raw := h.resolve(c.URL)
+	s := scheme(raw)
+	if s == "" {
+		s = strings.ToLower(c.Type)
+	}
+	if s == "" {
+		return c.Name
+	}
+	return upperFirst(s)
+}
+
+// resolve подставляет переменную окружения вместо env:ИМЯ. Результат содержит токен.
+func (h *Handler) resolve(raw string) string {
+	if name, ok := strings.CutPrefix(raw, "env:"); ok {
+		return strings.TrimSpace(h.Getenv(name))
+	}
+	return raw
+}
+
+func (h *Handler) notifyView(r *http.Request, g *GroupFormView) (NotifyView, error) {
+	s := h.Config.Get()
+	_, failed, err := h.Store.OpenAlerts(r.Context())
+	if err != nil {
+		return NotifyView{}, err
+	}
+	v := NotifyView{Group: g}
+	for _, c := range s.Channels {
+		row := ChannelRow{ID: c.ID, Name: c.Name, Address: config.DisplayURL(c.URL), State: "Доставляет"}
+		if i := slices.IndexFunc(failed, func(a store.ChannelAlert) bool { return a.ID == c.ID }); i >= 0 {
+			row.Failing, row.State = true, "Не доставляет"
+			if n := failed[i].Queued; n > 0 {
+				row.State = fmt.Sprintf("%d в очереди", n)
+			}
+		}
+		v.Channels = append(v.Channels, row)
+	}
+	for _, x := range s.Groups {
+		v.Groups = append(v.Groups, GroupRow{ID: x.ID, Name: x.Name, Summary: groupSummary(s, x), Active: g != nil && g.ID == x.ID})
+	}
+	return v, nil
+}
+
+func groupSummary(s *config.Snapshot, g config.Group) string {
+	n := 0
+	for _, p := range s.Probes {
+		if slices.Contains(p.Notify, g.Name) {
+			n++
+		}
+	}
+	out := fmt.Sprintf("%d %s, ", n, public.Plural(n, "проба", "пробы", "проб"))
+	if g.QuietFrom == "" {
+		return out + "со звуком всегда"
+	}
+	when := "в тихие часы"
+	if g.QuietFrom > g.QuietTo { // через полночь; ЧЧ:ММ сравниваются как строки
+		when = "ночью"
+	}
+	if g.QuietMode == "defer" {
+		return out + when + " копится сводка"
+	}
+	return out + when + " без звука"
+}
+
+func (h *Handler) renderNotify(w http.ResponseWriter, r *http.Request, status int, g *GroupFormView, n *Notice) {
+	v, err := h.notifyView(r, g)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	v.Notice = n
+	if status == http.StatusUnprocessableEntity {
+		h.invalid(w, r, pageNotify, "admin/notify", v)
+		return
+	}
+	h.Render.Render(w, r, status, pageNotify, "admin/notify", v)
+}
+
+// firstGroup — форма первой группы: она открыта, когда группу не выбрали.
+func (h *Handler) firstGroup() *GroupFormView {
+	s := h.Config.Get()
+	if len(s.Groups) == 0 {
+		return nil
+	}
+	return h.groupFormView(s.Groups[0].ID, groupValues(s, s.Groups[0]))
+}
+
+func (h *Handler) notifyPage(w http.ResponseWriter, r *http.Request) {
+	h.renderNotify(w, r, http.StatusOK, h.firstGroup(), nil)
+}
+
+func groupValues(s *config.Snapshot, g config.Group) *Form {
+	f := newForm("name", g.Name, "quiet_from", g.QuietFrom, "quiet_to", g.QuietTo, "quiet_mode", g.QuietMode)
+	if g.QuietMode == "" {
+		f.Values.Set("quiet_mode", "silent")
+	}
+	if g.RemindEvery > 0 {
+		f.Values.Set("remind", decimal(float64(g.RemindEvery)/60))
+	}
+	f.Values["event"] = slices.Clone(g.Events)
+	for _, c := range s.Channels {
+		if slices.Contains(g.Channels, c.Name) {
+			f.Values.Add("channel", strconv.FormatInt(c.ID, 10))
+		}
+	}
+	return f
+}
+
+func (h *Handler) groupFormView(id int64, f *Form) *GroupFormView {
+	s := h.Config.Get()
+	v := &GroupFormView{ID: id, Title: "Новая группа", Form: f}
+	if i := byID(s.Groups, id, groupIDOf); i >= 0 {
+		v.Title = "Группа «" + s.Groups[i].Name + "»"
+	}
+	for _, c := range s.Channels {
+		cid := strconv.FormatInt(c.ID, 10)
+		v.Channels = append(v.Channels, GroupChoice{Value: cid, Name: c.Name, Checked: f.Has("channel", cid)})
+	}
+	for _, e := range eventLabels {
+		v.Events = append(v.Events, GroupChoice{Value: e.value, Name: e.text, Checked: f.Has("event", e.value)})
+	}
+	return v
+}
+
+func (h *Handler) groupForm(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	s := h.Config.Get()
+	f := newForm("quiet_mode", "silent")
+	f.Values["event"] = slices.Clone(config.Events)
+	if len(s.Channels) == 1 {
+		f.Values.Set("channel", strconv.FormatInt(s.Channels[0].ID, 10))
+	}
+	if id != 0 {
+		if i := byID(s.Groups, id, groupIDOf); i >= 0 {
+			f = groupValues(s, s.Groups[i])
+		} else {
+			ok = false
+		}
+	}
+	if !ok {
+		h.notFound(w, r)
+		return
+	}
+	h.renderNotify(w, r, http.StatusOK, h.groupFormView(id, f), nil)
+}
+
+var groupFields = map[string]label{"name": {"name", "название"}, "events": {"event", "события"},
+	"quiet_hours": {"quiet_from", "тихие часы"}, "quiet_hours.mode": {"quiet_mode", "тихие часы"}, "remind_every": {"remind", "напоминания"}}
+
+var (
+	timeRe     = regexp.MustCompile(`^([01]?[0-9]|2[0-3]):([0-5][0-9])$`)
+	errTimeMsg = "Нужно время вида 23:00"
+)
+
+func timeField(f *Form, name string) string {
+	m := timeRe.FindStringSubmatch(f.Get(name))
+	if m == nil {
+		f.Fail(name, "тихие часы", "%s", errTimeMsg)
+		return ""
+	}
+	return fmt.Sprintf("%02s:%s", m[1], m[2])
+}
+
+func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	f, err := readForm(w, r)
+	if !ok || err != nil {
+		h.fail(w, r, cmpErr(err, errNotFound))
+		return
+	}
+	g := config.Group{ID: id, Name: f.Get("name")}
+	if g.Name == "" {
+		f.Fail("name", "название", "Введите название")
+	}
+	for _, e := range config.Events {
+		if f.Has("event", e) {
+			g.Events = append(g.Events, e)
+		}
+	}
+	if len(g.Events) == 0 {
+		f.Fail("event", "события", "Отметьте хотя бы одно событие")
+	}
+	if f.Get("quiet_from") != "" || f.Get("quiet_to") != "" {
+		g.QuietFrom, g.QuietTo, g.QuietMode = timeField(f, "quiet_from"), timeField(f, "quiet_to"), f.Get("quiet_mode")
+		if g.QuietFrom != "" && g.QuietFrom == g.QuietTo {
+			f.Fail("quiet_to", "тихие часы", "Время начала и конца совпадает")
+		}
+	}
+	if s := f.Get("remind"); s != "" {
+		m, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+		if err != nil || !(m >= 1 && m <= 7*24*60) {
+			f.Fail("remind", "напоминания", "Нужно число минут от 1 до 10080")
+		} else {
+			g.RemindEvery = int(m * 60)
+		}
+	}
+	if f.OK() {
+		var next *config.Snapshot
+		next, err = h.update(r.Context(), func(s *config.Snapshot) error {
+			for _, c := range s.Channels {
+				if f.Has("channel", strconv.FormatInt(c.ID, 10)) {
+					g.Channels = append(g.Channels, c.Name)
+				}
+			}
+			if id == 0 {
+				s.Groups = append(s.Groups, g)
+				return nil
+			}
+			i := byID(s.Groups, id, groupIDOf)
+			if i < 0 {
+				return errNotFound
+			}
+			// Пробы ссылаются на группу по имени.
+			for j := range s.Probes {
+				s.Probes[j].Notify = replaceName(s.Probes[j].Notify, s.Groups[i].Name, g.Name)
+			}
+			s.Groups[i] = g
+			return nil
+		})
+		if err = f.addValidation(err, groupFields); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if f.OK() {
+			for _, x := range next.Groups {
+				if x.Name == g.Name {
+					id = x.ID
+				}
+			}
+			seeOther(w, r, fmt.Sprintf("/admin/notify/groups/%d", id))
+			return
+		}
+	}
+	h.renderNotify(w, r, http.StatusUnprocessableEntity, h.groupFormView(id, f), nil)
+}
+
+// replaceName меняет имя в списке ссылок; пустое имя удаляет ссылку.
+func replaceName(names []string, old, name string) []string {
+	var out []string
+	for _, n := range names {
+		if n == old {
+			n = name
+		}
+		if n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (h *Handler) groupDeletePage(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	s := h.Config.Get()
+	i := byID(s.Groups, id, groupIDOf)
+	if i < 0 {
+		h.notFound(w, r)
+		return
+	}
+	var silent []string
+	for _, p := range s.Probes {
+		if len(p.Notify) == 1 && p.Notify[0] == s.Groups[i].Name {
+			silent = append(silent, p.Name)
+		}
+	}
+	text := "Пробы останутся, каналы тоже."
+	if len(silent) > 0 {
+		text = "Об этих пробах больше никто не узнает: " + strings.Join(silent, ", ") + "."
+	}
+	h.confirm(w, r, "admin/notify", Confirm{Title: "Удалить группу " + s.Groups[i].Name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/notify/groups/%d/delete", id), Button: "Удалить группу", Back: fmt.Sprintf("/admin/notify/groups/%d", id)})
+}
+
+func (h *Handler) groupDelete(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	_, err := h.update(r.Context(), func(s *config.Snapshot) error {
+		i := byID(s.Groups, id, groupIDOf)
+		if i < 0 {
+			return errNotFound
+		}
+		for j := range s.Probes {
+			s.Probes[j].Notify = replaceName(s.Probes[j].Notify, s.Groups[i].Name, "")
+		}
+		s.Groups = slices.Delete(s.Groups, i, i+1)
+		return nil
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	seeOther(w, r, "/admin/notify/groups")
+}
+
+// Виды канала в форме.
+const (
+	modeTelegram = "telegram"
+	modeURL      = "url"
+)
+
+// ChannelFormView — форма канала. Сохранённый токен в неё не попадает.
+type ChannelFormView struct {
+	ID    int64
+	Title string
+	Form  *Form
+	// TokenSaved и URLSaved — секрет уже есть, пустое поле его не меняет.
+	TokenSaved bool
+	URLSaved   string // адрес без секрета
+}
+
+func channelValues(c config.Channel) *Form {
+	f := newForm("name", c.Name, "mode", modeURL)
+	if tg, ok := config.ParseTelegramURL(c.URL); ok {
+		f.Values.Set("mode", modeTelegram)
+		f.Values.Set("chats", strings.Join(tg.Chats, ", "))
+	} else if strings.HasPrefix(c.URL, "env:") {
+		f.Values.Set("url", c.URL)
+	}
+	return f
+}
+
+func (h *Handler) channelFormView(id int64, f *Form) ChannelFormView {
+	s := h.Config.Get()
+	v := ChannelFormView{ID: id, Title: "Новый канал", Form: f}
+	if i := byID(s.Channels, id, channelIDOf); i >= 0 {
+		c := s.Channels[i]
+		v.Title = "Канал " + c.Name
+		if _, ok := config.ParseTelegramURL(c.URL); ok {
+			v.TokenSaved = true
+		} else if !strings.HasPrefix(c.URL, "env:") {
+			v.URLSaved = config.DisplayURL(c.URL)
+		}
+	}
+	// Секрет из формы с ошибкой остаётся на сервере, в страницу уходит только ключ.
+	if f.Get("token") != "" {
+		f.Values.Set("token_ref", h.secrets.put(f.Get("token")))
+	} else if _, ok := h.secrets.get(f.Get("token_ref")); !ok {
+		f.Values.Del("token_ref")
+	}
+	f.Values.Del("token")
+	if u := f.Get("url"); u != "" && !strings.HasPrefix(u, "env:") {
+		f.Values.Set("url_ref", h.secrets.put(u))
+		f.Values.Del("url")
+	} else if _, ok := h.secrets.get(f.Get("url_ref")); !ok {
+		f.Values.Del("url_ref")
+	}
+	return v
+}
+
+func (h *Handler) channelForm(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	s := h.Config.Get()
+	f := newForm("mode", modeTelegram)
+	if id != 0 {
+		if i := byID(s.Channels, id, channelIDOf); i >= 0 {
+			f = channelValues(s.Channels[i])
+		} else {
+			ok = false
+		}
+	}
+	if !ok {
+		h.notFound(w, r)
+		return
+	}
+	h.Render.Render(w, r, http.StatusOK, pageChannelForm, "admin/notify", h.channelFormView(id, f))
+}
+
+// typed возвращает секрет, введённый в форме сейчас или до ошибки.
+func (h *Handler) typed(f *Form, name string) string {
+	if s := f.Get(name); s != "" {
+		return s
+	}
+	s, _ := h.secrets.get(f.Get(name + "_ref"))
+	return s
+}
+
+func splitChats(s string) []string {
+	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\t' || r == '\r' })
+}
+
+// channelURL собирает адрес канала из формы. saved — нынешний адрес, пустой у нового канала.
+func (h *Handler) channelURL(f *Form, saved string) string {
+	if f.Get("mode") == modeURL {
+		u := h.typed(f, "url")
+		if u == "" && saved != "" {
+			if _, tg := config.ParseTelegramURL(saved); !tg && !strings.HasPrefix(saved, "env:") {
+				return saved
+			}
+		}
+		if u == "" {
+			f.Fail("url", "адрес", "Введите адрес shoutrrr или env:ИМЯ")
+		}
+		return u
+	}
+	old, hasOld := config.ParseTelegramURL(saved)
+	tg := config.Telegram{Token: h.typed(f, "token"), Extra: old.Extra, Chats: splitChats(f.Get("chats"))}
+	if tg.Token == "" && hasOld {
+		tg.Token = old.Token
+	}
+	switch {
+	case tg.Token == "":
+		f.Fail("token", "токен бота", "Введите токен бота")
+	case !config.ValidTelegramToken(tg.Token):
+		f.Fail("token", "токен бота", "Токен выглядит как 123456789:AAE…, его выдаёт @BotFather")
+	}
+	if len(tg.Chats) == 0 {
+		f.Fail("chats", "номер чата", "Введите chat_id или нажмите «Найти chatId»")
+	}
+	for _, c := range tg.Chats {
+		if !config.ValidTelegramChat(c) {
+			f.Fail("chats", "номер чата", "Нужно число вида 123456789 или -1001234567890, либо @имя канала")
+		}
+	}
+	return tg.URL()
+}
+
+func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(r)
+	f, err := readForm(w, r)
+	if !ok || err != nil {
+		h.fail(w, r, cmpErr(err, errNotFound))
+		return
+	}
+	c := config.Channel{ID: id, Name: f.Get("name")}
+	if c.Name == "" {
+		f.Fail("name", "название", "Введите название")
+	}
+	tokenRef, urlRef := f.Get("token_ref"), f.Get("url_ref")
+	_, err = h.update(r.Context(), func(s *config.Snapshot) error {
+		i, saved := -1, ""
+		if id != 0 {
+			if i = byID(s.Channels, id, channelIDOf); i < 0 {
+				return errNotFound
+			}
+			saved = s.Channels[i].URL
+		}
+		if c.URL = h.channelURL(f, saved); !f.OK() {
+			return errInvalid
+		}
+		if c.Type = scheme(h.resolve(c.URL)); c.Type == "" && i >= 0 {
+			c.Type = s.Channels[i].Type
+		}
+		if i < 0 {
+			s.Channels = append(s.Channels, c)
+			return nil
+		}
+		// Группы ссылаются на канал по имени.
+		for j := range s.Groups {
+			s.Groups[j].Channels = replaceName(s.Groups[j].Channels, s.Channels[i].Name, c.Name)
+		}
+		s.Channels[i] = c
+		return nil
+	})
+	if !errors.Is(err, errInvalid) {
+		urlField := label{"url", "адрес"}
+		if f.Get("mode") != modeURL {
+			urlField = label{"token", "токен бота"}
+		}
+		if err = f.addValidation(err, map[string]label{"name": {"name", "название"}, "url": urlField}); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	if !f.OK() {
+		h.invalid(w, r, pageChannelForm, "admin/notify", h.channelFormView(id, f))
+		return
+	}
+	h.secrets.drop(tokenRef)
+	h.secrets.drop(urlRef)
+	h.WakeOutbox()
+	seeOther(w, r, "/admin/notify/channels")
+}
+
+func (h *Handler) channelTest(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	s := h.Config.Get()
+	i := byID(s.Channels, id, channelIDOf)
+	if i < 0 {
+		h.notFound(w, r)
+		return
+	}
+	c := s.Channels[i]
+	ctx, cancel := contextTimeout(r, testTimeout)
+	defer cancel()
+	n := &Notice{Kind: "up", Title: "Тест отправлен.", Text: "Канал «" + c.Name + "» принял сообщение."}
+	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: "Проверка канала «" + c.Name + "»",
+		Text: "Homewatch может писать сюда."}); err != nil {
+		// Ошибка канала уже без токена: его убирает notify.
+		n = &Notice{Kind: "down", Title: "Тест не отправлен.", Text: "Канал «" + c.Name + "»: " + err.Error() + "."}
+	} else {
+		if err := h.Store.ClearChannelFailure(ctx, c.ID, h.Clock.Now()); err != nil {
+			h.Log.ErrorContext(r.Context(), "снятие сбоя канала", "err", err)
+		}
+		h.WakeOutbox()
+		h.Tracker.Touch()
+	}
+	w.Header().Set("HX-Push-Url", "false")
+	h.renderNotify(w, r, http.StatusOK, h.firstGroup(), n)
+}
+
+func (h *Handler) channelDeletePage(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	s := h.Config.Get()
+	i := byID(s.Channels, id, channelIDOf)
+	if i < 0 {
+		h.notFound(w, r)
+		return
+	}
+	name := s.Channels[i].Name
+	var groups []string
+	for _, g := range s.Groups {
+		if slices.Contains(g.Channels, name) {
+			groups = append(groups, g.Name)
+		}
+	}
+	text := "Ни одна группа в него не пишет."
+	if len(groups) > 0 {
+		text = "В него перестанут писать группы: " + quoted(groups) + ". Сообщения в очереди тоже удалятся."
+	}
+	h.confirm(w, r, "admin/notify", Confirm{Title: "Удалить канал " + name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/notify/channels/%d/delete", id), Button: "Удалить канал", Back: fmt.Sprintf("/admin/notify/channels/%d", id)})
+}
+
+func (h *Handler) channelDelete(w http.ResponseWriter, r *http.Request) {
+	id, _ := pathID(r)
+	_, err := h.update(r.Context(), func(s *config.Snapshot) error {
+		i := byID(s.Channels, id, channelIDOf)
+		if i < 0 {
+			return errNotFound
+		}
+		for j := range s.Groups {
+			s.Groups[j].Channels = replaceName(s.Groups[j].Channels, s.Channels[i].Name, "")
+		}
+		s.Channels = slices.Delete(s.Channels, i, i+1)
+		return nil
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	seeOther(w, r, "/admin/notify/channels")
+}
+
+// ChatsView — окно «Найти chatId».
+type ChatsView struct {
+	ID      string
+	Bot     string
+	Version int
+	Error   string
+	Total   int
+	Chats   []ChatRow
+	Dialog  bool // окно; иначе отдельная страница без JavaScript
+	Ended   bool
+}
+
+// ChatRow — найденный чат.
+type ChatRow struct {
+	ID       int64
+	Title    string
+	Type     string
+	Messages int
+}
+
+var chatTypes = map[string]string{"private": "личный чат", "group": "группа", "supergroup": "группа", "channel": "канал"}
+
+func chatsView(l notify.ChatList, dialog bool) ChatsView {
+	v := ChatsView{ID: l.ID, Bot: l.Bot, Version: l.Version, Dialog: dialog}
+	if l.Err != nil {
+		v.Error = l.Err.Error()
+	}
+	for _, c := range l.Chats {
+		row := ChatRow{ID: c.ID, Title: c.Title, Type: chatTypes[c.Type], Messages: c.Messages}
+		if row.Title == "" && c.Username != "" {
+			row.Title = "@" + c.Username
+		}
+		v.Total += c.Messages
+		v.Chats = append(v.Chats, row)
+	}
+	return v
+}
+
+// chatToken берёт токен из формы, а если поле пустое — из сохранённого канала.
+func (h *Handler) chatToken(f *Form) string {
+	if t := h.typed(f, "token"); t != "" {
+		return t
+	}
+	id, _ := strconv.ParseInt(f.Get("id"), 10, 64)
+	s := h.Config.Get()
+	if i := byID(s.Channels, id, channelIDOf); i >= 0 {
+		if tg, ok := config.ParseTelegramURL(h.resolve(s.Channels[i].URL)); ok {
+			return tg.Token
+		}
+	}
+	return ""
+}
+
+// chatsStart открывает окно поиска чатов по токену из формы.
+func (h *Handler) chatsStart(w http.ResponseWriter, r *http.Request) {
+	f, err := readForm(w, r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	dialog := forDialog(r)
+	var v ChatsView
+	switch token := h.chatToken(f); {
+	case token == "":
+		v.Error = "Сначала введите токен бота. Его выдаёт @BotFather"
+	case !config.ValidTelegramToken(token):
+		v.Error = "Токен выглядит как 123456789:AAE…, его выдаёт @BotFather"
+	default:
+		l, err := h.Chats.Start(r.Context(), token)
+		if err != nil {
+			v.Error = err.Error() // FinderError: токена в тексте нет
+			break
+		}
+		if !dialog {
+			seeOther(w, r, "/admin/notify/chats/"+l.ID)
+			return
+		}
+		v = chatsView(l, true)
+	}
+	v.Dialog = dialog
+	h.renderChats(w, r, v)
+}
+
+// chatsPoll получает новые сообщения. Окно спрашивает раз в секунду, а без изменений
+// получает 204 и не перерисовывается.
+func (h *Handler) chatsPoll(w http.ResponseWriter, r *http.Request) {
+	l, ok := h.Chats.Poll(r.Context(), chi.URLParam(r, "search"))
+	dialog := isHTMX(r) && r.Header.Get("HX-Target") == "chats"
+	v := chatsView(l, dialog)
+	if !ok {
+		v.Ended, v.Error = true, "Поиск остановлен: прошло полчаса. Закройте окно и начните заново"
+	}
+	if !dialog {
+		h.renderChats(w, r, v)
+		return
+	}
+	if ok && r.URL.Query().Get("v") == strconv.Itoa(v.Version) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	h.fragment(w, r, pageChats, "chat-list", v)
+}
+
+func (h *Handler) renderChats(w http.ResponseWriter, r *http.Request, v ChatsView) {
+	if v.Dialog {
+		h.fragment(w, r, pageChats, "chats", v)
+		return
+	}
+	h.Render.Render(w, r, http.StatusOK, pageChats, "admin/notify", v)
+}

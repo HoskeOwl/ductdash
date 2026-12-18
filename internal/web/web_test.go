@@ -10,12 +10,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
@@ -44,6 +46,10 @@ type env struct {
 	clk     *clock.Fake
 	snap    *config.Snapshot
 	st      *store.Store
+	cfg     *config.Holder
+	sent    *sentMessages
+	chats   *fakeChats
+	bg      sync.WaitGroup // фоновые задачи админки
 }
 
 // newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
@@ -87,15 +93,21 @@ func newEnv(t *testing.T, fixture, theme string) *env {
 	clk := clock.NewFake(time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC))
 	tr := state.NewTracker(log)
 	tr.Init(cfg.Get().Probes, nil, clk.Now())
+	e := &env{icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st, cfg: cfg, sent: &sentMessages{}, chats: &fakeChats{}}
+	cfg.OnChange(func(s *config.Snapshot) { tr.Sync(s.Probes, clk.Now()) })
 	h, err := NewHandler(Options{
 		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st,
+		Admin: AdminOptions{Store: st, Notifier: e.sent, Chats: e.chats, TempDir: dir, WakeOutbox: func() {},
+			Getenv:    func(string) string { return "" },
+			NewProber: func(config.Probe) (probe.Prober, error) { return fixedProber{}, nil },
+			Go:        func(fn func(context.Context)) { e.bg.Go(func() { fn(ctx) }) }},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
-	t.Cleanup(srv.Close)
-	return &env{srv: srv, icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st}
+	e.srv = httptest.NewServer(h)
+	t.Cleanup(func() { e.srv.Close(); e.bg.Wait() })
+	return e
 }
 
 var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

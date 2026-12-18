@@ -1,0 +1,15 @@
+{{define "title"}}{{.Data.Title}}{{end}}
+
+{{define "admin"}}{{with .Data}}{{$f := .Form}}<header class="page-head"><div><h1 class="page-title">{{.Title}}</h1><p class="page-sub">Куда Homewatch пишет о сбоях</p></div><div class="actions">{{if .ID}}<a class="btn btn-remove" href="/admin/notify/channels/{{.ID}}/delete" hx-get="/admin/notify/channels/{{.ID}}/delete" hx-target="#dialog" hx-swap="innerHTML" hx-push-url="false">Удалить</a>{{end}}<button type="submit" form="channel-form" class="btn btn-primary">Сохранить</button></div></header>
+{{template "form-errors" $f}}
+<form class="form-main form-narrow" id="channel-form" method="post" action="/admin/notify/channels{{if .ID}}/{{.ID}}{{end}}"><input type="hidden" name="id" value="{{.ID}}">{{with $f.Get "token_ref"}}<input type="hidden" name="token_ref" value="{{.}}">{{end}}{{with $f.Get "url_ref"}}<input type="hidden" name="url_ref" value="{{.}}">{{end}}<section class="panel panel-form"><h2 class="section-title">Канал</h2>
+<div class="fields">{{template "field" (field $f "md" "name" "Название" "placeholder=Telegram, семья")}}</div>
+<fieldset class="set"><legend>Куда писать</legend><div class="actions">{{$url := eq ($f.Get "mode") "url"}}<label class="pill"><input type="radio" name="mode" value="telegram"{{if not $url}} checked{{end}}>Telegram</label><label class="pill"><input type="radio" name="mode" value="url"{{if $url}} checked{{end}}>Другой адрес</label></div></fieldset>
+<div class="mode mode-telegram">
+<div class="fields">{{if $f.Get "token_ref"}}{{template "field" (field $f "lg" "token" "Токен бота" "type=password" "placeholder=введён, повторять не нужно" "autocomplete=new-password")}}{{else if .TokenSaved}}{{template "field" (field $f "lg" "token" "Токен бота" "type=password" "placeholder=••••••" "hint=Пусто: оставить прежний" "autocomplete=new-password")}}{{else}}{{template "field" (field $f "lg" "token" "Токен бота" "type=password" "hint=Его выдаёт @BotFather" "autocomplete=new-password")}}{{end}}</div>
+<div class="fields fields-button">{{template "field" (field $f "md" "chats" "chat_id" "hint=Несколько чатов через запятую")}}<button type="submit" class="btn btn-secondary btn-field" formaction="/admin/notify/chats" formtarget="_blank" hx-post="/admin/notify/chats" hx-target="#dialog" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="this">Найти chatId</button></div>
+</div>
+<div class="mode mode-url">
+<div class="fields">{{if $f.Get "url_ref"}}{{template "field" (field $f "lg" "url" "Адрес" "placeholder=введён, повторять не нужно" "hint=Адрес shoutrrr или env:ИМЯ")}}{{else if .URLSaved}}{{template "field" (field $f "lg" "url" "Адрес" (printf "placeholder=%s" .URLSaved) "hint=Пусто: оставить прежний")}}{{else}}{{template "field" (field $f "lg" "url" "Адрес" "placeholder=env:HOMEWATCH_TG_URL" "hint=Адрес shoutrrr или env:ИМЯ. Переменная окружения не попадает в экспорт и бэкап")}}{{end}}</div>
+</div>
+</section></form>{{end}}{{end}}

@@ -41,7 +41,7 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		if !ok {
 			continue
 		}
-		b := Banner{Kind: "down", Title: p.Name + " не отвечает " + downFor(now.Sub(d.StartedAt)) + ".",
+		b := Banner{Kind: "down", Title: p.Name + " не отвечает " + DownFor(now.Sub(d.StartedAt)) + ".",
 			Link: fmt.Sprintf("/probes/%d", p.ID), LinkText: "Открыть пробу"}
 		fails := failsInRow(p.FailThreshold)
 		if d.Cause != "" {
@@ -51,9 +51,9 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		}
 		switch {
 		case d.NotifiedAt != nil:
-			b.Text += " Уведомления ушли " + at(*d.NotifiedAt, now, loc) + "."
+			b.Text += " Уведомления ушли " + At(*d.NotifiedAt, now, loc) + "."
 		case d.DeferredUntil != nil:
-			b.Text += " Тихие часы, сводка придёт " + at(*d.DeferredUntil, now, loc) + "."
+			b.Text += " Тихие часы, сводка придёт " + At(*d.DeferredUntil, now, loc) + "."
 		}
 		out = append(out, b)
 	}
@@ -61,9 +61,9 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		b := Banner{Kind: "degraded", Title: undelivered(c.Queued + c.Dropped), Link: "/admin", LinkText: "Подробнее"}
 		b.Text = "Канал «" + c.Channel + "»"
 		if c.Queued > 0 && c.NextAt != nil {
-			b.Text += ", следующая попытка " + at(*c.NextAt, now, loc)
+			b.Text += ", следующая попытка " + At(*c.NextAt, now, loc)
 		} else {
-			b.Text += " не работает, сбой начался " + at(c.Since, now, loc)
+			b.Text += " не работает, сбой начался " + At(c.Since, now, loc)
 		}
 		b.Text += "."
 		if c.Dropped > 0 {
@@ -78,7 +78,7 @@ func undelivered(n int) string {
 	if n == 1 {
 		return "Одно уведомление не доставлено."
 	}
-	return fmt.Sprintf("%d %s.", n, plural(n, "уведомление не доставлено", "уведомления не доставлены", "уведомлений не доставлено"))
+	return fmt.Sprintf("%d %s.", n, Plural(n, "уведомление не доставлено", "уведомления не доставлены", "уведомлений не доставлено"))
 }
 
 // failsInRow — «три неудачи подряд».
@@ -90,26 +90,26 @@ func failsInRow(n int) string {
 	if words := []string{"две", "три", "четыре", "пять"}; n-2 < len(words) {
 		num = words[n-2]
 	}
-	return num + " " + plural(n, "неудача", "неудачи", "неудач") + " подряд"
+	return num + " " + Plural(n, "неудача", "неудачи", "неудач") + " подряд"
 }
 
-// downFor — «3 минуты», «2 часа», «5 дней».
-func downFor(d time.Duration) string {
+// DownFor — «3 минуты», «2 часа», «5 дней».
+func DownFor(d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
 		return "меньше минуты"
 	case m < 60:
-		return fmt.Sprintf("%d %s", m, plural(m, "минуту", "минуты", "минут"))
+		return fmt.Sprintf("%d %s", m, Plural(m, "минуту", "минуты", "минут"))
 	case m < 48*60:
-		return fmt.Sprintf("%d %s", m/60, plural(m/60, "час", "часа", "часов"))
+		return fmt.Sprintf("%d %s", m/60, Plural(m/60, "час", "часа", "часов"))
 	}
 	days := m / (24 * 60)
-	return fmt.Sprintf("%d %s", days, plural(days, "день", "дня", "дней"))
+	return fmt.Sprintf("%d %s", days, Plural(days, "день", "дня", "дней"))
 }
 
-// at — «в 14:29», а для другого дня «17.12 в 14:29».
-func at(t, now time.Time, loc *time.Location) string {
+// At — «в 14:29», а для другого дня «17.12 в 14:29».
+func At(t, now time.Time, loc *time.Location) string {
 	t = t.In(loc)
 	if t.Format("02.01.2006") == now.In(loc).Format("02.01.2006") {
 		return t.Format("в 15:04")

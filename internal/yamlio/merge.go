@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
 // Mode — режим импорта.
@@ -163,9 +164,10 @@ func mergeNamed[T any](cur, in []T, mode Mode, name func(T) string, setID func(*
 
 // Change — одна строка разницы между настройками.
 type Change struct {
-	Op   string // add, change, remove
-	Kind string // раздел, карточка, проба, канал, группа, настройка
-	Name string
+	Op     string // add, change, remove
+	Kind   string // раздел, карточка, проба, канал, группа, настройка
+	Name   string
+	Detail string // что именно изменится, без секретов
 }
 
 func (c Change) String() string {
@@ -178,16 +180,16 @@ func (c Change) String() string {
 func Diff(a, b *config.Snapshot) []Change {
 	var out []Change
 	if a.Settings.Title != b.Settings.Title {
-		out = append(out, Change{"change", "настройка", "title"})
+		out = append(out, Change{Op: "change", Kind: "настройка", Name: "title", Detail: was(a.Settings.Title, b.Settings.Title)})
 	}
 	if a.Settings.Timezone != b.Settings.Timezone {
-		out = append(out, Change{"change", "настройка", "timezone"})
+		out = append(out, Change{Op: "change", Kind: "настройка", Name: "timezone", Detail: was(a.Settings.Timezone, b.Settings.Timezone)})
 	}
 
 	secKey := func(s config.Section) string { return s.Name }
 	out = append(out, diffNamed("раздел", a.Sections, b.Sections, secKey, func(x, y config.Section) bool {
 		return x.Icon == y.Icon && indexOf(a.Sections, x.Name, secKey) == indexOf(b.Sections, y.Name, secKey)
-	})...)
+	}, sectionDetail)...)
 	type cardRef struct {
 		sec string
 		pos int
@@ -207,16 +209,27 @@ func Diff(a, b *config.Snapshot) []Change {
 		func(x, y cardRef) bool {
 			x.c.ID, y.c.ID, x.c.SectionID, y.c.SectionID, x.c.Sort, y.c.Sort = 0, 0, 0, 0, 0, 0
 			return x.pos == y.pos && reflect.DeepEqual(x.c, y.c)
+		}, func(x, y *cardRef) string {
+			switch {
+			case x == nil:
+				return "Раздел «" + y.sec + "»"
+			case y == nil:
+				if icons.IsOwnName(x.c.Icon) {
+					return "Вместе со своей иконкой"
+				}
+				return "Раздел «" + x.sec + "»"
+			}
+			return cardDetail(x.c, y.c, x.pos != y.pos)
 		})...)
 	out = append(out, diffNamed("проба", a.Probes, b.Probes,
 		func(p config.Probe) string { return p.Name },
-		func(x, y config.Probe) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) })...)
+		func(x, y config.Probe) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, probeDetail)...)
 	out = append(out, diffNamed("канал", a.Channels, b.Channels,
 		func(c config.Channel) string { return c.Name },
-		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL })...)
+		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL }, channelDetail)...)
 	out = append(out, diffNamed("группа", a.Groups, b.Groups,
 		func(g config.Group) string { return g.Name },
-		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) })...)
+		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, groupDetail)...)
 	return out
 }
 
@@ -265,7 +278,7 @@ func normalize(v reflect.Value) any {
 	}
 }
 
-func diffNamed[T any](kind string, a, b []T, key func(T) string, equal func(x, y T) bool) []Change {
+func diffNamed[T any](kind string, a, b []T, key func(T) string, equal func(x, y T) bool, detail func(x, y *T) string) []Change {
 	var out []Change
 	inA := map[string]T{}
 	for _, x := range a {
@@ -277,14 +290,14 @@ func diffNamed[T any](kind string, a, b []T, key func(T) string, equal func(x, y
 		x, ok := inA[key(y)]
 		switch {
 		case !ok:
-			out = append(out, Change{"add", kind, key(y)})
+			out = append(out, Change{Op: "add", Kind: kind, Name: key(y), Detail: detail(nil, &y)})
 		case !equal(x, y):
-			out = append(out, Change{"change", kind, key(y)})
+			out = append(out, Change{Op: "change", Kind: kind, Name: key(y), Detail: detail(&x, &y)})
 		}
 	}
 	for _, x := range a {
 		if !inB[key(x)] {
-			out = append(out, Change{"remove", kind, key(x)})
+			out = append(out, Change{Op: "remove", Kind: kind, Name: key(x), Detail: detail(&x, nil)})
 		}
 	}
 	return out

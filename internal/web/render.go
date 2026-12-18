@@ -16,8 +16,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/dashboard"
 	"github.com/HoskeOwl/ductdash/internal/state"
+	"github.com/HoskeOwl/ductdash/internal/web/admin"
 )
 
 //go:embed templates static
@@ -36,6 +38,9 @@ var partials = []string{"layout.html", "nav.html", "parts.html"}
 // Входят в каждую страницу в варианте запроса и рисуются отдельно для SSE.
 var fragments = []string{"probe_row", "nav_badge"}
 
+// adminPartials — общие блоки админки. Входят только в страницы admin/*.
+var adminPartials = []string{"admin_shell.html", "admin_fields.html"}
+
 // Page — данные, общие для всех страниц, и данные самой страницы.
 type Page struct {
 	Theme     string // dark, light, auto
@@ -43,6 +48,7 @@ type Page struct {
 	Mobile    bool
 	ViewGuess bool   // вариант угадан сервером, скрипт может его поправить
 	Active    string // пункт меню: dashboard, status, admin
+	Sub       string // раздел админки: index, cards, probes, notify, import, settings
 	Path      string // путь текущей страницы для возврата после POST /prefs
 	OOB       bool   // меню заменяется вне основной цели htmx
 	Attention int    // проб в DOWN и DEGRADED: счётчик у пункта «Мониторинг»
@@ -74,6 +80,11 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 	if err != nil {
 		return nil, fmt.Errorf("список шаблонов: %w", err)
 	}
+	adminPages, err := fs.Glob(templates, "admin/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("список шаблонов: %w", err)
+	}
+	pages = append(pages, adminPages...)
 	for _, p := range pages {
 		name := strings.TrimSuffix(strings.TrimSuffix(strings.TrimSuffix(p, ".html"), "."+ViewMobile), "."+ViewDesktop)
 		if isPartial(p) || slices.Contains(fragments, name) {
@@ -89,12 +100,7 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 }
 
 func isPartial(name string) bool {
-	for _, p := range partials {
-		if p == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(partials, name) || slices.Contains(adminPartials, name)
 }
 
 // lookup возвращает набор шаблонов страницы для варианта. Если файла варианта нет,
@@ -120,6 +126,9 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 			return nil, fmt.Errorf("нет шаблона фрагмента %q", f)
 		}
 		files = append(files, ff)
+	}
+	if strings.HasPrefix(page, "admin/") {
+		files = append(files, adminPartials...)
 	}
 	t, err := template.New(page).Funcs(r.funcs()).ParseFS(r.templates, append(files, file)...)
 	if err != nil {
@@ -151,6 +160,17 @@ func (r *renderer) funcs() template.FuncMap {
 		"tile": func(c dashboard.Card, mobile bool) map[string]any {
 			return map[string]any{"Card": c, "Mobile": mobile}
 		},
+		"field": admin.NewField,
+		"types": func() []admin.GroupChoice {
+			return []admin.GroupChoice{{Value: config.ProbeHTTP, Name: "HTTP"}, {Value: config.ProbeGRPC, Name: "gRPC", Checked: true}}
+		},
+		// link — пункт меню админки, move — пара стрелок порядка.
+		"link": func(p Page, href, sub, text string) map[string]any {
+			return map[string]any{"Href": href, "Text": text, "Active": p.Sub == sub}
+		},
+		"move": func(kind string, id int64, first, last bool, name string) map[string]any {
+			return map[string]any{"ID": fmt.Sprintf("%s-%d", kind, id), "First": first, "Last": last, "Name": name}
+		},
 		"statusClass": statusClass,
 		"statusWord":  statusWord,
 		"statusIcon":  func(s state.Status) string { return "status-" + statusClass(s) },
@@ -167,10 +187,12 @@ func (r *renderer) uiIcon(name string, size int) (template.HTML, error) {
 	return template.HTML(strings.Replace(strings.TrimSpace(string(b)), "<svg ", attrs, 1)), nil //nolint:gosec
 }
 
-// Render пишет страницу. Для запроса htmx (кроме восстановления истории) отдаётся только содержимое.
+// Render пишет страницу. active — пункт меню, для админки с разделом: admin/cards. Для запроса htmx (кроме восстановления истории) отдаётся только содержимое.
 func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, page, active string, data any) {
 	pr := prefsFrom(req.Context())
+	active, sub, _ := strings.Cut(active, "/")
 	p := Page{
+		Sub:       sub,
 		Theme:     pr.theme,
 		View:      pr.view,
 		Mobile:    pr.view == ViewMobile,

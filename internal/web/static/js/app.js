@@ -53,4 +53,104 @@
   syncToggles(root.dataset.theme);
   // После перехода через htmx меню и кнопки приходят заново.
   document.addEventListener('htmx:afterSettle', function () { syncToggles(root.dataset.theme); });
+
+  // 3. Окна: подтверждение удаления и «Найти chatId». Без скрипта те же блоки открываются страницами.
+  var dialog = document.getElementById('dialog');
+  if (dialog) {
+    document.body.addEventListener('htmx:afterSwap', function (e) {
+      var t = e.detail.target;
+      if (t === dialog) {
+        if (dialog.childElementCount && !dialog.open) dialog.showModal();
+      } else if (t && t.id === 'content' && dialog.open) {
+        dialog.close();
+      }
+    });
+    // Содержимое убираем, чтобы опрос чатов остановился вместе с окном.
+    dialog.addEventListener('close', function () { dialog.replaceChildren(); });
+    dialog.addEventListener('click', function (e) {
+      if (e.target === dialog || e.target.closest('[data-close]')) {
+        e.preventDefault();
+        e.stopPropagation(); // «Отмена» — ссылка: без скрипта она возвращает на прошлую страницу
+        dialog.close();
+        return;
+      }
+      var pick = e.target.closest('[data-chat]');
+      var field = document.getElementById('f-chats');
+      if (!pick || !field) return;
+      var chats = field.value.split(/[\s,;]+/).filter(Boolean);
+      if (chats.indexOf(pick.dataset.chat) < 0) chats.push(pick.dataset.chat);
+      field.value = chats.join(', ');
+      dialog.close();
+      field.focus();
+    }, true);
+  }
+
+  // 4. Имя выбранного файла: само поле прозрачное.
+  document.addEventListener('change', function (e) {
+    var input = e.target;
+    if (input.type !== 'file' || !input.files.length) return;
+    var box = input.closest('.own-icon, .up');
+    var name = box && box.querySelector('[data-file-name]');
+    if (name) name.textContent = input.files[0].name;
+  });
+
+  // 5. Порядок карточек перетаскиванием. Стрелки работают и без скрипта.
+  var dragged = null;
+  var before = '';
+
+  function order() {
+    return Array.from(document.querySelectorAll('[data-sort] [data-section]')).map(function (ul) {
+      return ul.dataset.section + ':' + Array.from(ul.querySelectorAll('[data-card]')).map(function (li) { return li.dataset.card; }).join(',');
+    }).join(';');
+  }
+
+  document.addEventListener('dragstart', function (e) {
+    if (!e.target.matches || !e.target.matches('[data-sort] [data-card]')) return;
+    dragged = e.target;
+    before = order();
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    dragged.classList.add('dragging');
+  });
+
+  document.addEventListener('dragover', function (e) {
+    var list = dragged && e.target.closest('[data-sort] .panel-list');
+    list = list && list.querySelector('[data-section]');
+    if (!list) return;
+    e.preventDefault();
+    var next = Array.from(list.querySelectorAll('[data-card]')).find(function (li) {
+      var r = li.getBoundingClientRect();
+      return li !== dragged && e.clientY < r.top + r.height / 2;
+    });
+    list.insertBefore(dragged, next || null);
+  });
+
+  document.addEventListener('drop', function (e) { if (dragged) e.preventDefault(); });
+
+  document.addEventListener('dragend', function () {
+    if (!dragged) return;
+    dragged.classList.remove('dragging');
+    dragged = null;
+    var form = document.getElementById('reorder');
+    var now = order();
+    if (!form || now === before) return;
+    form.elements.order.value = now;
+    form.requestSubmit();
+  });
+
+  // 6. Поток событий закрываем при уходе со страницы. Браузер держит ушедшие страницы в памяти
+  //    вместе с соединением, а соединений к одному серверу у него всего шесть.
+  if (window.htmx && window.EventSource) {
+    var sources = [];
+    htmx.createEventSource = function (url) {
+      var es = new EventSource(url, { withCredentials: true });
+      sources.push(es);
+      return es;
+    };
+    window.addEventListener('pagehide', function () {
+      sources.forEach(function (es) { es.close(); });
+      sources = [];
+    });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
+  }
 })();

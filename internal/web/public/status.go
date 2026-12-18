@@ -87,23 +87,23 @@ func Summary(probes []state.ProbeView) string {
 	}
 	var parts []string
 	if up > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", up, plural(up, "работает", "работают", "работают")))
+		parts = append(parts, fmt.Sprintf("%d %s", up, Plural(up, "работает", "работают", "работают")))
 	}
 	if attention > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", attention, plural(attention, "требует внимания", "требуют внимания", "требуют внимания")))
+		parts = append(parts, fmt.Sprintf("%d %s", attention, Plural(attention, "требует внимания", "требуют внимания", "требуют внимания")))
 	}
 	if paused > 0 {
 		parts = append(parts, fmt.Sprintf("%d на паузе", paused))
 	}
 	if unknown > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", unknown, plural(unknown, "ещё не проверена", "ещё не проверены", "ещё не проверены")))
+		parts = append(parts, fmt.Sprintf("%d %s", unknown, Plural(unknown, "ещё не проверена", "ещё не проверены", "ещё не проверены")))
 	}
 	n := len(probes)
-	return fmt.Sprintf("%d %s: %s", n, plural(n, "проба", "пробы", "проб"), strings.Join(parts, ", "))
+	return fmt.Sprintf("%d %s: %s", n, Plural(n, "проба", "пробы", "проб"), strings.Join(parts, ", "))
 }
 
-// plural выбирает форму слова для числа: 1 проба, 2 пробы, 5 проб.
-func plural(n int, one, few, many string) string {
+// Plural выбирает форму слова для числа: 1 проба, 2 пробы, 5 проб.
+func Plural(n int, one, few, many string) string {
 	n %= 100
 	if n >= 11 && n <= 14 {
 		return many

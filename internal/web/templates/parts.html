@@ -25,3 +25,6 @@
 {{/* Баннеры над таблицей проб. Тот же блок приходит по SSE событием banners. */}}
 {{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p><a href="{{.Link}}">{{.LinkText}}</a></div>
 {{end}}{{end}}
+
+{{/* Настройки изменились: страница запрашивает себя заново. На формах админки этого нет, чтобы не потерять ввод. */}}
+{{define "reload"}}<div hidden hx-get="{{.Path}}" hx-trigger="sse:reload" hx-target="#content" hx-swap="innerHTML"></div>{{end}}

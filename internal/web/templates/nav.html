@@ -3,6 +3,14 @@
 <a class="nav-link" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}>{{ui "nav-dashboard" 20}}Главная</a>
 <a class="nav-link" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}>{{ui "nav-monitoring" 20}}Мониторинг<span class="badge-slot" sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></a>
 <a class="nav-link" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}>{{ui "nav-admin" 20}}Админка</a>
+{{- if eq .Active "admin"}}
+<div class="subnav">
+{{- template "admin-link" (link . "/admin" "index" "Обзор")}}
+{{- template "admin-link" (link . "/admin/cards" "cards" "Карточки")}}
+{{- template "admin-link" (link . "/admin/probes" "probes" "Пробы")}}
+{{- template "admin-link" (link . "/admin/notify/channels" "notify" "Уведомления")}}
+{{- template "admin-link" (link . "/admin/import" "import" "Импорт и бэкап")}}
+{{- template "admin-link" (link . "/admin/settings" "settings" "Настройки")}}</div>{{end}}
 <div class="side-spacer"></div>
 <form class="theme-group" role="group" aria-label="Тема" method="post" action="/prefs" hx-boost="false" data-theme-form>
 <input type="hidden" name="back" value="{{.Path}}">
@@ -18,3 +26,5 @@
 <a class="tab" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-monitoring" 22}}<span sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></span>Мониторинг</a>
 <a class="tab" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-admin" 22}}</span>Админка</a>
 </nav>{{end}}
+
+{{define "admin-link"}}<a class="admin-link" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Text}}</a>{{end}}

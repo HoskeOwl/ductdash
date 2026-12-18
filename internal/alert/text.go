@@ -35,8 +35,8 @@ func span(from, to time.Time, loc *time.Location) string {
 	return "с " + stamp(from, loc) + " до " + end
 }
 
-// humanDuration — «меньше минуты», «12 мин», «3 ч 20 мин», «2 дн 4 ч».
-func humanDuration(d time.Duration) string {
+// HumanDuration — «меньше минуты», «12 мин», «3 ч 20 мин», «2 дн 4 ч».
+func HumanDuration(d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
@@ -77,7 +77,7 @@ func degradedText(name string, in store.Incident, loc *time.Location) notify.Mes
 // upText — восстановление. slow: проба поднялась, но отвечает медленно.
 func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.Location) notify.Message {
 	m := notify.Message{Kind: notify.KindUp}
-	d := humanDuration(at.Sub(in.StartedAt))
+	d := HumanDuration(at.Sub(in.StartedAt))
 	if in.Kind == store.IncidentDegraded {
 		m.Title = name + " снова отвечает быстро"
 		m.Text = "Медленно отвечал " + d + ": " + span(in.StartedAt, at, loc) + "."
@@ -92,7 +92,7 @@ func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.L
 }
 
 func reminderText(name string, in store.Incident, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindReminder, Title: name + " всё ещё лежит, " + humanDuration(now.Sub(in.StartedAt)),
+	return notify.Message{Kind: notify.KindReminder, Title: name + " всё ещё лежит, " + HumanDuration(now.Sub(in.StartedAt)),
 		Text: "С " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
 }
 
@@ -109,16 +109,16 @@ func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location)
 		slow := in.Kind == store.IncidentDegraded
 		switch {
 		case in.EndedAt == nil && slow:
-			open = append(open, fmt.Sprintf("%s отвечает медленно %s, с %s", e.ProbeName, humanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
+			open = append(open, fmt.Sprintf("%s отвечает медленно %s, с %s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
 		case in.EndedAt == nil:
-			open = append(open, fmt.Sprintf("%s не отвечает %s, с %s.%s", e.ProbeName, humanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
+			open = append(open, fmt.Sprintf("%s не отвечает %s, с %s.%s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
 		default:
 			what := "простой"
 			if slow {
 				what = "медленные ответы"
 			}
 			closed = append(closed, fmt.Sprintf("%s: %s %s, %s", e.ProbeName, what,
-				humanDuration(in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
+				HumanDuration(in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
 		}
 	}
 	lines := append(open, closed...)
