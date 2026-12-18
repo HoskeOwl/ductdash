@@ -153,4 +153,20 @@
     });
     window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   }
+
+  // 7. Заголовок свёрнутого блока с кодами показывает, что выбрано.
+  document.addEventListener('input', function (e) {
+    var box = e.target.closest && e.target.closest('[data-codes]');
+    if (!box) return;
+    var any = box.querySelector('[data-any]');
+    var list = [];
+    box.querySelectorAll('input[type=checkbox]:checked').forEach(function (c) {
+      var cls = c.closest('.code-class');
+      var whole = cls && cls.querySelector('[data-class]');
+      if (c !== any && (!whole || whole === c || !whole.checked)) list.push(c.value);
+    });
+    var other = box.querySelector('input[name=codes]');
+    if (other && other.value.trim()) list.push(other.value.trim());
+    box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'не выбраны';
+  });
 })();

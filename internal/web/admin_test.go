@@ -630,3 +630,45 @@ func TestSettingsForm(t *testing.T) {
 		t.Errorf("настройки %+v", st)
 	}
 }
+
+// TestProbeCodesDomainGroups — коды галочками, домен переключателем, группа прямо из формы пробы.
+func TestProbeCodesDomainGroups(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	form := url.Values{"type": {"http"}, "name": {"Новая"}, "target": {"https://new.example.com"}, "timeout": {"5"}, "method": {"GET"}}
+	resp, body := e.post(t, "/admin/probes", form)
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	wantText(t, body, "Отметьте хотя бы один код", `<details class="spoiler" data-codes open>`)
+
+	form["code"], form["codes"], form["new_group"] = []string{"200-299", "401"}, []string{"418"}, []string{"Медиа"}
+	resp, body = e.post(t, "/admin/probes", form)
+	wantStatus(t, resp, body, http.StatusSeeOther)
+	s := e.cfg.Get()
+	p := s.Probes[len(s.Probes)-1]
+	if p.HTTP.SuccessCodes != "200-299,401,418" || p.HTTP.Domain != "off" || !slices.Equal(p.Notify, []string{"Медиа"}) || len(s.Groups) != 1 {
+		t.Errorf("проба %+v %+v, групп %d", p, p.HTTP, len(s.Groups))
+	}
+
+	form["domain_mode"] = []string{"custom"}
+	path := fmt.Sprintf("/admin/probes/%d", p.ID)
+	resp, body = e.post(t, path, form)
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	wantText(t, body, "Нужно имя вида example.com")
+	form["domain"] = []string{"Example.com"}
+	resp, body = e.post(t, path, form)
+	wantStatus(t, resp, body, http.StatusSeeOther)
+	s = e.cfg.Get()
+	if got := s.Probes[len(s.Probes)-1]; got.HTTP.Domain != "example.com" || len(s.Groups) != 1 {
+		t.Errorf("домен %q, групп %d", got.HTTP.Domain, len(s.Groups))
+	}
+
+	// В форме группы отмечены её пробы; состав меняется там же.
+	gpath := fmt.Sprintf("/admin/notify/groups/%d", s.Groups[0].ID)
+	_, body = get(t, e.srv.URL+gpath, nil)
+	wantText(t, body, fmt.Sprintf(`name="probe" value="%d" checked`, p.ID), "Пробы в группе")
+	resp, body = e.post(t, gpath, url.Values{"name": {"Медиа"}, "event": {"down"}, "members": {"1"}, "probe": {fmt.Sprint(s.Probes[0].ID)}})
+	wantStatus(t, resp, body, http.StatusSeeOther)
+	s = e.cfg.Get()
+	if !slices.Contains(s.Probes[0].Notify, "Медиа") || len(s.Probes[len(s.Probes)-1].Notify) != 0 {
+		t.Errorf("состав группы: %v, %v", s.Probes[0].Notify, s.Probes[len(s.Probes)-1].Notify)
+	}
+}

@@ -79,7 +79,10 @@ type ProbeFormView struct {
 	GRPC     bool
 	Interval int // общий интервал: подсказка для пустого поля
 	Methods  []string
-	Codes    []string
+	Codes    []string // gRPC
+	Classes  []CodeClass
+	CodesNow string // выбранные коды для заголовка блока
+	CodesErr bool   // ошибка внутри: блок раскрыт
 	Groups   []GroupChoice
 	Hidden   []HiddenField // поля другого типа: не теряются при переключении
 	Advanced bool          // раскрыть «Дополнительно»
@@ -101,7 +104,7 @@ type CheckView struct {
 }
 
 var (
-	httpFields = []string{"ok", "codes", "any_code", "body", "method", "redirects", "headers", "cert_days", "domain", "insecure"}
+	httpFields = []string{"ok", "code", "codes", "any_code", "body", "method", "redirects", "headers", "cert_days", "domain_mode", "domain", "insecure"}
 	grpcFields = []string{"service", "tls", "grpc_codes", "any_grpc"}
 	methods    = []string{"GET", "HEAD", "POST"}
 )
@@ -121,8 +124,8 @@ func orEmpty(n int) string {
 func newProbeValues() *Form {
 	return newForm("type", config.ProbeHTTP, "timeout", decimal(config.DefaultTimeoutMS/1000.0),
 		"fail", strconv.Itoa(config.DefaultFailThreshold), "ok", strconv.Itoa(config.DefaultOKThreshold),
-		"codes", config.DefaultHTTPCodes, "method", "GET", "redirects", strconv.Itoa(config.DefaultMaxRedirects),
-		"cert_days", strconv.Itoa(config.DefaultCertWarnDays), "domain", "auto", "grpc_codes", config.DefaultGRPCCode)
+		"code", config.DefaultHTTPCodes, "method", "GET", "redirects", strconv.Itoa(config.DefaultMaxRedirects),
+		"cert_days", strconv.Itoa(config.DefaultCertWarnDays), "domain_mode", domainOff, "grpc_codes", config.DefaultGRPCCode)
 }
 
 func probeValues(s *config.Snapshot, p config.Probe) *Form {
@@ -141,10 +144,13 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 		}
 	}
 	if x := p.HTTP; x != nil {
-		set("codes", x.SuccessCodes)
 		if strings.TrimSpace(x.SuccessCodes) == probe.AnyCode {
-			set("codes", "")
+			f.Values.Del("code")
 			set("any_code", "1")
+		} else {
+			boxes, other := splitCodes(x.SuccessCodes)
+			f.Values["code"] = boxes
+			set("codes", other)
 		}
 		set("body", x.BodyContains)
 		set("degraded", orEmpty(x.DegradedMS))
@@ -166,7 +172,12 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 		if x.CertWarnDays > 0 {
 			set("cert_days", strconv.Itoa(x.CertWarnDays))
 		}
-		if x.Domain != "" {
+		switch x.Domain {
+		case "", domainOff:
+		case domainAuto:
+			set("domain_mode", domainAuto)
+		default:
+			set("domain_mode", domainCustom)
 			set("domain", x.Domain)
 		}
 		if x.TLSSkipVerify {
@@ -192,7 +203,8 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 	s := h.Config.Get()
 	v := ProbeFormView{ID: id, Title: "Новая проба", Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
-		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames()}
+		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(f), CodesNow: codesNow(f),
+		CodesErr: f.HasErr("codes", "grpc_codes")}
 	if i := byID(s.Probes, id, probeIDOf); i >= 0 {
 		v.Title, v.Paused = "Проба "+s.Probes[i].Name, s.Probes[i].Paused
 	}
@@ -326,22 +338,16 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 		f.Fail("method", "метод", "Неизвестный метод")
 	}
 	spec.BodyContains, spec.DegradedMS, spec.TLSSkipVerify = f.Values.Get("body"), degraded, f.On("insecure")
-	spec.SuccessCodes = f.Get("codes")
+	spec.SuccessCodes = joinCodes(f)
 	if f.On("any_code") {
 		spec.SuccessCodes = probe.AnyCode
 	} else if spec.SuccessCodes == "" {
-		f.Fail("codes", "коды успеха", "Введите коды, например 200-299")
+		f.Fail("codes", "коды успеха", "Отметьте хотя бы один код")
 	}
 	redirects := f.intField(probeFields["max_redirects"], 0, 50, config.DefaultMaxRedirects)
 	spec.MaxRedirects = &redirects
 	spec.CertWarnDays = f.intField(label{"cert_days", "срок сертификата"}, 1, 365, config.DefaultCertWarnDays)
-	spec.Domain = strings.ToLower(f.Get("domain"))
-	if spec.Domain == "" {
-		spec.Domain = "auto"
-	}
-	if d := spec.Domain; d != "auto" && d != "off" && (!strings.Contains(d, ".") || strings.ContainsAny(d, "/:@ ?#")) {
-		f.Fail("domain", "домен", "Нужно имя вида example.com, auto или off")
-	}
+	spec.Domain = parseDomain(f)
 	spec.Headers = parseHeaders(f)
 	p.HTTP = &spec
 	return p
@@ -392,6 +398,7 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 			base = s.Probes[i]
 		}
 		p := parseProbe(s, f, base)
+		addGroup(s, f, &p)
 		if i < 0 {
 			s.Probes = append(s.Probes, p)
 		} else {
@@ -418,6 +425,24 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seeOther(w, r, "/admin/probes")
+}
+
+// addGroup добавляет пробу в группу, название которой ввели в форме. Новая группа пишет
+// во все каналы обо всех событиях, настроить её можно потом.
+func addGroup(s *config.Snapshot, f *Form, p *config.Probe) {
+	name := f.Get("new_group")
+	if name == "" || slices.Contains(p.Notify, name) {
+		return
+	}
+	p.Notify = append(p.Notify, name)
+	if slices.ContainsFunc(s.Groups, func(g config.Group) bool { return g.Name == name }) {
+		return
+	}
+	g := config.Group{Name: name, Events: slices.Clone(config.Events)}
+	for _, c := range s.Channels {
+		g.Channels = append(g.Channels, c.Name)
+	}
+	s.Groups = append(s.Groups, g)
 }
 
 // errInvalid прерывает сохранение: ошибки уже записаны в форму.

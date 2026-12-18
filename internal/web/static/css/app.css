@@ -194,6 +194,19 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .more { border-top: 1px solid var(--line); }
 .more summary { min-height: 48px; line-height: 48px; font-weight: 600; cursor: pointer; }
 .more-body { display: flex; flex-direction: column; gap: 18px; padding-top: 6px; }
+.spoiler { border: 1px solid var(--control); border-radius: var(--radius-md); background: var(--field); }
+.spoiler summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-height: 44px; padding: 0 var(--space-3); font-weight: 600; cursor: pointer; list-style: none; }
+.spoiler summary::-webkit-details-marker { display: none; }
+.spoiler summary::before { content: ""; width: 7px; height: 7px; margin: 0 3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.spoiler[open] summary::before { transform: rotate(45deg); }
+.spoiler-now { min-width: 0; font-weight: 400; color: var(--text-muted); overflow-wrap: anywhere; }
+.spoiler-body { padding: 0 var(--space-3) var(--space-3); }
+.spoiler-body .field { margin-top: var(--space-3); }
+.spoiler-body .codes { border-top: 0; }
+.code-class { border-top: 1px solid var(--line); }
+.code-class .codes { padding-left: 30px; }
+.code-class:has([data-class]:checked) .codes, .spoiler:has([data-any]:checked) .code-class, .spoiler:has([data-any]:checked) .codes, .spoiler:has([data-any]:checked) .field { display: none; }
+.domain:not(:has([value="custom"]:checked)) .domain-custom { display: none; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin: 0; }
 .fields-button { align-items: flex-start; gap: var(--space-3); }
 .btn-field { margin-top: 26px; }

@@ -303,7 +303,7 @@ func toProbe(p Probe) config.Probe {
 			h.CertWarnDays = config.DefaultCertWarnDays
 		}
 		if h.Domain == "" {
-			h.Domain = "auto"
+			h.Domain = config.DefaultDomain
 		}
 		if h.DomainWarnDays == 0 {
 			h.DomainWarnDays = config.DefaultDomainWarn
@@ -397,7 +397,7 @@ func fromProbe(p config.Probe) Probe {
 		if h.CertWarnDays != config.DefaultCertWarnDays {
 			dp.CertWarnDays = h.CertWarnDays
 		}
-		if h.Domain != "auto" {
+		if h.Domain != config.DefaultDomain {
 			dp.Domain = h.Domain
 		}
 		if h.DomainWarnDays != config.DefaultDomainWarn {

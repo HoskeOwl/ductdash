@@ -58,6 +58,8 @@ type GroupFormView struct {
 	Form     *Form
 	Channels []GroupChoice
 	Events   []GroupChoice
+	Probes   []GroupChoice
+	InGroup  int // сколько проб отмечено
 }
 
 var eventLabels = []struct{ value, text string }{
@@ -171,6 +173,11 @@ func groupValues(s *config.Snapshot, g config.Group) *Form {
 			f.Values.Add("channel", strconv.FormatInt(c.ID, 10))
 		}
 	}
+	for _, p := range s.Probes {
+		if slices.Contains(p.Notify, g.Name) {
+			f.Values.Add("probe", strconv.FormatInt(p.ID, 10))
+		}
+	}
 	return f
 }
 
@@ -183,6 +190,14 @@ func (h *Handler) groupFormView(id int64, f *Form) *GroupFormView {
 	for _, c := range s.Channels {
 		cid := strconv.FormatInt(c.ID, 10)
 		v.Channels = append(v.Channels, GroupChoice{Value: cid, Name: c.Name, Checked: f.Has("channel", cid)})
+	}
+	for _, p := range s.Probes {
+		pid := strconv.FormatInt(p.ID, 10)
+		c := GroupChoice{Value: pid, Name: p.Name, Checked: f.Has("probe", pid)}
+		if c.Checked {
+			v.InGroup++
+		}
+		v.Probes = append(v.Probes, c)
 	}
 	for _, e := range eventLabels {
 		v.Events = append(v.Events, GroupChoice{Value: e.value, Name: e.text, Checked: f.Has("event", e.value)})
@@ -272,6 +287,7 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 			}
 			if id == 0 {
 				s.Groups = append(s.Groups, g)
+				setMembers(s, f, g.Name)
 				return nil
 			}
 			i := byID(s.Groups, id, groupIDOf)
@@ -283,6 +299,7 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 				s.Probes[j].Notify = replaceName(s.Probes[j].Notify, s.Groups[i].Name, g.Name)
 			}
 			s.Groups[i] = g
+			setMembers(s, f, g.Name)
 			return nil
 		})
 		if err = f.addValidation(err, groupFields); err != nil {
@@ -300,6 +317,22 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.renderNotify(w, r, http.StatusUnprocessableEntity, h.groupFormView(id, f), nil)
+}
+
+// setMembers оставляет в группе только отмеченные пробы.
+func setMembers(s *config.Snapshot, f *Form, name string) {
+	if !f.On("members") { // форма без списка проб
+		return
+	}
+	for i := range s.Probes {
+		p := &s.Probes[i]
+		in, want := slices.Contains(p.Notify, name), f.Has("probe", strconv.FormatInt(p.ID, 10))
+		if want && !in {
+			p.Notify = append(slices.Clone(p.Notify), name)
+		} else if in && !want {
+			p.Notify = replaceName(p.Notify, name, "")
+		}
+	}
 }
 
 // replaceName меняет имя в списке ссылок; пустое имя удаляет ссылку.

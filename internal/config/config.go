@@ -27,6 +27,7 @@ const (
 	DefaultMaxRedirects  = 5
 	DefaultCertWarnDays  = 14
 	DefaultDomainWarn    = 30
+	DefaultDomain        = "off" // срок домена не проверяется, пока это не включили
 	DefaultTheme         = ThemeAuto
 	DefaultRawDays       = 90
 	DefaultHourlyDays    = 365
