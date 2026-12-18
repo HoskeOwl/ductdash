@@ -1,0 +1,14 @@
+{{/* Переключатель темы на телефоне: одна кнопка, которая предлагает противоположную тему. */}}
+{{define "theme-toggle"}}<form class="theme-toggle-form" method="post" action="/prefs" hx-boost="false" data-theme-form>
+<input type="hidden" name="back" value="{{.Path}}">
+{{if eq .Theme "light"}}<button type="submit" class="theme-toggle" name="theme" value="dark" data-toggle-theme>Тёмная</button>
+{{- else}}<button type="submit" class="theme-toggle" name="theme" value="light" data-toggle-theme>Светлая</button>{{end}}
+</form>{{end}}
+
+{{/* Плитка иконки карточки: фон — цвет карточки, встроенная иконка цветом по контрасту. */}}
+{{define "tile"}}<span class="tile{{if .Mobile}} tile-m{{end}}" style="background: {{.Card.Color}}; color: {{.Card.Foreground}}">
+{{- if .Card.ImageURL}}<img src="{{.Card.ImageURL}}" alt="">{{else}}{{.Card.SVG}}{{end -}}
+</span>{{end}}
+
+{{/* Главная без карточек: одинаково на десктопе и телефоне. */}}
+{{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую карточку</h2><p>Укажите название и ссылку, выберите иконку. Карточка появится здесь и будет открывать ссылку по нажатию.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Добавить карточку</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}

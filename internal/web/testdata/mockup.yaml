@@ -1,0 +1,29 @@
+version: 1
+dashboard:
+  title: Домашний сервер
+  timezone: Europe/Moscow
+  sections:
+    - name: Данные
+      cards:
+        - {name: Nextcloud, url: "https://example.com", description: Файлы и календарь, icon: "builtin:folder", color: "#a1dbff"}
+        - {name: Vaultwarden, url: "https://example.com", description: Пароли, icon: "builtin:lock", color: "#ffb3d9"}
+        - {name: Gitea, url: "https://example.com", description: Репозитории, icon: "builtin:git", color: "#cdeb8b"}
+        - {name: Paperless, url: "https://example.com", description: Сканы документов, icon: "builtin:document", color: "#ffd9b0"}
+    - name: Дом и сеть
+      cards:
+        - {name: Home Assistant, url: "https://example.com", description: Умный дом, icon: "builtin:home", color: "#8fe9e0"}
+        - {name: Роутер, url: "https://example.com", description: Веб-интерфейс, icon: "builtin:router", color: "#d9d4ff"}
+        - {name: Pi-hole, url: "https://example.com", description: Блокировка рекламы, icon: "builtin:shield", color: "#ffc2b8"}
+        - {name: NAS, url: "https://example.com", description: Хранилище, icon: "builtin:nas", color: "#b8e0c8"}
+    - name: Медиа
+      cards:
+        - {name: Jellyfin, url: "https://example.com", description: Фильмы и сериалы, icon: "builtin:media", color: "#c3b5f8"}
+        - {name: Immich, url: "https://example.com", description: Фотографии, icon: "builtin:photo", color: "#ffe08a"}
+        - {name: Navidrome, url: "https://example.com", description: Музыка, icon: "builtin:music", color: "#a8e4f5"}
+        - {name: Audiobookshelf, url: "https://example.com", description: Аудиокниги, icon: "builtin:book", color: "#f3c6ef"}
+    - name: Закладки
+      cards:
+        - {name: Почта, url: "https://example.com", description: Личный ящик, icon: "builtin:mail", color: "#a1dbff"}
+        - {name: Календарь, url: "https://example.com", description: Семейные планы, icon: "builtin:calendar", color: "#ffb3d9"}
+        - {name: GitHub, url: "https://example.com", description: Код и задачи, icon: "builtin:git", color: "#cdeb8b"}
+        - {name: Новости, url: "https://example.com", description: Лента подписок, icon: "builtin:bookmark", color: "#ffd9b0"}

@@ -1,0 +1,446 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/HoskeOwl/ductdash/internal/config"
+)
+
+// Ключи таблицы settings.
+const (
+	keyRev             = "config_rev"
+	keyTitle           = "title"
+	keyTheme           = "theme"
+	keyTimezone        = "timezone"
+	keyDefaultInterval = "default_interval_s"
+)
+
+type querier interface {
+	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
+}
+
+// LoadSnapshot читает все настройки в одной транзакции чтения.
+func (s *Store) LoadSnapshot(ctx context.Context) (*config.Snapshot, error) {
+	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("начало чтения настроек: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	return loadSnapshot(ctx, tx)
+}
+
+// IsEmpty сообщает, что в базе нет ни карточек, ни разделов, ни проб, ни нотификаций.
+func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
+	var n int
+	err := s.r.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM sections) + (SELECT count(*) FROM probes) +
+		(SELECT count(*) FROM notify_channels) + (SELECT count(*) FROM notify_groups)`).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("проверка пустой базы: %w", err)
+	}
+	return n == 0, nil
+}
+
+// ApplySettings читает текущие настройки, передаёт их в fn и записывает результат
+// в той же транзакции. Элементы с ID обновляются, без ID добавляются, отсутствующие
+// в результате удаляются. Счётчик config_rev увеличивается.
+func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error) {
+	tx, err := s.w.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("начало записи настроек: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	cur, err := loadSnapshot(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	next, err := fn(cur)
+	if err != nil {
+		return nil, err
+	}
+	if err := config.Validate(next); err != nil {
+		return nil, err
+	}
+	if err := writeSnapshot(ctx, tx, cur.Rev+1, next); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("сохранение настроек: %w", err)
+	}
+	return next, nil
+}
+
+func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
+	snap := &config.Snapshot{}
+
+	kv := map[string]string{}
+	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings")
+	if err != nil {
+		return nil, fmt.Errorf("чтение settings: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return err
+		}
+		kv[k] = v
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение settings: %w", err)
+	}
+	snap.Rev, _ = strconv.ParseInt(kv[keyRev], 10, 64)
+	snap.Settings = config.Settings{
+		Title:    kv[keyTitle],
+		Theme:    kv[keyTheme],
+		Timezone: kv[keyTimezone],
+	}
+	snap.Settings.DefaultIntervalS, _ = strconv.Atoi(kv[keyDefaultInterval])
+
+	secIdx := map[int64]int{}
+	rows, err = q.QueryContext(ctx, "SELECT id, name, icon, sort FROM sections ORDER BY sort, id")
+	if err != nil {
+		return nil, fmt.Errorf("чтение sections: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var sec config.Section
+		if err := rows.Scan(&sec.ID, &sec.Name, &sec.Icon, &sec.Sort); err != nil {
+			return err
+		}
+		secIdx[sec.ID] = len(snap.Sections)
+		snap.Sections = append(snap.Sections, sec)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение sections: %w", err)
+	}
+
+	rows, err = q.QueryContext(ctx, `SELECT id, section_id, name, url, description, icon, color, sort
+		FROM cards ORDER BY sort, id`)
+	if err != nil {
+		return nil, fmt.Errorf("чтение cards: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var c config.Card
+		if err := rows.Scan(&c.ID, &c.SectionID, &c.Name, &c.URL, &c.Description, &c.Icon, &c.Color, &c.Sort); err != nil {
+			return err
+		}
+		if i, ok := secIdx[c.SectionID]; ok {
+			snap.Sections[i].Cards = append(snap.Sections[i].Cards, c)
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение cards: %w", err)
+	}
+
+	chanNames := map[int64]string{}
+	rows, err = q.QueryContext(ctx, "SELECT id, name, type, url FROM notify_channels ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("чтение notify_channels: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var c config.Channel
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.URL); err != nil {
+			return err
+		}
+		chanNames[c.ID] = c.Name
+		snap.Channels = append(snap.Channels, c)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение notify_channels: %w", err)
+	}
+
+	groupIdx := map[int64]int{}
+	rows, err = q.QueryContext(ctx, `SELECT id, name, events, quiet_from, quiet_to, quiet_mode, remind_every_s
+		FROM notify_groups ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("чтение notify_groups: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var g config.Group
+		var events string
+		if err := rows.Scan(&g.ID, &g.Name, &events, &g.QuietFrom, &g.QuietTo, &g.QuietMode, &g.RemindEvery); err != nil {
+			return err
+		}
+		if events != "" {
+			g.Events = strings.Split(events, ",")
+		}
+		groupIdx[g.ID] = len(snap.Groups)
+		snap.Groups = append(snap.Groups, g)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение notify_groups: %w", err)
+	}
+
+	rows, err = q.QueryContext(ctx, "SELECT group_id, channel_id FROM notify_group_channels ORDER BY group_id, sort")
+	if err != nil {
+		return nil, fmt.Errorf("чтение notify_group_channels: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var gid, cid int64
+		if err := rows.Scan(&gid, &cid); err != nil {
+			return err
+		}
+		if i, ok := groupIdx[gid]; ok {
+			snap.Groups[i].Channels = append(snap.Groups[i].Channels, chanNames[cid])
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение notify_group_channels: %w", err)
+	}
+
+	probeIdx := map[int64]int{}
+	rows, err = q.QueryContext(ctx, `SELECT id, name, type, target, interval_s, timeout_ms,
+		fail_threshold, ok_threshold, paused, spec FROM probes ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("чтение probes: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var p config.Probe
+		var spec string
+		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.Target, &p.IntervalS, &p.TimeoutMS,
+			&p.FailThreshold, &p.OKThreshold, &p.Paused, &spec); err != nil {
+			return err
+		}
+		if err := decodeSpec(&p, spec); err != nil {
+			return fmt.Errorf("проба %d: %w", p.ID, err)
+		}
+		probeIdx[p.ID] = len(snap.Probes)
+		snap.Probes = append(snap.Probes, p)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение probes: %w", err)
+	}
+
+	groupNames := map[int64]string{}
+	for _, g := range snap.Groups {
+		groupNames[g.ID] = g.Name
+	}
+	rows, err = q.QueryContext(ctx, "SELECT probe_id, group_id FROM probe_notify_groups ORDER BY probe_id, sort")
+	if err != nil {
+		return nil, fmt.Errorf("чтение probe_notify_groups: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var pid, gid int64
+		if err := rows.Scan(&pid, &gid); err != nil {
+			return err
+		}
+		if i, ok := probeIdx[pid]; ok {
+			snap.Probes[i].Notify = append(snap.Probes[i].Notify, groupNames[gid])
+		}
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("чтение probe_notify_groups: %w", err)
+	}
+	return snap, nil
+}
+
+func decodeSpec(p *config.Probe, spec string) error {
+	switch p.Type {
+	case config.ProbeHTTP:
+		p.HTTP = &config.HTTPSpec{}
+		return json.Unmarshal([]byte(spec), p.HTTP)
+	case config.ProbeGRPC:
+		p.GRPC = &config.GRPCSpec{}
+		return json.Unmarshal([]byte(spec), p.GRPC)
+	}
+	return nil
+}
+
+func encodeSpec(p config.Probe) (string, error) {
+	var v any = struct{}{}
+	switch {
+	case p.Type == config.ProbeHTTP && p.HTTP != nil:
+		v = p.HTTP
+	case p.Type == config.ProbeGRPC && p.GRPC != nil:
+		v = p.GRPC
+	}
+	b, err := json.Marshal(v)
+	return string(b), err
+}
+
+func scanAll(rows *sql.Rows, fn func() error) error {
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		if err := fn(); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// upsert обновляет строку по id или вставляет новую и возвращает её id.
+func upsert(ctx context.Context, tx *sql.Tx, id int64, update, insert string, args ...any) (int64, error) {
+	if id > 0 {
+		res, err := tx.ExecContext(ctx, update, append(args, id)...)
+		if err != nil {
+			return 0, err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return id, nil
+		}
+	}
+	res, err := tx.ExecContext(ctx, insert, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// deleteExcept удаляет из таблицы строки, id которых нет в keep.
+func deleteExcept(ctx context.Context, tx *sql.Tx, table string, keep []int64) error {
+	q := "DELETE FROM " + table
+	args := make([]any, len(keep))
+	if len(keep) > 0 {
+		q += " WHERE id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(keep)), ",") + ")"
+		for i, id := range keep {
+			args[i] = id
+		}
+	}
+	_, err := tx.ExecContext(ctx, q, args...)
+	return err
+}
+
+func setKey(ctx context.Context, tx *sql.Tx, key, value string) error {
+	var err error
+	if value == "" {
+		_, err = tx.ExecContext(ctx, "DELETE FROM settings WHERE key = ?", key)
+	} else {
+		_, err = tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
+			ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
+	}
+	if err != nil {
+		return fmt.Errorf("settings %s: %w", key, err)
+	}
+	return nil
+}
+
+func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapshot) error {
+	interval := ""
+	if s.Settings.DefaultIntervalS != 0 {
+		interval = strconv.Itoa(s.Settings.DefaultIntervalS)
+	}
+	for k, v := range map[string]string{
+		keyRev:             strconv.FormatInt(rev, 10),
+		keyTitle:           s.Settings.Title,
+		keyTheme:           s.Settings.Theme,
+		keyTimezone:        s.Settings.Timezone,
+		keyDefaultInterval: interval,
+	} {
+		if err := setKey(ctx, tx, k, v); err != nil {
+			return err
+		}
+	}
+
+	// Сначала удаляем исчезнувшие строки, чтобы не упереться в UNIQUE по имени.
+	var secIDs, cardIDs, chanIDs, groupIDs, probeIDs []int64
+	for _, sec := range s.Sections {
+		secIDs = append(secIDs, sec.ID)
+		for _, c := range sec.Cards {
+			cardIDs = append(cardIDs, c.ID)
+		}
+	}
+	for _, c := range s.Channels {
+		chanIDs = append(chanIDs, c.ID)
+	}
+	for _, g := range s.Groups {
+		groupIDs = append(groupIDs, g.ID)
+	}
+	for _, p := range s.Probes {
+		probeIDs = append(probeIDs, p.ID)
+	}
+	for _, d := range []struct {
+		table string
+		ids   []int64
+	}{
+		{"cards", cardIDs}, {"sections", secIDs}, {"probes", probeIDs},
+		{"notify_groups", groupIDs}, {"notify_channels", chanIDs},
+	} {
+		if err := deleteExcept(ctx, tx, d.table, d.ids); err != nil {
+			return fmt.Errorf("удаление из %s: %w", d.table, err)
+		}
+	}
+
+	for i, sec := range s.Sections {
+		secID, err := upsert(ctx, tx, sec.ID,
+			"UPDATE sections SET name = ?, icon = ?, sort = ? WHERE id = ?",
+			"INSERT INTO sections (name, icon, sort) VALUES (?, ?, ?)",
+			sec.Name, sec.Icon, i)
+		if err != nil {
+			return fmt.Errorf("раздел %q: %w", sec.Name, err)
+		}
+		for j, c := range sec.Cards {
+			if _, err := upsert(ctx, tx, c.ID,
+				`UPDATE cards SET section_id = ?, name = ?, url = ?, description = ?, icon = ?, color = ?, sort = ? WHERE id = ?`,
+				`INSERT INTO cards (section_id, name, url, description, icon, color, sort) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				secID, c.Name, c.URL, c.Description, c.Icon, c.Color, j); err != nil {
+				return fmt.Errorf("карточка %q: %w", c.Name, err)
+			}
+		}
+	}
+
+	chanByName := map[string]int64{}
+	for _, c := range s.Channels {
+		id, err := upsert(ctx, tx, c.ID,
+			"UPDATE notify_channels SET name = ?, type = ?, url = ? WHERE id = ?",
+			"INSERT INTO notify_channels (name, type, url) VALUES (?, ?, ?)",
+			c.Name, c.Type, c.URL)
+		if err != nil {
+			// Текст ошибки SQLite не содержит значений, но URL сюда не добавляем намеренно.
+			return fmt.Errorf("канал %q: %w", c.Name, err)
+		}
+		chanByName[c.Name] = id
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM notify_group_channels"); err != nil {
+		return fmt.Errorf("очистка notify_group_channels: %w", err)
+	}
+	groupByName := map[string]int64{}
+	for _, g := range s.Groups {
+		id, err := upsert(ctx, tx, g.ID,
+			`UPDATE notify_groups SET name = ?, events = ?, quiet_from = ?, quiet_to = ?, quiet_mode = ?, remind_every_s = ? WHERE id = ?`,
+			`INSERT INTO notify_groups (name, events, quiet_from, quiet_to, quiet_mode, remind_every_s) VALUES (?, ?, ?, ?, ?, ?)`,
+			g.Name, strings.Join(g.Events, ","), g.QuietFrom, g.QuietTo, g.QuietMode, g.RemindEvery)
+		if err != nil {
+			return fmt.Errorf("группа %q: %w", g.Name, err)
+		}
+		groupByName[g.Name] = id
+		for i, ch := range g.Channels {
+			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO notify_group_channels (group_id, channel_id, sort) VALUES (?, ?, ?)",
+				id, chanByName[ch], i); err != nil {
+				return fmt.Errorf("группа %q, канал %q: %w", g.Name, ch, err)
+			}
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, "DELETE FROM probe_notify_groups"); err != nil {
+		return fmt.Errorf("очистка probe_notify_groups: %w", err)
+	}
+	for _, p := range s.Probes {
+		spec, err := encodeSpec(p)
+		if err != nil {
+			return fmt.Errorf("проба %q: %w", p.Name, err)
+		}
+		id, err := upsert(ctx, tx, p.ID,
+			`UPDATE probes SET name = ?, type = ?, target = ?, interval_s = ?, timeout_ms = ?,
+				fail_threshold = ?, ok_threshold = ?, paused = ?, spec = ? WHERE id = ?`,
+			`INSERT INTO probes (name, type, target, interval_s, timeout_ms, fail_threshold, ok_threshold, paused, spec)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Name, p.Type, p.Target, p.IntervalS, p.TimeoutMS, p.FailThreshold, p.OKThreshold, p.Paused, spec)
+		if err != nil {
+			return fmt.Errorf("проба %q: %w", p.Name, err)
+		}
+		for i, g := range p.Notify {
+			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO probe_notify_groups (probe_id, group_id, sort) VALUES (?, ?, ?)",
+				id, groupByName[g], i); err != nil {
+				return fmt.Errorf("проба %q, группа %q: %w", p.Name, g, err)
+			}
+		}
+	}
+	return nil
+}

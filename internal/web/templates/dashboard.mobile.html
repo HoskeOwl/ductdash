@@ -1,0 +1,15 @@
+{{define "title"}}Главная{{end}}
+
+{{define "content"}}{{with .Data -}}
+<header class="head-m"><h1 class="page-title-m">{{.Title}}</h1>{{template "theme-toggle" $}}</header>
+{{- if .Empty}}
+{{template "dashboard-empty"}}
+{{- else}}{{range .Sections}}
+<details class="group-m"{{if .Open}} open{{end}}><summary>{{.Name}}</summary><ul class="list-m">
+{{- range .Cards}}
+<li><a class="link-m" href="{{.URL}}" target="_blank" rel="noopener">{{template "tile" (tile . true)}}<span class="text-m"><strong class="name-m">{{.Name}}</strong>{{with .Description}}<span class="desc-m">{{.}}</span>{{end}}</span></a></li>
+{{- end}}
+</ul></details>
+{{- end}}{{end}}
+<a class="view-link" href="?view=desktop" hx-boost="false">Версия для компьютера</a>
+{{- end}}{{end}}

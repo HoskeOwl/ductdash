@@ -1,0 +1,38 @@
+{{define "layout"}}<!doctype html>
+<html lang="ru" data-theme="{{.Theme}}" data-view="{{.View}}"{{if .ViewGuess}} data-view-guess{{end}}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"404","swap":true,"error":false},{"code":"[45]..","swap":false,"error":true}]}'>
+<title>{{template "title" .}}</title>
+<link rel="stylesheet" href="{{static "css/fonts.css"}}">
+<link rel="stylesheet" href="{{static "css/tokens.css"}}">
+<link rel="stylesheet" href="{{static "css/app.css"}}">
+<script src="{{static "js/htmx.min.js"}}" defer></script>
+<script src="{{static "js/app.js"}}" defer></script>
+</head>
+<body hx-boost="true" hx-target="#content" hx-swap="innerHTML show:window:top">
+{{- if .Mobile}}
+<div class="app-m">
+<main id="content" class="main-m">
+{{template "content" .}}
+</main>
+{{template "nav-mobile" .}}
+</div>
+{{- else}}
+<div class="app">
+{{template "nav-desktop" .}}
+<main id="content" class="main">
+{{template "content" .}}
+</main>
+</div>
+{{- end}}
+</body>
+</html>
+{{end}}
+
+{{/* Ответ на запрос htmx: только содержимое main, заголовок и меню для замены вне основной цели. */}}
+{{define "partial"}}<title>{{template "title" .}}</title>
+{{template "content" .}}
+{{if .Mobile}}{{template "nav-mobile" .}}{{else}}{{template "nav-desktop" .}}{{end}}
+{{end}}

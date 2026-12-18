@@ -1,0 +1,216 @@
+// Package config держит снапшот настроек в памяти и проверяет их.
+//
+// Снапшот читается из базы целиком и подменяется атомарно, поэтому хендлеры
+// всегда видят согласованный набор карточек, проб и нотификаций.
+package config
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+// Значения по умолчанию из spec.md.
+const (
+	DefaultIntervalS     = 60
+	DefaultTimeoutMS     = 5000
+	DefaultFailThreshold = 3
+	DefaultOKThreshold   = 1
+	DefaultHTTPCodes     = "200-299"
+	DefaultGRPCCode      = "OK"
+	DefaultMaxRedirects  = 5
+	DefaultCertWarnDays  = 14
+	DefaultDomainWarn    = 30
+	DefaultTheme         = ThemeAuto
+)
+
+// Темы интерфейса.
+const (
+	ThemeDark  = "dark"
+	ThemeLight = "light"
+	ThemeAuto  = "auto"
+)
+
+// Типы проб.
+const (
+	ProbeHTTP = "http"
+	ProbeGRPC = "grpc"
+)
+
+// Snapshot — все настройки сервиса на момент чтения. Не меняется после публикации.
+type Snapshot struct {
+	Rev      int64
+	Settings Settings
+	Sections []Section
+	Probes   []Probe
+	Channels []Channel
+	Groups   []Group
+}
+
+// Settings — общие настройки из таблицы settings.
+type Settings struct {
+	Title            string
+	Theme            string // тема по умолчанию: dark, light, auto; пусто — DefaultTheme
+	Timezone         string // IANA; пусто — пояс хоста
+	DefaultIntervalS int    // 0 — DefaultIntervalS
+}
+
+// Section — раздел главной страницы.
+type Section struct {
+	ID    int64
+	Name  string
+	Icon  string // в интерфейсе не показывается, хранится для YAML
+	Sort  int
+	Cards []Card
+}
+
+// Card — карточка-ссылка на главной.
+type Card struct {
+	ID          int64
+	SectionID   int64
+	Name        string
+	URL         string
+	Description string
+	Icon        string // builtin:<имя> или card-<id>.<ext>
+	Color       string // #rrggbb
+	Sort        int
+}
+
+// Probe — проба мониторинга. С карточками не связана.
+type Probe struct {
+	ID            int64
+	Name          string
+	Type          string
+	Target        string
+	IntervalS     int // 0 — общий интервал из настроек
+	TimeoutMS     int
+	FailThreshold int
+	OKThreshold   int
+	Paused        bool
+	HTTP          *HTTPSpec // для type=http
+	GRPC          *GRPCSpec // для type=grpc
+	Notify        []string  // имена групп нотификаций
+}
+
+// HTTPSpec — поле spec для HTTP-пробы.
+type HTTPSpec struct {
+	Method         string            `json:"method,omitempty"`
+	Headers        map[string]string `json:"headers,omitempty"`
+	SuccessCodes   string            `json:"success_codes,omitempty"`
+	BodyContains   string            `json:"body_contains,omitempty"`
+	DegradedMS     int               `json:"degraded_ms,omitempty"`
+	MaxRedirects   *int              `json:"max_redirects,omitempty"` // nil — DefaultMaxRedirects
+	TLSSkipVerify  bool              `json:"tls_skip_verify,omitempty"`
+	CertWarnDays   int               `json:"cert_warn_days,omitempty"`
+	Domain         string            `json:"domain,omitempty"` // auto | example.com | off
+	DomainWarnDays int               `json:"domain_warn_days,omitempty"`
+}
+
+// GRPCSpec — поле spec для gRPC-пробы.
+type GRPCSpec struct {
+	Service      string   `json:"service"`
+	TLS          bool     `json:"tls,omitempty"`
+	SuccessCodes []string `json:"success_codes,omitempty"`
+	DegradedMS   int      `json:"degraded_ms,omitempty"`
+}
+
+// Channel — канал доставки: URL shoutrrr или env:ИМЯ.
+type Channel struct {
+	ID   int64
+	Name string
+	Type string
+	URL  string
+}
+
+// Group — группа нотификаций.
+type Group struct {
+	ID          int64
+	Name        string
+	Channels    []string // имена каналов
+	Events      []string
+	QuietFrom   string // ЧЧ:ММ
+	QuietTo     string
+	QuietMode   string // silent | defer
+	RemindEvery int    // секунды, 0 — напоминаний нет
+}
+
+// EffectiveTheme возвращает тему по умолчанию с учётом пустого значения.
+func (s Settings) EffectiveTheme() string {
+	if s.Theme == "" {
+		return DefaultTheme
+	}
+	return s.Theme
+}
+
+// Location возвращает часовой пояс отображения: из настроек, иначе пояс хоста, иначе UTC.
+func (s Settings) Location() *time.Location {
+	if s.Timezone != "" {
+		if loc, err := time.LoadLocation(s.Timezone); err == nil {
+			return loc
+		}
+	}
+	return HostLocation()
+}
+
+// HostLocation определяет пояс хоста по TZ и /etc/localtime, иначе UTC.
+func HostLocation() *time.Location {
+	if tz := os.Getenv("TZ"); tz != "" {
+		if loc, err := time.LoadLocation(strings.TrimPrefix(tz, ":")); err == nil {
+			return loc
+		}
+	}
+	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {
+			if loc, err := time.LoadLocation(name); err == nil {
+				return loc
+			}
+		}
+	}
+	return time.UTC
+}
+
+// CardCount считает карточки во всех разделах.
+func (s *Snapshot) CardCount() int {
+	n := 0
+	for _, sec := range s.Sections {
+		n += len(sec.Cards)
+	}
+	return n
+}
+
+// Loader читает снапшот из хранилища.
+type Loader interface {
+	LoadSnapshot(ctx context.Context) (*Snapshot, error)
+}
+
+// Holder хранит текущий снапшот и подменяет его атомарно.
+type Holder struct {
+	loader Loader
+	cur    atomic.Pointer[Snapshot]
+}
+
+// NewHolder читает первый снапшот из хранилища.
+func NewHolder(ctx context.Context, l Loader) (*Holder, error) {
+	h := &Holder{loader: l}
+	if err := h.Reload(ctx); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
+// Get возвращает текущий снапшот. Его нельзя менять.
+func (h *Holder) Get() *Snapshot { return h.cur.Load() }
+
+// Reload перечитывает настройки и публикует новый снапшот.
+func (h *Holder) Reload(ctx context.Context) error {
+	s, err := h.loader.LoadSnapshot(ctx)
+	if err != nil {
+		return fmt.Errorf("чтение настроек: %w", err)
+	}
+	h.cur.Store(s)
+	return nil
+}

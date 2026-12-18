@@ -1,0 +1,56 @@
+version: 1
+dashboard:
+  title: Домашний сервер
+  timezone: Europe/Moscow
+  sections:
+    - name: Данные
+      cards:
+        - name: Nextcloud
+          url: https://nextcloud.home.lan
+          description: Файлы и календарь
+          icon: builtin:folder
+          color: "#a1dbff"
+        - name: Vaultwarden
+          url: https://vault.home.lan
+          description: Пароли
+          icon: builtin:lock
+          color: "#ffb3d9"
+    - name: Медиа
+      icon: builtin:media
+      cards:
+        - name: Jellyfin
+          url: https://jellyfin.home.lan
+          description: Фильмы и сериалы
+          icon: card-1.svg
+          color: "#7b5cff"
+probes:
+  - name: Jellyfin
+    type: http
+    target: https://jellyfin.home.lan/health
+    interval: 60s
+    timeout: 5s
+    success_codes: 200-209
+    body_contains: Healthy
+    degraded_after: 1500ms
+    max_redirects: 3
+    notify: [admin, family]
+  - name: Internal gRPC API
+    type: grpc
+    target: 192.168.1.20:9090
+    success_codes: [OK]
+    interval: 30s
+    notify: [admin]
+notifications:
+  channels:
+    - name: tg-me
+      type: telegram
+      url: env:HOMEWATCH_TG_URL
+  groups:
+    - name: admin
+      channels: [tg-me]
+      events: [down, up, degraded, cert, domain]
+      quiet_hours: {from: "23:00", to: "08:00", mode: silent}
+      remind_every: 1h
+    - name: family
+      channels: [tg-me]
+      events: [down, up]

@@ -1,0 +1,196 @@
+// Package web собирает HTTP-сервер: chi-роутер, middleware, шаблоны и статику.
+package web
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/web/public"
+)
+
+// requestTimeout — общий таймаут запроса.
+const requestTimeout = 30 * time.Second
+
+// Pinger проверяет доступность базы.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Options — зависимости сервера.
+type Options struct {
+	DB     Pinger
+	Config *config.Holder
+	Icons  icons.Dir
+	Log    *slog.Logger
+	Now    func() time.Time
+	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
+	DevDir string
+}
+
+// NewHandler собирает роутер.
+func NewHandler(o Options) (http.Handler, error) {
+	if o.Now == nil {
+		o.Now = time.Now
+	}
+	tmplFS, staticFS, err := assetFS(o.DevDir)
+	if err != nil {
+		return nil, err
+	}
+	dev := o.DevDir != ""
+	static := newStaticFiles(staticFS, dev)
+	rnd, err := newRenderer(tmplFS, static, dev, o.Log)
+	if err != nil {
+		return nil, err
+	}
+	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now}
+
+	r := chi.NewRouter()
+	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer,
+		securityHeaders, middleware.Timeout(requestTimeout))
+	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
+		withPrefs(o.Config)(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			rnd.Render(w, req, http.StatusNotFound, "notfound", "", nil)
+		})).ServeHTTP(w, req)
+	})
+
+	r.Handle("/static/*", static)
+	r.Get("/icons/{name}", serveIcon(o.Icons, o.Log))
+	r.Get("/healthz", healthz(o.DB))
+	r.Post("/prefs", handlePrefs)
+	r.Group(func(r chi.Router) {
+		r.Use(withPrefs(o.Config))
+		r.Get("/", pub.Dashboard)
+	})
+	return r, nil
+}
+
+// assetFS возвращает шаблоны и статику: вшитые или, в режиме -dev, с диска.
+func assetFS(devDir string) (tmpl, static fs.FS, err error) {
+	if devDir == "" {
+		tmpl, err = fs.Sub(assets, "templates")
+		if err != nil {
+			return nil, nil, fmt.Errorf("шаблоны: %w", err)
+		}
+		static, err = fs.Sub(assets, "static")
+		if err != nil {
+			return nil, nil, fmt.Errorf("статика: %w", err)
+		}
+		return tmpl, static, nil
+	}
+	base := filepath.Join(devDir, "internal", "web")
+	for _, d := range []string{"templates", "static"} {
+		if st, err := os.Stat(filepath.Join(base, d)); err != nil || !st.IsDir() {
+			return nil, nil, fmt.Errorf("режим -dev: нет каталога %s, запускайте из корня репозитория", filepath.Join(base, d))
+		}
+	}
+	return os.DirFS(filepath.Join(base, "templates")), os.DirFS(filepath.Join(base, "static")), nil
+}
+
+// securityHeaders запрещает встраивание страниц и чужие скрипты.
+// style-src 'unsafe-inline' нужен для цвета плитки, который выбрал пользователь.
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "+
+			"script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// logRequests пишет строку о каждом запросе в slog. Строка запроса не пишется.
+func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
+			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+			next.ServeHTTP(ww, r)
+			log.LogAttrs(r.Context(), slog.LevelInfo, "http",
+				slog.String("method", r.Method),
+				slog.String("path", r.URL.Path),
+				slog.Int("status", ww.Status()),
+				slog.Int("bytes", ww.BytesWritten()),
+				slog.Duration("dur", time.Since(start)),
+				slog.String("req_id", middleware.GetReqID(r.Context())),
+			)
+		})
+	}
+}
+
+// healthz отвечает 200, если база доступна.
+func healthz(db Pinger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if err := db.Ping(r.Context()); err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": "база недоступна"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}
+}
+
+// iconTypes — допустимые типы своих иконок по расширению.
+var iconTypes = map[string]string{
+	".svg":  "image/svg+xml",
+	".png":  "image/png",
+	".webp": "image/webp",
+	".ico":  "image/x-icon",
+}
+
+// serveIcon отдаёт свою иконку карточки. Имя проверяется по шаблону card-<id>.<ext>,
+// SVG отдаётся с CSP, которая запрещает скрипты и внешние ресурсы.
+func serveIcon(dir icons.Dir, log *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name := chi.URLParam(r, "name")
+		p, ok := dir.Path(name)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				log.ErrorContext(r.Context(), "чтение иконки", "name", name, "err", err)
+			}
+			http.NotFound(w, r)
+			return
+		}
+		sum := sha256.Sum256(b)
+		h := w.Header()
+		ext := filepath.Ext(name)
+		ct := iconTypes[ext]
+		if ct == "" {
+			ct = mime.TypeByExtension(ext)
+		}
+		h.Set("Content-Type", ct)
+		h.Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
+		if r.URL.Query().Get("v") != "" {
+			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			h.Set("Cache-Control", "public, max-age=86400")
+		}
+		if ext == ".svg" {
+			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		}
+		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(b))
+	}
+}

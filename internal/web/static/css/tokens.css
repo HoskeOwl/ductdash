@@ -1,0 +1,92 @@
+/* Homewatch: все цвета и размеры. Других значений цветов в CSS и шаблонах быть не должно,
+   кроме цвета плитки, который выбрал пользователь. */
+:root {
+  --font-display: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif;
+  --font-body: 'Golos Text', system-ui, sans-serif;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #17172b;
+  --card: #2a2a3e;
+  --nav: #2a2a3e;
+  --field: #17172b;
+  --line: #3d3d57;
+  --control: #8d8bb0;
+  --text: #ffffff;
+  --text-muted: #b9b8cc;
+  --primary: #454474;
+  --on-primary: #ffffff;
+  --primary-soft: #322f63;
+  --accent: #c3b5f8;
+  --up: #9dffac;
+  --degraded: #ffca83;
+  --down: #ff9b99;
+  --info: #a1dbff;
+  --idle: #c9c7dc;
+  --on-status: #17172b;
+  --scrim: #0a0a19b3;
+  --error-text: #ff9b99;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #c9dbf1;
+  --card: #f6f9fd;
+  --nav: #e2ecf8;
+  --field: #ffffff;
+  --line: #b4c9e3;
+  --control: #5a7395;
+  --text: #121212;
+  --text-muted: #3f4e63;
+  --primary: #151631;
+  --on-primary: #ffffff;
+  --primary-soft: #bcd3ef;
+  --accent: #1a1c3b;
+  --up: #9dffac;
+  --degraded: #ffca83;
+  --down: #ff9b99;
+  --info: #a1dbff;
+  --idle: #dbe3ee;
+  --on-status: #121212;
+  --scrim: #14213a80;
+  --error-text: #98101f;
+}
+
+/* «Как в системе»: те же светлые значения, менять вместе с блоком выше */
+@media (prefers-color-scheme: light) {
+  [data-theme="auto"] {
+    color-scheme: light;
+    --bg: #c9dbf1;
+    --card: #f6f9fd;
+    --nav: #e2ecf8;
+    --field: #ffffff;
+    --line: #b4c9e3;
+    --control: #5a7395;
+    --text: #121212;
+    --text-muted: #3f4e63;
+    --primary: #151631;
+    --on-primary: #ffffff;
+    --primary-soft: #bcd3ef;
+    --accent: #1a1c3b;
+    --up: #9dffac;
+    --degraded: #ffca83;
+    --down: #ff9b99;
+    --info: #a1dbff;
+    --idle: #dbe3ee;
+    --on-status: #121212;
+    --scrim: #14213a80;
+    --error-text: #98101f;
+  }
+}

@@ -1,0 +1,235 @@
+// Команда homewatch: стартовая страница и мониторинг для домашнего сервера.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	_ "time/tzdata" // база часовых поясов внутри бинарника
+
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/icons"
+	"github.com/HoskeOwl/ductdash/internal/store"
+	"github.com/HoskeOwl/ductdash/internal/web"
+	"github.com/HoskeOwl/ductdash/internal/yamlio"
+)
+
+const usage = `Использование:
+  homewatch serve [-dev]                      запустить сервер
+  homewatch import [--mode=merge|replace] FILE  загрузить настройки из YAML (FILE или - для stdin)
+  homewatch export                            выгрузить настройки в YAML на stdout
+
+Переменные окружения:
+  HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
+  HOMEWATCH_DATA    каталог с базой и иконками (по умолчанию /data)
+  HOMEWATCH_IMPORT  YAML для импорта при первом запуске с пустой базой
+`
+
+func main() {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	slog.SetDefault(log)
+	if err := run(os.Args[1:], log); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			os.Exit(2)
+		}
+		fmt.Fprintln(os.Stderr, "homewatch:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, log *slog.Logger) error {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, usage)
+		return flag.ErrHelp
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	switch args[0] {
+	case "serve":
+		return serve(ctx, args[1:], log)
+	case "import":
+		return importCmd(ctx, args[1:])
+	case "export":
+		return exportCmd(ctx, args[1:])
+	case "-h", "--help", "help":
+		fmt.Fprint(os.Stdout, usage)
+		return nil
+	default:
+		fmt.Fprint(os.Stderr, usage)
+		return fmt.Errorf("неизвестная команда %q", args[0])
+	}
+}
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func dataDir() string { return env("HOMEWATCH_DATA", "/data") }
+
+func openStore(ctx context.Context) (*store.Store, error) {
+	return store.Open(ctx, filepath.Join(dataDir(), store.FileName))
+}
+
+func serve(ctx context.Context, args []string, log *slog.Logger) error {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	dev := fs.Bool("dev", false, "читать шаблоны и статику с диска на каждый запрос (запуск из корня репозитория)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	st, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+
+	if path := os.Getenv("HOMEWATCH_IMPORT"); path != "" {
+		if err := importOnFirstRun(ctx, st, path, log); err != nil {
+			return err
+		}
+	}
+
+	cfg, err := config.NewHolder(ctx, st)
+	if err != nil {
+		return err
+	}
+	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log}
+	if *dev {
+		if opts.DevDir, err = os.Getwd(); err != nil {
+			return fmt.Errorf("рабочий каталог: %w", err)
+		}
+	}
+	h, err := web.NewHandler(opts)
+	if err != nil {
+		return err
+	}
+
+	srv := &http.Server{
+		Addr:              env("HOMEWATCH_ADDR", ":8080"),
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+	}
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("сервер запущен", "addr", srv.Addr, "data", dataDir(), "dev", *dev)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		return fmt.Errorf("http-сервер: %w", err)
+	case <-ctx.Done():
+	}
+	log.Info("остановка")
+	shCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shCtx); err != nil {
+		return fmt.Errorf("остановка http-сервера: %w", err)
+	}
+	return nil
+}
+
+// importOnFirstRun загружает HOMEWATCH_IMPORT, только если база пуста.
+func importOnFirstRun(ctx context.Context, st *store.Store, path string, log *slog.Logger) error {
+	empty, err := st.IsEmpty(ctx)
+	if err != nil || !empty {
+		return err
+	}
+	doc, err := readDoc(path)
+	if err != nil {
+		return err
+	}
+	changes, err := yamlio.Import(ctx, st, doc, yamlio.ModeReplace)
+	if err != nil {
+		return err
+	}
+	log.Info("импорт при первом запуске", "file", path, "changes", len(changes))
+	return nil
+}
+
+func readDoc(path string) (*yamlio.Document, error) {
+	var r io.Reader = os.Stdin
+	if path != "-" {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, fmt.Errorf("открытие %s: %w", path, err)
+		}
+		defer f.Close()
+		r = f
+	}
+	doc, err := yamlio.Decode(r)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return doc, nil
+}
+
+func importCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
+	modeFlag := fs.String("mode", string(yamlio.ModeMerge), "merge — добавить и обновить, replace — заменить всё")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("import: укажите один файл YAML или -")
+	}
+	mode, err := yamlio.ParseMode(*modeFlag)
+	if err != nil {
+		return err
+	}
+	doc, err := readDoc(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	st, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	changes, err := yamlio.Import(ctx, st, doc, mode)
+	if err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		fmt.Fprintln(os.Stderr, "Изменений нет")
+		return nil
+	}
+	for _, c := range changes {
+		fmt.Fprintln(os.Stderr, c)
+	}
+	fmt.Fprintf(os.Stderr, "Применено изменений: %d (режим %s). Запущенный сервер увидит их после перезапуска.\n", len(changes), mode)
+	return nil
+}
+
+func exportCmd(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	st, err := openStore(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	snap, err := st.LoadSnapshot(ctx)
+	if err != nil {
+		return err
+	}
+	return yamlio.Encode(os.Stdout, yamlio.FromSnapshot(snap))
+}

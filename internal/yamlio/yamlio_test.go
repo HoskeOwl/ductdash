@@ -1,0 +1,291 @@
+package yamlio
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/store"
+)
+
+func openStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "hw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}
+
+func decodeFile(t *testing.T, name string) *Document {
+	t.Helper()
+	f, err := os.Open(filepath.Join("testdata", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	doc, err := Decode(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func exportYAML(t *testing.T, st *store.Store) string {
+	t.Helper()
+	snap, err := st.LoadSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := Encode(&buf, FromSnapshot(snap)); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String()
+}
+
+// Экспорт сразу после импорта даёт те же настройки, а повторный импорт экспорта ничего не меняет.
+func TestRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	changes, err := Import(ctx, st, decodeFile(t, "full.yaml"), ModeMerge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(changes) == 0 {
+		t.Fatal("импорт в пустую базу не дал изменений")
+	}
+	first := exportYAML(t, st)
+
+	// Тот же экспорт в чистую базу.
+	st2 := openStore(t)
+	doc, err := Decode(strings.NewReader(first))
+	if err != nil {
+		t.Fatalf("экспорт не читается: %v\n%s", err, first)
+	}
+	if _, err := Import(ctx, st2, doc, ModeReplace); err != nil {
+		t.Fatal(err)
+	}
+	if second := exportYAML(t, st2); second != first {
+		t.Fatalf("экспорт после повторного импорта отличается:\n--- первый\n%s\n--- второй\n%s", first, second)
+	}
+
+	// Повторный импорт того же файла в обоих режимах ничего не меняет.
+	for _, mode := range []Mode{ModeMerge, ModeReplace} {
+		ch, err := Import(ctx, st, decodeFile(t, "full.yaml"), mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ch) != 0 {
+			t.Errorf("%s: повторный импорт дал изменения: %v", mode, ch)
+		}
+	}
+
+	// Значения из файла дошли до снапшота.
+	snap, _ := st.LoadSnapshot(ctx)
+	if snap.Settings.Title != "Домашний сервер" || snap.Settings.Timezone != "Europe/Moscow" {
+		t.Errorf("settings = %+v", snap.Settings)
+	}
+	if len(snap.Sections) != 2 || len(snap.Sections[0].Cards) != 2 || snap.Sections[1].Cards[0].Name != "Jellyfin" {
+		t.Fatalf("разделы = %+v", snap.Sections)
+	}
+	p := snap.Probes[0]
+	if p.HTTP == nil || p.HTTP.DegradedMS != 1500 || *p.HTTP.MaxRedirects != 3 || p.HTTP.SuccessCodes != "200-209" ||
+		p.IntervalS != 60 || p.TimeoutMS != 5000 || p.FailThreshold != 3 || strings.Join(p.Notify, ",") != "admin,family" {
+		t.Errorf("проба HTTP = %+v %+v", p, p.HTTP)
+	}
+	g := snap.Probes[1]
+	if g.GRPC == nil || strings.Join(g.GRPC.SuccessCodes, ",") != "OK" || g.IntervalS != 30 {
+		t.Errorf("проба gRPC = %+v %+v", g, g.GRPC)
+	}
+	if snap.Groups[0].RemindEvery != 3600 || snap.Groups[0].QuietMode != "silent" {
+		t.Errorf("группа = %+v", snap.Groups[0])
+	}
+}
+
+func TestMergeKeepsIDsAndOthers(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	if _, err := Import(ctx, st, decodeFile(t, "full.yaml"), ModeMerge); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := st.LoadSnapshot(ctx)
+
+	part := `version: 1
+dashboard:
+  sections:
+    - name: Медиа
+      cards:
+        - name: Jellyfin
+          url: https://jf.home.lan
+        - name: Immich
+          url: https://immich.home.lan
+    - name: Закладки
+      cards:
+        - name: Почта
+          url: https://mail.example.com
+`
+	doc, err := Decode(strings.NewReader(part))
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes, err := Import(ctx, st, doc, ModeMerge)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, c := range changes {
+		got[c.String()] = true
+	}
+	for _, want := range []string{"~ карточка Медиа / Jellyfin", "+ карточка Медиа / Immich", "+ раздел Закладки", "+ карточка Закладки / Почта"} {
+		if !got[want] {
+			t.Errorf("нет изменения %q в %v", want, changes)
+		}
+	}
+	after, _ := st.LoadSnapshot(ctx)
+	if after.Settings.Title != "Домашний сервер" {
+		t.Errorf("merge без title стёр заголовок: %q", after.Settings.Title)
+	}
+	if len(after.Sections) != 3 || after.Sections[0].Name != "Данные" || after.Sections[2].Name != "Закладки" {
+		t.Fatalf("разделы после merge: %+v", after.Sections)
+	}
+	if before.Sections[1].Cards[0].ID != after.Sections[1].Cards[0].ID {
+		t.Errorf("id карточки Jellyfin поменялся: %d → %d", before.Sections[1].Cards[0].ID, after.Sections[1].Cards[0].ID)
+	}
+	if len(after.Probes) != 2 || len(after.Groups) != 2 {
+		t.Errorf("merge удалил пробы или группы: %d, %d", len(after.Probes), len(after.Groups))
+	}
+
+	// replace оставляет только то, что в файле.
+	if _, err := Import(ctx, st, doc, ModeReplace); err != nil {
+		t.Fatal(err)
+	}
+	repl, _ := st.LoadSnapshot(ctx)
+	if len(repl.Sections) != 2 || len(repl.Probes) != 0 || len(repl.Channels) != 0 || repl.Settings.Title != "" {
+		t.Errorf("replace: %+v", repl)
+	}
+	if repl.Sections[0].Cards[0].ID != before.Sections[1].Cards[0].ID {
+		t.Errorf("replace сменил id совпавшей карточки")
+	}
+}
+
+func TestInvalidImportChangesNothing(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	if _, err := Import(ctx, st, decodeFile(t, "full.yaml"), ModeMerge); err != nil {
+		t.Fatal(err)
+	}
+	before := exportYAML(t, st)
+	bad := `version: 1
+dashboard:
+  sections:
+    - name: Плохо
+      cards:
+        - name: Без ссылки
+          url: ftp://x
+          color: red
+probes:
+  - name: p
+    type: http
+    target: https://x.lan
+    notify: [nobody]
+`
+	doc, err := Decode(strings.NewReader(bad))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = Import(ctx, st, doc, ModeMerge)
+	var ve config.ValidationError
+	if err == nil || !errors.As(err, &ve) || len(ve) != 3 {
+		t.Fatalf("ожидались три ошибки проверки, получено %v", err)
+	}
+	if after := exportYAML(t, st); after != before {
+		t.Error("неудачный импорт изменил настройки")
+	}
+}
+
+// Токен канала не попадает в экспорт, а скрытый URL при импорте берётся из базы.
+func TestChannelTokenMasked(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	const secret = "telegram://123456:SECRET-TOKEN@telegram?chats=42"
+	src := `version: 1
+dashboard: {}
+notifications:
+  channels:
+    - name: tg
+      type: telegram
+      url: "` + secret + `"
+`
+	doc, err := Decode(strings.NewReader(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, st, doc, ModeMerge); err != nil {
+		t.Fatal(err)
+	}
+	out := exportYAML(t, st)
+	if strings.Contains(out, "SECRET") || strings.Contains(out, "123456") {
+		t.Fatalf("токен в экспорте:\n%s", out)
+	}
+	doc2, err := Decode(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Import(ctx, st, doc2, ModeReplace); err != nil {
+		t.Fatal(err)
+	}
+	snap, _ := st.LoadSnapshot(ctx)
+	if snap.Channels[0].URL != secret {
+		t.Errorf("URL канала потерян при повторном импорте")
+	}
+	// В чистую базу скрытый URL не импортируется, и ошибка не содержит токена.
+	_, err = Import(ctx, openStore(t), doc2, ModeMerge)
+	if err == nil || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("ожидалась ошибка без токена, получено %v", err)
+	}
+}
+
+func TestDecodeErrors(t *testing.T) {
+	tests := []struct {
+		name, src, want string
+	}{
+		{"пусто", "", "файл пуст"},
+		{"версия", "version: 2\n", "версия файла 2"},
+		{"опечатка", "version: 1\ndashbord: {}\n", "dashbord"},
+		{"длительность", "version: 1\nprobes:\n  - {name: a, type: http, target: 'https://a', interval: 5 minutes}\n", "длительность"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Decode(strings.NewReader(tt.src))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("ошибка %v, ожидалось %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	tests := []struct {
+		d    time.Duration
+		want string
+	}{
+		{0, "0s"},
+		{time.Hour, "1h"},
+		{60 * time.Second, "60s"},
+		{90 * time.Minute, "5400s"},
+		{1500 * time.Millisecond, "1500ms"},
+	}
+	for _, tt := range tests {
+		if got := FormatDuration(tt.d); got != tt.want {
+			t.Errorf("FormatDuration(%v) = %q, want %q", tt.d, got, tt.want)
+		}
+	}
+}
