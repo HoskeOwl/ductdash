@@ -28,7 +28,7 @@ func (e ValidationError) Error() string {
 	for i, fe := range e {
 		parts[i] = fe.Path + ": " + fe.Msg
 	}
-	return "ошибки в настройках: " + strings.Join(parts, "; ")
+	return "invalid settings: " + strings.Join(parts, "; ")
 }
 
 // События групп нотификаций.
@@ -62,60 +62,60 @@ func Validate(s *Snapshot) error {
 
 	st := s.Settings
 	if len([]rune(st.Title)) > 100 {
-		add("dashboard.title", "не длиннее 100 символов")
+		add("dashboard.title", "must be 100 characters or fewer")
 	}
 	if st.Theme != "" && st.Theme != ThemeDark && st.Theme != ThemeLight && st.Theme != ThemeAuto {
-		add("dashboard.theme", "допустимо dark, light или auto")
+		add("dashboard.theme", "must be dark, light, or auto")
 	}
 	if st.Timezone != "" {
 		if _, err := time.LoadLocation(st.Timezone); err != nil {
-			add("dashboard.timezone", "неизвестный часовой пояс %q", st.Timezone)
+			add("dashboard.timezone", "unknown time zone %q", st.Timezone)
 		}
 	}
 	if st.DefaultIntervalS != 0 && (st.DefaultIntervalS < MinIntervalS || st.DefaultIntervalS > MaxIntervalS) {
-		add("default_interval", "от 1 с до 24 ч")
+		add("default_interval", "must be between 1 s and 24 h")
 	}
 	if d := st.RawDays(); d < 1 || d > MaxRawDays {
-		add("retention_raw", "от 1 до %d дней", MaxRawDays)
+		add("retention_raw", "must be between 1 and %d days", MaxRawDays)
 	}
 	if d := st.HourlyDays(); d < MinLongDays || d > MaxLongDays {
-		add("retention_hourly", "от %d до %d дней", MinLongDays, MaxLongDays)
+		add("retention_hourly", "must be between %d and %d days", MinLongDays, MaxLongDays)
 	} else if d < st.RawDays() {
-		add("retention_hourly", "не меньше срока всех проверок")
+		add("retention_hourly", "must not be shorter than the retention of all checks")
 	}
 	if d := st.IncidentsDays(); d < MinLongDays || d > MaxLongDays {
-		add("retention_incidents", "от %d до %d дней", MinLongDays, MaxLongDays)
+		add("retention_incidents", "must be between %d and %d days", MinLongDays, MaxLongDays)
 	}
 	if d := st.DomainWarn(); d < 1 || d > 365 {
-		add("domain_warn", "от 1 до 365 дней")
+		add("domain_warn", "must be between 1 and 365 days")
 	}
 
 	secNames := map[string]bool{}
 	for _, sec := range s.Sections {
 		p := fmt.Sprintf("dashboard.sections[%s]", sec.Name)
 		if strings.TrimSpace(sec.Name) == "" {
-			add(p+".name", "обязательное поле")
+			add(p+".name", "required")
 		} else if secNames[sec.Name] {
-			add(p+".name", "раздел с таким названием уже есть")
+			add(p+".name", "a section with this name already exists")
 		}
 		secNames[sec.Name] = true
 		cardNames := map[string]bool{}
 		for _, c := range sec.Cards {
 			cp := fmt.Sprintf("%s.cards[%s]", p, c.Name)
 			if strings.TrimSpace(c.Name) == "" {
-				add(cp+".name", "обязательное поле")
+				add(cp+".name", "required")
 			} else if cardNames[c.Name] {
-				add(cp+".name", "карточка с таким названием в разделе уже есть")
+				add(cp+".name", "a card with this name already exists in the section")
 			}
 			cardNames[c.Name] = true
 			if !validLink(c.URL) {
-				add(cp+".url", "нужна ссылка вида https://…")
+				add(cp+".url", "must be a link like https://…")
 			}
 			if c.Color != "" && !colorRe.MatchString(c.Color) {
-				add(cp+".color", "цвет в формате #rrggbb")
+				add(cp+".color", "the color must look like #rrggbb")
 			}
 			if !icons.Valid(c.Icon) {
-				add(cp+".icon", "иконка builtin:<имя> или card-<id>.svg|png|webp|ico")
+				add(cp+".icon", "the icon must be builtin:<name> or card-<id>.svg|png|webp|ico")
 			}
 		}
 	}
@@ -128,9 +128,9 @@ func Validate(s *Snapshot) error {
 	for _, c := range s.Channels {
 		p := fmt.Sprintf("notifications.channels[%s]", c.Name)
 		if strings.TrimSpace(c.Name) == "" {
-			add(p+".name", "обязательное поле")
+			add(p+".name", "required")
 		} else if chanNames[c.Name] {
-			add(p+".name", "канал с таким названием уже есть")
+			add(p+".name", "a channel with this name already exists")
 		}
 		chanNames[c.Name] = true
 		if msg := checkChannelURL(c.URL); msg != "" {
@@ -141,34 +141,34 @@ func Validate(s *Snapshot) error {
 	for _, g := range s.Groups {
 		p := fmt.Sprintf("notifications.groups[%s]", g.Name)
 		if strings.TrimSpace(g.Name) == "" {
-			add(p+".name", "обязательное поле")
+			add(p+".name", "required")
 		} else if seenGroups[g.Name] {
-			add(p+".name", "группа с таким названием уже есть")
+			add(p+".name", "a group with this name already exists")
 		}
 		seenGroups[g.Name] = true
 		for _, ch := range g.Channels {
 			if !chanNames[ch] {
-				add(p+".channels", "нет канала %q", ch)
+				add(p+".channels", "there is no channel %q", ch)
 			}
 		}
 		if len(g.Events) == 0 {
-			add(p+".events", "выберите хотя бы одно событие")
+			add(p+".events", "select at least one event")
 		}
 		for _, ev := range g.Events {
 			if !slices.Contains(Events, ev) {
-				add(p+".events", "неизвестное событие %q", ev)
+				add(p+".events", "unknown event %q", ev)
 			}
 		}
 		if g.QuietFrom != "" || g.QuietTo != "" || g.QuietMode != "" {
 			if !clockRe.MatchString(g.QuietFrom) || !clockRe.MatchString(g.QuietTo) {
-				add(p+".quiet_hours", "время в формате ЧЧ:ММ")
+				add(p+".quiet_hours", "the time must look like HH:MM")
 			}
 			if g.QuietMode != "silent" && g.QuietMode != "defer" {
-				add(p+".quiet_hours.mode", "допустимо silent или defer")
+				add(p+".quiet_hours.mode", "must be silent or defer")
 			}
 		}
 		if g.RemindEvery < 0 {
-			add(p+".remind_every", "не может быть отрицательным")
+			add(p+".remind_every", "must not be negative")
 		}
 	}
 
@@ -180,21 +180,21 @@ func Validate(s *Snapshot) error {
 	for _, pr := range s.Probes {
 		p := fmt.Sprintf("probes[%s]", pr.Name)
 		if strings.TrimSpace(pr.Name) == "" {
-			add(p+".name", "обязательное поле")
+			add(p+".name", "required")
 		} else if probeNames[pr.Name] {
-			add(p+".name", "проба с таким названием уже есть")
+			add(p+".name", "a probe with this name already exists")
 		}
 		probeNames[pr.Name] = true
 		switch pr.Type {
 		case ProbeHTTP:
 			if !validLink(pr.Target) {
-				add(p+".target", "нужен адрес вида https://…")
+				add(p+".target", "must be an address like https://…")
 			}
 			if pr.HTTP == nil {
-				add(p, "нет настроек HTTP")
+				add(p, "HTTP settings are missing")
 			} else {
 				if pr.HTTP.MaxRedirects != nil && *pr.HTTP.MaxRedirects < 0 {
-					add(p+".max_redirects", "не может быть отрицательным")
+					add(p+".max_redirects", "must not be negative")
 				}
 				if pr.HTTP.SuccessCodes != "" {
 					if _, err := probe.ParseHTTPCodes(pr.HTTP.SuccessCodes); err != nil {
@@ -202,15 +202,15 @@ func Validate(s *Snapshot) error {
 					}
 				}
 				if pr.HTTP.DegradedMS < 0 {
-					add(p+".degraded_after", "не может быть отрицательным")
+					add(p+".degraded_after", "must not be negative")
 				}
 			}
 		case ProbeGRPC:
 			if !validHostPort(pr.Target) {
-				add(p+".target", "нужен адрес вида host:port")
+				add(p+".target", "must be an address like host:port")
 			}
 			if pr.GRPC == nil {
-				add(p, "нет настроек gRPC")
+				add(p, "gRPC settings are missing")
 			} else {
 				if len(pr.GRPC.SuccessCodes) > 0 {
 					if _, err := probe.ParseGRPCCodes(pr.GRPC.SuccessCodes); err != nil {
@@ -218,32 +218,32 @@ func Validate(s *Snapshot) error {
 					}
 				}
 				if pr.GRPC.DegradedMS < 0 {
-					add(p+".degraded_after", "не может быть отрицательным")
+					add(p+".degraded_after", "must not be negative")
 				}
 			}
 		default:
-			add(p+".type", "допустимо http или grpc")
+			add(p+".type", "must be http or grpc")
 		}
 		interval := pr.IntervalS
 		if interval == 0 {
 			interval = defInterval
 		} else if interval < MinIntervalS || interval > MaxIntervalS {
-			add(p+".interval", "от 1 с до 24 ч")
+			add(p+".interval", "must be between 1 s and 24 h")
 		}
 		if pr.TimeoutMS <= 0 {
-			add(p+".timeout", "должен быть больше нуля")
+			add(p+".timeout", "must be greater than zero")
 		} else if pr.TimeoutMS > interval*1000 {
-			add(p+".timeout", "не больше интервала")
+			add(p+".timeout", "must not exceed the interval")
 		}
 		if pr.FailThreshold < 1 {
-			add(p+".fail_threshold", "не меньше 1")
+			add(p+".fail_threshold", "must be at least 1")
 		}
 		if pr.OKThreshold < 1 {
-			add(p+".ok_threshold", "не меньше 1")
+			add(p+".ok_threshold", "must be at least 1")
 		}
 		for _, g := range pr.Notify {
 			if !groupNames[g] {
-				add(p+".notify", "нет группы %q", g)
+				add(p+".notify", "there is no group %q", g)
 			}
 		}
 	}
@@ -275,16 +275,16 @@ func validLink(s string) bool {
 func checkChannelURL(s string) string {
 	if name, ok := strings.CutPrefix(s, "env:"); ok {
 		if !envNameRe.MatchString(name) {
-			return "после env: нужно имя переменной окружения"
+			return "env: must be followed by an environment variable name"
 		}
 		return ""
 	}
 	if IsMasked(s) {
-		return "URL скрыт при экспорте: укажите его заново или используйте env:ИМЯ"
+		return "the URL is hidden in exports: enter it again or use env:NAME"
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "нужен URL вида telegram://TOKEN@telegram?chats=… или env:ИМЯ"
+		return "must be a URL like telegram://TOKEN@telegram?chats=… or env:NAME"
 	}
 	return ""
 }

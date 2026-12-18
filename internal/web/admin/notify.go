@@ -63,8 +63,8 @@ type GroupFormView struct {
 }
 
 var eventLabels = []struct{ value, text string }{
-	{"down", "Сервис упал"}, {"up", "Сервис поднялся"}, {"degraded", "Отвечает медленно"},
-	{"cert", "Истекает сертификат"}, {"domain", "Истекает домен"},
+	{"down", "Service went down"}, {"up", "Service recovered"}, {"degraded", "Responding slowly"},
+	{"cert", "Certificate expiring"}, {"domain", "Domain expiring"},
 }
 
 // serviceName — сервис канала по схеме адреса: Telegram, Discord.
@@ -96,11 +96,11 @@ func (h *Handler) notifyView(r *http.Request, g *GroupFormView) (NotifyView, err
 	}
 	v := NotifyView{Group: g}
 	for _, c := range s.Channels {
-		row := ChannelRow{ID: c.ID, Name: c.Name, Address: config.DisplayURL(c.URL), State: "Доставляет"}
+		row := ChannelRow{ID: c.ID, Name: c.Name, Address: config.DisplayURL(c.URL), State: "Delivering"}
 		if i := slices.IndexFunc(failed, func(a store.ChannelAlert) bool { return a.ID == c.ID }); i >= 0 {
-			row.Failing, row.State = true, "Не доставляет"
+			row.Failing, row.State = true, "Not delivering"
 			if n := failed[i].Queued; n > 0 {
-				row.State = fmt.Sprintf("%d в очереди", n)
+				row.State = fmt.Sprintf("%d queued", n)
 			}
 		}
 		v.Channels = append(v.Channels, row)
@@ -118,18 +118,18 @@ func groupSummary(s *config.Snapshot, g config.Group) string {
 			n++
 		}
 	}
-	out := fmt.Sprintf("%d %s, ", n, public.Plural(n, "проба", "пробы", "проб"))
+	out := fmt.Sprintf("%d %s, ", n, public.Plural(n, "probe", "probes"))
 	if g.QuietFrom == "" {
-		return out + "со звуком всегда"
+		return out + "always with sound"
 	}
-	when := "в тихие часы"
+	when := "during quiet hours"
 	if g.QuietFrom > g.QuietTo { // через полночь; ЧЧ:ММ сравниваются как строки
-		when = "ночью"
+		when = "at night"
 	}
 	if g.QuietMode == "defer" {
-		return out + when + " копится сводка"
+		return out + "digest " + when
 	}
-	return out + when + " без звука"
+	return out + "silent " + when
 }
 
 func (h *Handler) renderNotify(w http.ResponseWriter, r *http.Request, status int, g *GroupFormView, n *Notice) {
@@ -183,9 +183,9 @@ func groupValues(s *config.Snapshot, g config.Group) *Form {
 
 func (h *Handler) groupFormView(id int64, f *Form) *GroupFormView {
 	s := h.Config.Get()
-	v := &GroupFormView{ID: id, Title: "Новая группа", Form: f}
+	v := &GroupFormView{ID: id, Title: "New group", Form: f}
 	if i := byID(s.Groups, id, groupIDOf); i >= 0 {
-		v.Title = "Группа «" + s.Groups[i].Name + "»"
+		v.Title = "Group “" + s.Groups[i].Name + "”"
 	}
 	for _, c := range s.Channels {
 		cid := strconv.FormatInt(c.ID, 10)
@@ -227,18 +227,18 @@ func (h *Handler) groupForm(w http.ResponseWriter, r *http.Request) {
 	h.renderNotify(w, r, http.StatusOK, h.groupFormView(id, f), nil)
 }
 
-var groupFields = map[string]label{"name": {"name", "название"}, "events": {"event", "события"},
-	"quiet_hours": {"quiet_from", "тихие часы"}, "quiet_hours.mode": {"quiet_mode", "тихие часы"}, "remind_every": {"remind", "напоминания"}}
+var groupFields = map[string]label{"name": {"name", "name"}, "events": {"event", "events"},
+	"quiet_hours": {"quiet_from", "quiet hours"}, "quiet_hours.mode": {"quiet_mode", "quiet hours"}, "remind_every": {"remind", "reminders"}}
 
 var (
 	timeRe     = regexp.MustCompile(`^([01]?[0-9]|2[0-3]):([0-5][0-9])$`)
-	errTimeMsg = "Нужно время вида 23:00"
+	errTimeMsg = "Enter a time like 23:00"
 )
 
 func timeField(f *Form, name string) string {
 	m := timeRe.FindStringSubmatch(f.Get(name))
 	if m == nil {
-		f.Fail(name, "тихие часы", "%s", errTimeMsg)
+		f.Fail(name, "quiet hours", "%s", errTimeMsg)
 		return ""
 	}
 	return fmt.Sprintf("%02s:%s", m[1], m[2])
@@ -253,7 +253,7 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 	}
 	g := config.Group{ID: id, Name: f.Get("name")}
 	if g.Name == "" {
-		f.Fail("name", "название", "Введите название")
+		f.Fail("name", "name", "Enter a name")
 	}
 	for _, e := range config.Events {
 		if f.Has("event", e) {
@@ -261,18 +261,18 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(g.Events) == 0 {
-		f.Fail("event", "события", "Отметьте хотя бы одно событие")
+		f.Fail("event", "events", "Select at least one event")
 	}
 	if f.Get("quiet_from") != "" || f.Get("quiet_to") != "" {
 		g.QuietFrom, g.QuietTo, g.QuietMode = timeField(f, "quiet_from"), timeField(f, "quiet_to"), f.Get("quiet_mode")
 		if g.QuietFrom != "" && g.QuietFrom == g.QuietTo {
-			f.Fail("quiet_to", "тихие часы", "Время начала и конца совпадает")
+			f.Fail("quiet_to", "quiet hours", "The start and end times are the same")
 		}
 	}
 	if s := f.Get("remind"); s != "" {
 		m, err := strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
 		if err != nil || !(m >= 1 && m <= 7*24*60) {
-			f.Fail("remind", "напоминания", "Нужно число минут от 1 до 10080")
+			f.Fail("remind", "reminders", "Enter a number of minutes from 1 to 10080")
 		} else {
 			g.RemindEvery = int(m * 60)
 		}
@@ -363,12 +363,12 @@ func (h *Handler) groupDeletePage(w http.ResponseWriter, r *http.Request) {
 			silent = append(silent, p.Name)
 		}
 	}
-	text := "Пробы останутся, каналы тоже."
+	text := "The probes and channels will be kept."
 	if len(silent) > 0 {
-		text = "Об этих пробах больше никто не узнает: " + strings.Join(silent, ", ") + "."
+		text = "No one will be notified about these probes anymore: " + strings.Join(silent, ", ") + "."
 	}
-	h.confirm(w, r, "admin/notify", Confirm{Title: "Удалить группу " + s.Groups[i].Name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/notify/groups/%d/delete", id), Button: "Удалить группу", Back: fmt.Sprintf("/admin/notify/groups/%d", id)})
+	h.confirm(w, r, "admin/notify", Confirm{Title: "Delete group " + s.Groups[i].Name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/notify/groups/%d/delete", id), Button: "Delete group", Back: fmt.Sprintf("/admin/notify/groups/%d", id)})
 }
 
 func (h *Handler) groupDelete(w http.ResponseWriter, r *http.Request) {
@@ -420,10 +420,10 @@ func channelValues(c config.Channel) *Form {
 
 func (h *Handler) channelFormView(id int64, f *Form) ChannelFormView {
 	s := h.Config.Get()
-	v := ChannelFormView{ID: id, Title: "Новый канал", Form: f}
+	v := ChannelFormView{ID: id, Title: "New channel", Form: f}
 	if i := byID(s.Channels, id, channelIDOf); i >= 0 {
 		c := s.Channels[i]
-		v.Title = "Канал " + c.Name
+		v.Title = "Channel " + c.Name
 		if _, ok := config.ParseTelegramURL(c.URL); ok {
 			v.TokenSaved = true
 		} else if !strings.HasPrefix(c.URL, "env:") {
@@ -487,7 +487,7 @@ func (h *Handler) channelURL(f *Form, saved string) string {
 			}
 		}
 		if u == "" {
-			f.Fail("url", "адрес", "Введите адрес shoutrrr или env:ИМЯ")
+			f.Fail("url", "address", "Enter a shoutrrr URL or env:NAME")
 		}
 		return u
 	}
@@ -498,16 +498,16 @@ func (h *Handler) channelURL(f *Form, saved string) string {
 	}
 	switch {
 	case tg.Token == "":
-		f.Fail("token", "токен бота", "Введите токен бота")
+		f.Fail("token", "bot token", "Enter the bot token")
 	case !config.ValidTelegramToken(tg.Token):
-		f.Fail("token", "токен бота", "Токен выглядит как 123456789:AAE…, его выдаёт @BotFather")
+		f.Fail("token", "bot token", "A token looks like 123456789:AAE… and is issued by @BotFather")
 	}
 	if len(tg.Chats) == 0 {
-		f.Fail("chats", "номер чата", "Введите chat_id или нажмите «Найти chatId»")
+		f.Fail("chats", "chat ID", "Enter a chat_id or click “Find chatId”")
 	}
 	for _, c := range tg.Chats {
 		if !config.ValidTelegramChat(c) {
-			f.Fail("chats", "номер чата", "Нужно число вида 123456789 или -1001234567890, либо @имя канала")
+			f.Fail("chats", "chat ID", "Enter a number like 123456789 or -1001234567890, or a channel @name")
 		}
 	}
 	return tg.URL()
@@ -522,7 +522,7 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 	}
 	c := config.Channel{ID: id, Name: f.Get("name")}
 	if c.Name == "" {
-		f.Fail("name", "название", "Введите название")
+		f.Fail("name", "name", "Enter a name")
 	}
 	tokenRef, urlRef := f.Get("token_ref"), f.Get("url_ref")
 	_, err = h.update(r.Context(), func(s *config.Snapshot) error {
@@ -551,11 +551,11 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if !errors.Is(err, errInvalid) {
-		urlField := label{"url", "адрес"}
+		urlField := label{"url", "address"}
 		if f.Get("mode") != modeURL {
-			urlField = label{"token", "токен бота"}
+			urlField = label{"token", "bot token"}
 		}
-		if err = f.addValidation(err, map[string]label{"name": {"name", "название"}, "url": urlField}); err != nil {
+		if err = f.addValidation(err, map[string]label{"name": {"name", "name"}, "url": urlField}); err != nil {
 			h.fail(w, r, err)
 			return
 		}
@@ -581,14 +581,14 @@ func (h *Handler) channelTest(w http.ResponseWriter, r *http.Request) {
 	c := s.Channels[i]
 	ctx, cancel := contextTimeout(r, testTimeout)
 	defer cancel()
-	n := &Notice{Kind: "up", Title: "Тест отправлен.", Text: "Канал «" + c.Name + "» принял сообщение."}
-	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: "Проверка канала «" + c.Name + "»",
-		Text: "Ductdash может писать сюда."}); err != nil {
+	n := &Notice{Kind: "up", Title: "Test sent.", Text: "Channel “" + c.Name + "” accepted the message."}
+	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: "Test of channel “" + c.Name + "”",
+		Text: "Ductdash can write here."}); err != nil {
 		// Ошибка канала уже без токена: его убирает notify.
-		n = &Notice{Kind: "down", Title: "Тест не отправлен.", Text: "Канал «" + c.Name + "»: " + err.Error() + "."}
+		n = &Notice{Kind: "down", Title: "Test not sent.", Text: "Channel “" + c.Name + "”: " + err.Error() + "."}
 	} else {
 		if err := h.Store.ClearChannelFailure(ctx, c.ID, h.Clock.Now()); err != nil {
-			h.Log.ErrorContext(r.Context(), "снятие сбоя канала", "err", err)
+			h.Log.ErrorContext(r.Context(), "clearing the channel failure", "err", err)
 		}
 		h.WakeOutbox()
 		h.Tracker.Touch()
@@ -612,12 +612,12 @@ func (h *Handler) channelDeletePage(w http.ResponseWriter, r *http.Request) {
 			groups = append(groups, g.Name)
 		}
 	}
-	text := "Ни одна группа в него не пишет."
+	text := "No group sends to it."
 	if len(groups) > 0 {
-		text = "В него перестанут писать группы: " + quoted(groups) + ". Сообщения в очереди тоже удалятся."
+		text = "These groups will stop sending to it: " + quoted(groups) + ". Queued messages will be deleted too."
 	}
-	h.confirm(w, r, "admin/notify", Confirm{Title: "Удалить канал " + name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/notify/channels/%d/delete", id), Button: "Удалить канал", Back: fmt.Sprintf("/admin/notify/channels/%d", id)})
+	h.confirm(w, r, "admin/notify", Confirm{Title: "Delete channel " + name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/notify/channels/%d/delete", id), Button: "Delete channel", Back: fmt.Sprintf("/admin/notify/channels/%d", id)})
 }
 
 func (h *Handler) channelDelete(w http.ResponseWriter, r *http.Request) {
@@ -660,7 +660,7 @@ type ChatRow struct {
 	Messages int
 }
 
-var chatTypes = map[string]string{"private": "личный чат", "group": "группа", "supergroup": "группа", "channel": "канал"}
+var chatTypes = map[string]string{"private": "private chat", "group": "group", "supergroup": "group", "channel": "channel"}
 
 func chatsView(l notify.ChatList, dialog bool) ChatsView {
 	v := ChatsView{ID: l.ID, Bot: l.Bot, Version: l.Version, Dialog: dialog}
@@ -704,9 +704,9 @@ func (h *Handler) chatsStart(w http.ResponseWriter, r *http.Request) {
 	var v ChatsView
 	switch token := h.chatToken(f); {
 	case token == "":
-		v.Error = "Сначала введите токен бота. Его выдаёт @BotFather"
+		v.Error = "Enter the bot token first. It is issued by @BotFather"
 	case !config.ValidTelegramToken(token):
-		v.Error = "Токен выглядит как 123456789:AAE…, его выдаёт @BotFather"
+		v.Error = "A token looks like 123456789:AAE… and is issued by @BotFather"
 	default:
 		l, err := h.Chats.Start(r.Context(), token)
 		if err != nil {
@@ -730,7 +730,7 @@ func (h *Handler) chatsPoll(w http.ResponseWriter, r *http.Request) {
 	dialog := isHTMX(r) && r.Header.Get("HX-Target") == "chats"
 	v := chatsView(l, dialog)
 	if !ok {
-		v.Ended, v.Error = true, "Поиск остановлен: прошло полчаса. Закройте окно и начните заново"
+		v.Ended, v.Error = true, "The search stopped after half an hour. Close the window and start again"
 	}
 	if !dialog {
 		h.renderChats(w, r, v)

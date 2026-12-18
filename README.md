@@ -5,7 +5,7 @@ A small self-hosted homepage with uptime monitoring, in a single Go binary.
 - **Homepage** (`/`): cards that open your links.
 - **Monitoring** (`/status`): HTTP(S) and gRPC probes, incidents, and Telegram alerts.
 
-All data lives in one SQLite file, and everything is configured in the built-in admin panel. The interface is in Russian, so this document gives the original labels in parentheses.
+All data lives in one SQLite file, and everything is configured in the built-in admin panel.
 
 ## Getting started
 
@@ -27,7 +27,7 @@ Probes start together with `serve`. Open pages receive status changes over SSE (
 
 For each probe, `/status` shows uptime over 24 hours, 7 days, and 30 days, average and p95 response times, incidents, and the certificate and domain expiry dates. Click a probe's name to see its latest checks. The same data is available to scripts as JSON at `/api/v1/status`.
 
-Domain expiry checks are turned on in the probe form, under "Advanced" («Дополнительно»). Once a day, the service queries the registry over RDAP or WHOIS. IP addresses and local names are never sent out. Old data is deleted hourly according to the retention periods in "Settings" («Настройки»).
+Domain expiry checks are turned on in the probe form, under "Advanced". Once a day, the service queries the registry over RDAP or WHOIS. IP addresses and local names are never sent out. Old data is deleted hourly according to the retention periods in "Settings".
 
 ## Installing on a server
 
@@ -54,7 +54,7 @@ The database is stored in `/var/lib/ductdash`. Environment variables, including 
 
 ### Backup and restore
 
-Backups are taken without stopping the server. A `.zip` file contains the database and custom icons; any other file name gives you the database only. You can also download the archive from the admin panel, under "Import and backup" («Импорт и бэкап»). A backup may contain channel tokens, so store it as carefully as a password.
+Backups are taken without stopping the server. A `.zip` file contains the database and custom icons; any other file name gives you the database only. You can also download the archive from the admin panel, under "Import and backup". A backup may contain channel tokens, so store it as carefully as a password.
 
 ```sh
 docker compose exec ductdash /ductdash backup /data/backup.zip                    # Docker: the file appears in ./data
@@ -78,13 +78,13 @@ These figures are the process RSS. About half of it is the executable itself, wh
 
 Use `/admin` to manage cards and their icons, probes, notifications, and settings, to import settings with a preview of the changes, and to download backups. Saved changes apply immediately, with no restart.
 
-Without a password, anyone on your network can open the admin panel. Set one on the "Settings" («Настройки») page, or with `HOMEWATCH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
+Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `HOMEWATCH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
 ## Telegram notifications
 
-1. In the admin panel, open "Notifications" («Уведомления») and choose "Add channel" («Добавить канал»).
+1. In the admin panel, open "Notifications" and choose "Add channel".
 2. Enter the bot token from @BotFather.
-3. Click "Find chatId" («Найти chatId»), send your bot a message, and pick the chat from the list.
+3. Click "Find chatId", send your bot a message, and pick the chat from the list.
 
 You can also use an environment variable, which keeps the token out of the database and backups:
 

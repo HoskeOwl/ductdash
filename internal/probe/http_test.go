@@ -79,22 +79,22 @@ func TestHTTPCheck(t *testing.T) {
 		err      string
 	}{
 		{name: "200 в кодах", o: HTTPOptions{URL: srv.URL + "/ok"}, ok: true, code: "200"},
-		{name: "503 не в кодах", o: HTTPOptions{URL: srv.URL + "/fail"}, code: "503", err: "не входит в коды успеха"},
+		{name: "503 не в кодах", o: HTTPOptions{URL: srv.URL + "/fail"}, code: "503", err: "is not a success code"},
 		{name: "503 в явном списке", o: HTTPOptions{URL: srv.URL + "/fail", Codes: mustCodes("200,503")}, ok: true, code: "503"},
 		{name: "* принимает 503", o: HTTPOptions{URL: srv.URL + "/fail", Codes: mustCodes("*")}, ok: true, code: "503"},
-		{name: "* не превращает отказ соединения в успех", o: HTTPOptions{URL: refused, Codes: mustCodes("*")}, err: "соединение отклонено"},
-		{name: "* не превращает таймаут в успех", o: HTTPOptions{URL: srv.URL + "/ok", Codes: mustCodes("*")}, expired: true, err: "таймаут"},
-		{name: "таймаут", o: HTTPOptions{URL: srv.URL + "/ok"}, expired: true, err: "таймаут"},
+		{name: "* не превращает отказ соединения в успех", o: HTTPOptions{URL: refused, Codes: mustCodes("*")}, err: "connection refused"},
+		{name: "* не превращает таймаут в успех", o: HTTPOptions{URL: srv.URL + "/ok", Codes: mustCodes("*")}, expired: true, err: "timeout"},
+		{name: "таймаут", o: HTTPOptions{URL: srv.URL + "/ok"}, expired: true, err: "timeout"},
 		{name: "текст найден", o: HTTPOptions{URL: srv.URL + "/ok", BodyContains: "Healthy"}, ok: true, code: "200"},
-		{name: "текста нет", o: HTTPOptions{URL: srv.URL + "/ok", BodyContains: "Ready"}, code: "200", err: "нет текста «Ready»"},
+		{name: "текста нет", o: HTTPOptions{URL: srv.URL + "/ok", BodyContains: "Ready"}, code: "200", err: "does not contain “Ready”"},
 		{name: "медленный ответ", o: HTTPOptions{URL: srv.URL + "/ok", Degraded: time.Second}, step: 2 * time.Second, ok: true, degraded: true, code: "200"},
 		{name: "быстрый ответ", o: HTTPOptions{URL: srv.URL + "/ok", Degraded: 3 * time.Second}, step: 2 * time.Second, ok: true, code: "200"},
 		{name: "порог выключен", o: HTTPOptions{URL: srv.URL + "/ok"}, step: time.Minute, ok: true, code: "200"},
-		{name: "неудача не бывает медленной", o: HTTPOptions{URL: srv.URL + "/fail", Degraded: time.Second}, step: 2 * time.Second, code: "503", err: "коды"},
-		{name: "редиректы не выполняются при 0", o: HTTPOptions{URL: srv.URL + "/redirect/0", MaxRedirects: 0}, code: "302", err: "не входит"},
+		{name: "неудача не бывает медленной", o: HTTPOptions{URL: srv.URL + "/fail", Degraded: time.Second}, step: 2 * time.Second, code: "503", err: "success code"},
+		{name: "редиректы не выполняются при 0", o: HTTPOptions{URL: srv.URL + "/redirect/0", MaxRedirects: 0}, code: "302", err: "not a success code"},
 		{name: "302 в кодах при 0", o: HTTPOptions{URL: srv.URL + "/redirect/0", Codes: mustCodes("302")}, ok: true, code: "302"},
 		{name: "редиректов в пределах лимита", o: HTTPOptions{URL: srv.URL + "/redirect/2", MaxRedirects: 3}, ok: true, code: "200"},
-		{name: "слишком много редиректов", o: HTTPOptions{URL: srv.URL + "/redirect/2", MaxRedirects: 2}, code: "302", err: "слишком много редиректов"},
+		{name: "слишком много редиректов", o: HTTPOptions{URL: srv.URL + "/redirect/2", MaxRedirects: 2}, code: "302", err: "too many redirects"},
 		{name: "заголовки, Host и метод", o: HTTPOptions{URL: srv.URL + "/headers", Method: http.MethodHead,
 			Headers: map[string]string{"X-Token": "secret", "host": "svc.lan"}}, ok: true, code: "200"},
 	}
@@ -137,7 +137,7 @@ func TestHTTPCheckTLS(t *testing.T) {
 		ok   bool
 		err  string
 	}{
-		{"самоподписанный сертификат", false, false, "ошибка TLS"},
+		{"самоподписанный сертификат", false, false, "TLS error"},
 		{"проверка выключена", true, true, ""},
 	}
 	for _, tt := range tests {

@@ -59,13 +59,13 @@ func TestGRPCCheck(t *testing.T) {
 		{name: "сервис SERVING", o: GRPCOptions{Target: healthy, Service: "svc", Codes: mustGRPCCodes("OK")}, ok: true, code: "OK"},
 		{name: "OK, но NOT_SERVING", o: GRPCOptions{Target: healthy, Service: "down", Codes: mustGRPCCodes("OK")}, code: "OK", err: "NOT_SERVING"},
 		{name: "* не спасает NOT_SERVING", o: GRPCOptions{Target: healthy, Service: "down", Codes: mustGRPCCodes("*")}, code: "OK", err: "NOT_SERVING"},
-		{name: "неизвестный сервис", o: GRPCOptions{Target: healthy, Service: "nope", Codes: mustGRPCCodes("OK")}, code: "NOT_FOUND", err: "не входит"},
-		{name: "нет health-сервиса", o: GRPCOptions{Target: bare, Codes: mustGRPCCodes("OK")}, code: "UNIMPLEMENTED", err: "не входит"},
+		{name: "неизвестный сервис", o: GRPCOptions{Target: healthy, Service: "nope", Codes: mustGRPCCodes("OK")}, code: "NOT_FOUND", err: "not a success code"},
+		{name: "нет health-сервиса", o: GRPCOptions{Target: bare, Codes: mustGRPCCodes("OK")}, code: "UNIMPLEMENTED", err: "not a success code"},
 		{name: "UNIMPLEMENTED отмечен", o: GRPCOptions{Target: bare, Codes: mustGRPCCodes("OK", "UNIMPLEMENTED")}, ok: true, code: "UNIMPLEMENTED"},
 		{name: "* принимает ответ сервера", o: GRPCOptions{Target: bare, Codes: mustGRPCCodes("*")}, ok: true, code: "UNIMPLEMENTED"},
-		{name: "* не превращает отказ соединения в успех", o: GRPCOptions{Target: refused, Codes: mustGRPCCodes("*")}, code: "UNAVAILABLE", err: "нет соединения"},
-		{name: "UNAVAILABLE в кодах не спасает отказ соединения", o: GRPCOptions{Target: refused, Codes: mustGRPCCodes("UNAVAILABLE")}, code: "UNAVAILABLE", err: "нет соединения"},
-		{name: "* не превращает таймаут в успех", o: GRPCOptions{Target: healthy, Codes: mustGRPCCodes("*")}, expired: true, code: "DEADLINE_EXCEEDED", err: "таймаут"},
+		{name: "* не превращает отказ соединения в успех", o: GRPCOptions{Target: refused, Codes: mustGRPCCodes("*")}, code: "UNAVAILABLE", err: "cannot connect"},
+		{name: "UNAVAILABLE в кодах не спасает отказ соединения", o: GRPCOptions{Target: refused, Codes: mustGRPCCodes("UNAVAILABLE")}, code: "UNAVAILABLE", err: "cannot connect"},
+		{name: "* не превращает таймаут в успех", o: GRPCOptions{Target: healthy, Codes: mustGRPCCodes("*")}, expired: true, code: "DEADLINE_EXCEEDED", err: "timeout"},
 		{name: "медленный ответ", o: GRPCOptions{Target: healthy, Codes: mustGRPCCodes("OK"), Degraded: time.Second}, step: 2 * time.Second, ok: true, degraded: true, code: "OK"},
 	}
 	for _, tt := range tests {

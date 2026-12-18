@@ -8,18 +8,18 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/config"
 )
 
-// was — «было X, станет Y».
+// was — «was X, will be Y».
 func was(x, y string) string {
 	show := func(s string) string {
 		if s == "" {
-			return "пусто"
+			return "empty"
 		}
 		return s
 	}
-	return "было " + show(x) + ", станет " + show(y)
+	return "was " + show(x) + ", will be " + show(y)
 }
 
-// details собирает подробности: «Интервал: было 60 с, станет 120 с. Коды успеха: …».
+// details собирает подробности: «Interval: was 60 s, will be 120 s. Success codes: …».
 type details []string
 
 func (d *details) add(label, x, y string) {
@@ -42,52 +42,52 @@ func sectionDetail(x, y *config.Section) string {
 	case x == nil:
 		return cards(len(y.Cards))
 	case y == nil:
-		return "Вместе с карточками: " + strconv.Itoa(len(x.Cards))
+		return "Including its cards: " + strconv.Itoa(len(x.Cards))
 	}
 	var d details
-	d.add("Иконка", x.Icon, y.Icon)
+	d.add("Icon", x.Icon, y.Icon)
 	if len(d) == 0 {
-		return "Изменится порядок"
+		return "The order will change"
 	}
 	return d.String()
 }
 
 func cards(n int) string {
 	if n == 0 {
-		return "Без карточек"
+		return "No cards"
 	}
-	return "Карточек: " + strconv.Itoa(n)
+	return "Cards: " + strconv.Itoa(n)
 }
 
 func cardDetail(x, y config.Card, moved bool) string {
 	var d details
-	d.add("Ссылка", x.URL, y.URL)
-	d.add("Описание", x.Description, y.Description)
-	d.add("Иконка", x.Icon, y.Icon)
-	d.add("Цвет", x.Color, y.Color)
-	d.note(moved, "Изменится порядок")
+	d.add("Link", x.URL, y.URL)
+	d.add("Description", x.Description, y.Description)
+	d.add("Icon", x.Icon, y.Icon)
+	d.add("Color", x.Color, y.Color)
+	d.note(moved, "The order will change")
 	return d.String()
 }
 
 func yes(b bool) string {
 	if b {
-		return "да"
+		return "yes"
 	}
-	return "нет"
+	return "no"
 }
 
 func seconds(n int) string {
 	if n == 0 {
-		return "общий"
+		return "default"
 	}
-	return strconv.Itoa(n) + " с"
+	return strconv.Itoa(n) + " s"
 }
 
 func millis(n int) string {
 	if n == 0 {
-		return "выключен"
+		return "off"
 	}
-	return strconv.Itoa(n) + " мс"
+	return strconv.Itoa(n) + " ms"
 }
 
 func probeDetail(x, y *config.Probe) string {
@@ -95,32 +95,32 @@ func probeDetail(x, y *config.Probe) string {
 	case x == nil:
 		return map[string]string{config.ProbeHTTP: "HTTP", config.ProbeGRPC: "gRPC"}[y.Type] + ", " + y.Target
 	case y == nil:
-		return "Вместе с историей проверок"
+		return "Including its check history"
 	}
 	var d details
-	d.add("Тип", x.Type, y.Type)
-	d.add("Адрес", x.Target, y.Target)
-	d.add("Интервал", seconds(x.IntervalS), seconds(y.IntervalS))
-	d.add("Таймаут", millis(x.TimeoutMS), millis(y.TimeoutMS))
-	d.add("Неудач до сбоя", strconv.Itoa(x.FailThreshold), strconv.Itoa(y.FailThreshold))
-	d.add("Успехов до восстановления", strconv.Itoa(x.OKThreshold), strconv.Itoa(y.OKThreshold))
-	d.add("Пауза", yes(x.Paused), yes(y.Paused))
-	d.add("Группы", strings.Join(x.Notify, ", "), strings.Join(y.Notify, ", "))
+	d.add("Type", x.Type, y.Type)
+	d.add("Address", x.Target, y.Target)
+	d.add("Interval", seconds(x.IntervalS), seconds(y.IntervalS))
+	d.add("Timeout", millis(x.TimeoutMS), millis(y.TimeoutMS))
+	d.add("Failures before down", strconv.Itoa(x.FailThreshold), strconv.Itoa(y.FailThreshold))
+	d.add("Successes before recovery", strconv.Itoa(x.OKThreshold), strconv.Itoa(y.OKThreshold))
+	d.add("Paused", yes(x.Paused), yes(y.Paused))
+	d.add("Groups", strings.Join(x.Notify, ", "), strings.Join(y.Notify, ", "))
 	if a, b := x.HTTP, y.HTTP; a != nil && b != nil {
-		d.add("Метод", a.Method, b.Method)
-		d.add("Коды успеха", a.SuccessCodes, b.SuccessCodes)
-		d.add("Порог «Медленно»", millis(a.DegradedMS), millis(b.DegradedMS))
-		d.note(a.BodyContains != b.BodyContains, "Другой текст в ответе")
+		d.add("Method", a.Method, b.Method)
+		d.add("Success codes", a.SuccessCodes, b.SuccessCodes)
+		d.add("Slow threshold", millis(a.DegradedMS), millis(b.DegradedMS))
+		d.note(a.BodyContains != b.BodyContains, "Different response text")
 		// В заголовках бывают токены, значения не показываем.
-		d.note(!equalJSONish(a.Headers, b.Headers), "Другие заголовки")
+		d.note(!equalJSONish(a.Headers, b.Headers), "Different headers")
 		d.note(!equalJSONish([]any{a.MaxRedirects, a.TLSSkipVerify, a.CertWarnDays, a.Domain, a.DomainWarnDays},
-			[]any{b.MaxRedirects, b.TLSSkipVerify, b.CertWarnDays, b.Domain, b.DomainWarnDays}), "Другие дополнительные настройки")
+			[]any{b.MaxRedirects, b.TLSSkipVerify, b.CertWarnDays, b.Domain, b.DomainWarnDays}), "Different advanced settings")
 	}
 	if a, b := x.GRPC, y.GRPC; a != nil && b != nil {
-		d.add("Сервис", a.Service, b.Service)
+		d.add("Service", a.Service, b.Service)
 		d.add("TLS", yes(a.TLS), yes(b.TLS))
-		d.add("Коды успеха", strings.Join(a.SuccessCodes, ", "), strings.Join(b.SuccessCodes, ", "))
-		d.add("Порог «Медленно»", millis(a.DegradedMS), millis(b.DegradedMS))
+		d.add("Success codes", strings.Join(a.SuccessCodes, ", "), strings.Join(b.SuccessCodes, ", "))
+		d.add("Slow threshold", millis(a.DegradedMS), millis(b.DegradedMS))
 	}
 	return d.String()
 }
@@ -130,31 +130,31 @@ func channelDetail(x, y *config.Channel) string {
 	case x == nil:
 		return config.DisplayURL(y.URL)
 	case y == nil:
-		return "Вместе с неотправленными сообщениями"
+		return "Including unsent messages"
 	}
 	a, b := config.DisplayURL(x.URL), config.DisplayURL(y.URL)
 	if x.URL != y.URL && a == b {
-		return "Другой токен или адрес"
+		return "Different token or address"
 	}
 	var d details
-	d.add("Адрес", a, b)
-	d.add("Тип", x.Type, y.Type)
+	d.add("Address", a, b)
+	d.add("Type", x.Type, y.Type)
 	return d.String()
 }
 
 func quiet(g config.Group) string {
 	if g.QuietFrom == "" {
-		return "нет"
+		return "no"
 	}
-	mode := "без звука"
+	mode := "silent"
 	if g.QuietMode == "defer" {
-		mode = "одной сводкой"
+		mode = "one digest"
 	}
 	return fmt.Sprintf("%s–%s %s", g.QuietFrom, g.QuietTo, mode)
 }
 
-var eventNames = map[string]string{"down": "падение", "up": "восстановление", "degraded": "медленный ответ",
-	"cert": "сертификат", "domain": "домен"}
+var eventNames = map[string]string{"down": "down", "up": "recovery", "degraded": "slow response",
+	"cert": "certificate", "domain": "domain"}
 
 func events(g config.Group) string {
 	out := make([]string, len(g.Events))
@@ -169,18 +169,18 @@ func groupDetail(x, y *config.Group) string {
 	case x == nil:
 		return strings.Join(append(append([]string{}, y.Channels...), events(*y)), ". ")
 	case y == nil:
-		return "Вместе с историей уведомлений"
+		return "Including its notification history"
 	}
 	remind := func(g config.Group) string {
 		if g.RemindEvery == 0 {
-			return "нет"
+			return "no"
 		}
-		return "каждые " + strconv.Itoa(g.RemindEvery/60) + " мин"
+		return "every " + strconv.Itoa(g.RemindEvery/60) + " min"
 	}
 	var d details
-	d.add("Каналы", strings.Join(x.Channels, ", "), strings.Join(y.Channels, ", "))
-	d.add("События", events(*x), events(*y))
-	d.add("Тихие часы", quiet(*x), quiet(*y))
-	d.add("Напоминания", remind(*x), remind(*y))
+	d.add("Channels", strings.Join(x.Channels, ", "), strings.Join(y.Channels, ", "))
+	d.add("Events", events(*x), events(*y))
+	d.add("Quiet hours", quiet(*x), quiet(*y))
+	d.add("Reminders", remind(*x), remind(*y))
 	return d.String()
 }

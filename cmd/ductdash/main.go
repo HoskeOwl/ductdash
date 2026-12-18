@@ -39,20 +39,20 @@ import (
 // healthTimeout — сколько healthcheck ждёт ответа.
 const healthTimeout = 5 * time.Second
 
-const usage = `Использование:
-  ductdash serve [-dev]                      запустить сервер
-  ductdash import [--mode=merge|replace] FILE  загрузить настройки из YAML (FILE или - для stdin)
-  ductdash export                            выгрузить настройки в YAML на stdout
-  ductdash backup FILE                       копия без остановки сервера: FILE.zip — база и иконки, иначе только база
-  ductdash healthcheck                       проверить /healthz запущенного сервера, код выхода 0 или 1
+const usage = `Usage:
+  ductdash serve [-dev]                         start the server
+  ductdash import [--mode=merge|replace] FILE   load settings from YAML (FILE, or - for stdin)
+  ductdash export                               write settings as YAML to stdout
+  ductdash backup FILE                          copy without stopping the server: FILE.zip has the database and icons, any other name the database only
+  ductdash healthcheck                          check /healthz of a running server, exit code 0 or 1
 
-Переменные окружения:
-  HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
-  HOMEWATCH_DATA    каталог с базой и иконками (по умолчанию /data)
-  HOMEWATCH_IMPORT  YAML для импорта при первом запуске с пустой базой
-  HOMEWATCH_ADMIN_PASSWORD  пароль админки при первом запуске, дальше меняется в админке
-  HOMEWATCH_TG_URL  telegram://TOKEN@telegram?chats=ID для канала с url: env:HOMEWATCH_TG_URL
-  GOMEMLIMIT, GOGC  память: мягкий лимит (по умолчанию 40MiB) и частота сборки мусора (по умолчанию 50)
+Environment variables:
+  HOMEWATCH_ADDR            HTTP server address (default :8080)
+  HOMEWATCH_DATA            directory for the database and icons (default /data)
+  HOMEWATCH_IMPORT          YAML to import on the first start with an empty database
+  HOMEWATCH_ADMIN_PASSWORD  admin password for the first start, changed in the admin panel afterwards
+  HOMEWATCH_TG_URL          telegram://TOKEN@telegram?chats=ID for a channel with url: env:HOMEWATCH_TG_URL
+  GOMEMLIMIT, GOGC          memory: soft limit (default 40MiB) and garbage collection rate (default 50)
 `
 
 func main() {
@@ -91,7 +91,7 @@ func run(args []string, log *slog.Logger) error {
 		return nil
 	default:
 		fmt.Fprint(os.Stderr, usage)
-		return fmt.Errorf("неизвестная команда %q", args[0])
+		return fmt.Errorf("unknown command %q", args[0])
 	}
 }
 
@@ -112,7 +112,7 @@ func openStore(ctx context.Context) (*store.Store, error) {
 
 func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	dev := fs.Bool("dev", false, "читать шаблоны и статику с диска на каждый запрос (запуск из корня репозитория)")
+	dev := fs.Bool("dev", false, "read templates and static files from disk on every request (run from the repository root)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 			return err
 		}
 		if set {
-			log.Info("пароль админки задан из HOMEWATCH_ADMIN_PASSWORD")
+			log.Info("admin password set from HOMEWATCH_ADMIN_PASSWORD")
 		}
 	}
 
@@ -222,7 +222,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 			Go: func(fn func(context.Context)) { alerts.Go(func() { fn(alertCtx) }) }}}
 	if *dev {
 		if opts.DevDir, err = os.Getwd(); err != nil {
-			return fmt.Errorf("рабочий каталог: %w", err)
+			return fmt.Errorf("working directory: %w", err)
 		}
 	}
 	h, err := web.NewHandler(opts)
@@ -239,19 +239,19 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("сервер запущен", "addr", srv.Addr, "data", dataDir(), "dev", *dev)
+		log.Info("server started", "addr", srv.Addr, "data", dataDir(), "dev", *dev)
 		errc <- srv.ListenAndServe()
 	}()
 	select {
 	case err := <-errc:
-		return fmt.Errorf("http-сервер: %w", err)
+		return fmt.Errorf("http server: %w", err)
 	case <-ctx.Done():
 	}
-	log.Info("остановка")
+	log.Info("shutting down")
 	shCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(shCtx); err != nil {
-		return fmt.Errorf("остановка http-сервера: %w", err)
+		return fmt.Errorf("http server shutdown: %w", err)
 	}
 	return nil
 }
@@ -270,7 +270,7 @@ func importOnFirstRun(ctx context.Context, st *store.Store, path string, log *sl
 	if err != nil {
 		return err
 	}
-	log.Info("импорт при первом запуске", "file", path, "changes", len(changes))
+	log.Info("first-run import", "file", path, "changes", len(changes))
 	return nil
 }
 
@@ -279,7 +279,7 @@ func readDoc(path string) (*yamlio.Document, error) {
 	if path != "-" {
 		f, err := os.Open(path)
 		if err != nil {
-			return nil, fmt.Errorf("открытие %s: %w", path, err)
+			return nil, fmt.Errorf("opening %s: %w", path, err)
 		}
 		defer f.Close()
 		r = f
@@ -293,12 +293,12 @@ func readDoc(path string) (*yamlio.Document, error) {
 
 func importCmd(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
-	modeFlag := fs.String("mode", string(yamlio.ModeMerge), "merge — добавить и обновить, replace — заменить всё")
+	modeFlag := fs.String("mode", string(yamlio.ModeMerge), "merge: add and update, replace: replace everything")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("import: укажите один файл YAML или -")
+		return errors.New("import: specify one YAML file or -")
 	}
 	mode, err := yamlio.ParseMode(*modeFlag)
 	if err != nil {
@@ -318,13 +318,13 @@ func importCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if len(changes) == 0 {
-		fmt.Fprintln(os.Stderr, "Изменений нет")
+		fmt.Fprintln(os.Stderr, "No changes")
 		return nil
 	}
 	for _, c := range changes {
 		fmt.Fprintln(os.Stderr, c)
 	}
-	fmt.Fprintf(os.Stderr, "Применено изменений: %d (режим %s). Запущенный сервер увидит их после перезапуска.\n", len(changes), mode)
+	fmt.Fprintf(os.Stderr, "Changes applied: %d (mode %s). A running server will pick them up after a restart.\n", len(changes), mode)
 	return nil
 }
 
@@ -351,7 +351,7 @@ func backupCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("backup: укажите один новый файл, например backup.zip")
+		return errors.New("backup: specify one new file, for example backup.zip")
 	}
 	return backup.ToFile(ctx, dataDir(), fs.Arg(0), clock.Real().Now())
 }
@@ -398,7 +398,7 @@ func checkHealth(ctx context.Context, url string) error {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("healthcheck: код %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		return fmt.Errorf("healthcheck: status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 	return nil
 }

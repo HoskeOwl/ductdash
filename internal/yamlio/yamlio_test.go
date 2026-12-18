@@ -144,7 +144,7 @@ dashboard:
 	for _, c := range changes {
 		got[c.String()] = true
 	}
-	for _, want := range []string{"~ карточка Медиа / Jellyfin", "+ карточка Медиа / Immich", "+ раздел Закладки", "+ карточка Закладки / Почта"} {
+	for _, want := range []string{"~ card Медиа / Jellyfin", "+ card Медиа / Immich", "+ section Закладки", "+ card Закладки / Почта"} {
 		if !got[want] {
 			t.Errorf("нет изменения %q в %v", want, changes)
 		}
@@ -257,10 +257,10 @@ func TestDecodeErrors(t *testing.T) {
 	tests := []struct {
 		name, src, want string
 	}{
-		{"пусто", "", "файл пуст"},
-		{"версия", "version: 2\n", "версия файла 2"},
+		{"пусто", "", "file is empty"},
+		{"версия", "version: 2\n", "file version 2"},
 		{"опечатка", "version: 1\ndashbord: {}\n", "dashbord"},
-		{"длительность", "version: 1\nprobes:\n  - {name: a, type: http, target: 'https://a', interval: 5 minutes}\n", "длительность"},
+		{"длительность", "version: 1\nprobes:\n  - {name: a, type: http, target: 'https://a', interval: 5 minutes}\n", "duration"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

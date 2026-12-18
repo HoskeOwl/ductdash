@@ -32,7 +32,7 @@ func (e *env) history(t *testing.T, name string, cert time.Time) int64 {
 		e.clk.Advance(time.Minute)
 		r := probe.Result{ProbeID: id, At: e.clk.Now(), OK: i < 60, Latency: 40 * time.Millisecond, Code: "200", CertUntil: &cert}
 		if !r.OK {
-			r.Code, r.Err, r.Latency, r.CertUntil = "", "<таймаут>", 5*time.Second, nil
+			r.Code, r.Err, r.Latency, r.CertUntil = "", "<timeout>", 5*time.Second, nil
 		}
 		e.tracker.Record(r)
 	}
@@ -40,7 +40,7 @@ func (e *env) history(t *testing.T, name string, cert time.Time) int64 {
 	<-done
 	if _, err := e.st.UpdateAlerts(context.Background(), func(tx *store.AlertTx) error {
 		_, err := tx.CreateIncident(context.Background(), store.Incident{ProbeID: id, Kind: store.IncidentDown,
-			StartedAt: e.clk.Now().Add(-3 * time.Minute), Cause: "таймаут"})
+			StartedAt: e.clk.Now().Add(-3 * time.Minute), Cause: "timeout"})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -57,21 +57,21 @@ func TestProbePage(t *testing.T) {
 		hdr := map[string]string{"Cookie": "hw_view=" + view}
 		resp, body := get(t, e.srv.URL+path, hdr)
 		wantStatus(t, resp, body, http.StatusOK)
-		wantText(t, body, `<h1 class="page-title">Paperless</h1>`, "HTTP · http://127.0.0.1:18181/ok", "90,90%", "40 мс",
-			"Последние 50 проверок", "Успешных: 44, из них медленных: 0. Неудачных: 6", "Показать все 50", "&lt;таймаут&gt;",
-			"Сегодня, ", "Идёт 3 мин", "За 30 дней: 1 инцидент, 3 минуты простоя.", "Неудач до сбоя", "3 подряд", "12 дней",
+		wantText(t, body, `<h1 class="page-title">Paperless</h1>`, "HTTP · http://127.0.0.1:18181/ok", "90.90%", "40 ms",
+			"Last 50 checks", "Successful: 44, of which slow: 0. Failed: 6", "Show all 50", "&lt;timeout&gt;",
+			"Today, ", "Ongoing, 3 min", "Last 30 days: 1 incident, 3 minutes of downtime.", "Failures before down", "3 in a row", "12 days",
 			`action="/admin/probes/`+strconv.FormatInt(id, 10)+`/check"`, `name="back" value="probe"`)
-		if n := strings.Count(body, ">Неудача</span>"); n != 6 {
+		if n := strings.Count(body, ">Failure</span>"); n != 6 {
 			t.Errorf("%s: неудач в списке %d", view, n)
 		}
 		if n := strings.Count(body, `class="bar bar-`); n != 50 {
 			t.Errorf("%s: полосок %d", view, n)
 		}
-		if n := strings.Count(body, ">Успех</span>"); n != 4 {
+		if n := strings.Count(body, ">Success</span>"); n != 4 {
 			t.Errorf("%s: успехов в коротком списке %d", view, n)
 		}
 		_, body = get(t, e.srv.URL+path+"?all=1", hdr)
-		if n := strings.Count(body, ">Успех</span>"); n != 44 || strings.Contains(body, "Показать все") {
+		if n := strings.Count(body, ">Success</span>"); n != 44 || strings.Contains(body, "Show all") {
 			t.Errorf("%s: успехов в полном списке %d", view, n)
 		}
 	}
@@ -86,11 +86,11 @@ func TestProbePage(t *testing.T) {
 	// Те же числа в таблице мониторинга.
 	_, body = get(t, e.srv.URL+"/status", nil)
 	row := body[strings.Index(body, `<tr id="probe-`+strconv.FormatInt(id, 10)+`"`):]
-	wantText(t, row[:strings.Index(row, "</tr>")], "90,90%", "1 · 3 мин", `<span class="term">`, "12 дней")
+	wantText(t, row[:strings.Index(row, "</tr>")], "90.90%", "1 · 3 min", `<span class="term">`, "12 days")
 
 	resp, body := get(t, e.srv.URL+"/probes/"+strconv.FormatInt(e.probeID(t, "Immich"), 10), nil)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Проба ещё не проверялась.", "Данных пока нет.", "—")
+	wantText(t, body, "This probe has not been checked yet.", "No data yet.", "—")
 	for _, p := range []string{"/probes/999", "/probes/x"} {
 		if resp, _ := get(t, e.srv.URL+p, nil); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: код %d", p, resp.StatusCode)
@@ -107,10 +107,10 @@ func TestProbePageActions(t *testing.T) {
 		t.Errorf("возврат на %s", to)
 	}
 	_, body = get(t, e.srv.URL+fmt.Sprintf("/probes/%d", id), nil)
-	wantText(t, body, "Снять с паузы", "На паузе", "Проба на паузе.")
+	wantText(t, body, "Resume", "Paused", "This probe is paused.")
 	resp, body = e.post(t, fmt.Sprintf("/admin/probes/%d/check", id), nil, "HX-Request", "true", "HX-Target", "check")
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Код 200, 38 мс")
+	wantText(t, body, "Code 200, 38 ms")
 }
 
 func TestAPIStatus(t *testing.T) {
@@ -181,7 +181,7 @@ func TestRetentionConfirm(t *testing.T) {
 		"raw": {"30"}, "hourly": {"30"}, "incidents": {"365"}}
 	resp, body := e.post(t, "/admin/settings", form)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Удалятся: 66 проверок старше 30 дней и 1 почасовая сводка старше 30 дней.")
+	wantText(t, body, "This will delete 66 checks older than 30 days and 1 hourly summary older than 30 days.")
 	if e.cleanups != 0 {
 		t.Error("очистка до подтверждения")
 	}

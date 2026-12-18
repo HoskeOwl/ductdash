@@ -113,7 +113,7 @@ func (r *rig) feed(seq string) {
 		case 's':
 			res.OK, res.Degraded, res.Latency = true, true, 1900*time.Millisecond
 		default:
-			res.Code, res.Err = "", "таймаут"
+			res.Code, res.Err = "", "timeout"
 		}
 		r.write(func() { r.tr.Record(res) })
 	}
@@ -175,11 +175,11 @@ func (r *rig) want(step string, want ...string) []notify.Message {
 }
 
 const (
-	down   = "tg|down|nas не отвечает"
-	up     = "tg|up|nas снова работает"
-	slow   = "tg|degraded|nas отвечает медленно"
-	digest = "tg|digest|Сводка за тихие часы"
-	fast   = "tg|up|nas снова отвечает быстро"
+	down   = "tg|down|nas is down"
+	up     = "tg|up|nas is up again"
+	slow   = "tg|degraded|nas is responding slowly"
+	digest = "tg|digest|Quiet hours digest"
+	fast   = "tg|up|nas is responding normally again"
 )
 
 // TestMessages — таблица «Состояния пробы»: какие сообщения приходят на серию проверок.
@@ -200,13 +200,13 @@ func TestMessages(t *testing.T) {
 		{"медленно без подписки — и «поднялся» нет", "ossso", []config.Group{group("a", only("down", "up"))}, nil},
 		{"медленно, упал, поднялся", "osssfffo", []config.Group{group("a")}, []string{slow, down, up}},
 		{"знал только о «медленно» — узнает и о восстановлении", "osssfffo", []config.Group{group("a", only("degraded", "up"))}, []string{slow, up}},
-		{"поднялся медленным", "offfso", []config.Group{group("a")}, []string{down, up + ", но отвечает медленно"}},
+		{"поднялся медленным", "offfso", []config.Group{group("a")}, []string{down, up + ", but responding slowly"}},
 		{"только «поднялся» без «упал»", "offfo", []config.Group{group("a", only("up"))}, nil},
 		{"без подписки на «поднялся»", "offfo", []config.Group{group("a", only("down"))}, []string{down}},
 		{"один канал в двух группах — одно сообщение", "offfo", []config.Group{group("a"), group("b")}, []string{down, up}},
 		{"«поднялся» из второй группы", "offfo", []config.Group{group("a", only("down")), group("b")}, []string{down, up}},
 		{"разные каналы", "offfo", []config.Group{group("a"), group("b", func(g *config.Group) { g.Channels = []string{"mail"} })},
-			[]string{down, "mail|down|nas не отвечает", up, "mail|up|nas снова работает"}},
+			[]string{down, "mail|down|nas is down", up, "mail|up|nas is up again"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -228,12 +228,12 @@ func TestMessageText(t *testing.T) {
 	r := newRig(t, day, group("a"))
 	r.feed("offf")
 	m := r.want("упал", down)
-	if m[0].Text != "С 17.12 12:04. Причина: таймаут." {
+	if m[0].Text != "Since 17 Dec 12:04. Cause: timeout." {
 		t.Errorf("текст %q", m[0].Text)
 	}
 	r.feed(strings.Repeat("f", 11) + "o")
 	m = r.want("поднялся", up)
-	if m[0].Text != "Простой 12 мин: с 17.12 12:04 до 12:16." {
+	if m[0].Text != "Downtime 12 min: 17 Dec 12:04 to 12:16." {
 		t.Errorf("текст %q", m[0].Text)
 	}
 }
@@ -301,7 +301,7 @@ func TestQuietHours(t *testing.T) {
 		r.want("до конца тихих часов")
 		r.tick(time.Minute)
 		m := r.want("08:00", digest)
-		if m[0].Text != "nas: простой 4 мин, с 18.12 02:04 до 02:08" {
+		if m[0].Text != "nas: downtime 4 min, 18 Dec 02:04 to 02:08" {
 			t.Errorf("сводка %q", m[0].Text)
 		}
 		r.tick(time.Hour)
@@ -313,7 +313,7 @@ func TestQuietHours(t *testing.T) {
 		r.feed("offf")
 		r.tick(6 * time.Hour)
 		m := r.want("утром", digest)
-		if m[0].Text != "nas не отвечает 6 ч, с 18.12 02:04. Причина: таймаут." {
+		if m[0].Text != "nas has been down for 6 h, since 18 Dec 02:04. Cause: timeout." {
 			t.Errorf("сводка %q", m[0].Text)
 		}
 		r.feed("o")
@@ -350,7 +350,7 @@ func TestQuietHours(t *testing.T) {
 
 func TestReminders(t *testing.T) {
 	hourly := func(g *config.Group) { g.RemindEvery = 3600 }
-	reminder := func(d string) string { return "tg|reminder|nas всё ещё лежит, " + d }
+	reminder := func(d string) string { return "tg|reminder|nas is still down, " + d }
 
 	t.Run("раз в интервал, пока лежит", func(t *testing.T) {
 		r := newRig(t, day, group("a", hourly), group("b", hourly)) // общий канал: напоминание одно
@@ -359,12 +359,12 @@ func TestReminders(t *testing.T) {
 		r.tick(59 * time.Minute)
 		r.want("рано")
 		r.tick(time.Minute)
-		r.want("через час", reminder("1 ч"))
+		r.want("через час", reminder("1 h"))
 		r.restart()
 		r.tick(30 * time.Minute)
 		r.want("после рестарта рано")
 		r.tick(5 * time.Hour)
-		r.want("после простоя одно, а не пачка", reminder("6 ч 30 мин"))
+		r.want("после простоя одно, а не пачка", reminder("6 h 30 min"))
 		r.feed("o")
 		r.want("поднялся", up)
 		r.tick(3 * time.Hour)
@@ -398,6 +398,6 @@ func TestReminders(t *testing.T) {
 		r.tick(59 * time.Minute)
 		r.want("рано")
 		r.tick(time.Minute)
-		r.want("09:00", reminder("6 ч 56 мин"))
+		r.want("09:00", reminder("6 h 56 min"))
 	})
 }

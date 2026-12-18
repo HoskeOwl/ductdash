@@ -134,35 +134,30 @@ func (e *Engine) warn(ctx context.Context, tx *store.AlertTx, snap *config.Snaps
 	return nil
 }
 
-// expires — «истекает через 12 дней».
+// expires — «expires in 12 days».
 func expires(until, now time.Time) string {
 	if !until.After(now) {
-		return "истёк"
+		return "has expired"
 	}
 	n := DaysLeft(until, now)
-	word := "дней"
-	switch {
-	case n%100 >= 11 && n%100 <= 14:
-	case n%10 == 1:
-		word = "день"
-	case n%10 >= 2 && n%10 <= 4:
-		word = "дня"
+	if n == 1 {
+		return "expires in 1 day"
 	}
-	return fmt.Sprintf("истекает через %d %s", n, word)
+	return fmt.Sprintf("expires in %d days", n)
 }
 
 func certText(name string, until, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindCert, Title: "Сертификат " + name + " " + expires(until, now),
-		Text: "Действует до " + until.In(loc).Format("02.01.2006 15:04") + "."}
+	return notify.Message{Kind: notify.KindCert, Title: "Certificate for " + name + " " + expires(until, now),
+		Text: "Valid until " + until.In(loc).Format("2 Jan 2006 15:04") + "."}
 }
 
 func domainText(domain string, probes []string, until, now time.Time, loc *time.Location) notify.Message {
-	m := notify.Message{Kind: notify.KindDomain, Title: "Домен " + domain + " " + expires(until, now),
-		Text: "Регистрация до " + until.In(loc).Format("02.01.2006") + ". "}
+	m := notify.Message{Kind: notify.KindDomain, Title: "Domain " + domain + " " + expires(until, now),
+		Text: "Registered until " + until.In(loc).Format("2 Jan 2006") + ". "}
 	if len(probes) == 1 {
-		m.Text += "Проба: " + probes[0] + "."
+		m.Text += "Probe: " + probes[0] + "."
 	} else {
-		m.Text += "Пробы: " + strings.Join(probes, ", ") + "."
+		m.Text += "Probes: " + strings.Join(probes, ", ") + "."
 	}
 	return m
 }

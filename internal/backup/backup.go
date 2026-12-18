@@ -59,15 +59,15 @@ func WriteZip(w io.Writer, dbCopy string, dir icons.Dir, now time.Time) error {
 func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error) {
 	src := filepath.Join(dataDir, store.FileName)
 	if _, err := os.Stat(src); err != nil {
-		return fmt.Errorf("база для копии: %w", err)
+		return fmt.Errorf("source database: %w", err)
 	}
 	f, err := os.OpenFile(out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
-		return fmt.Errorf("файл копии: %w", err)
+		return fmt.Errorf("backup file: %w", err)
 	}
 	defer func() {
 		if cerr := f.Close(); err == nil && cerr != nil {
-			err = fmt.Errorf("файл копии: %w", cerr)
+			err = fmt.Errorf("backup file: %w", cerr)
 		}
 		if err != nil {
 			_ = os.Remove(out)
@@ -80,7 +80,7 @@ func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error)
 	// Временная копия лежит рядом с архивом: там точно можно писать и ждут файл такого размера.
 	tmp, err := os.MkdirTemp(filepath.Dir(out), "ductdash-backup-")
 	if err != nil {
-		return fmt.Errorf("временный каталог: %w", err)
+		return fmt.Errorf("temporary directory: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	dbCopy := filepath.Join(tmp, store.FileName)
@@ -88,7 +88,7 @@ func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error)
 		return err
 	}
 	if err := WriteZip(f, dbCopy, icons.NewDir(dataDir), now); err != nil {
-		return fmt.Errorf("архив: %w", err)
+		return fmt.Errorf("archive: %w", err)
 	}
 	return nil
 }

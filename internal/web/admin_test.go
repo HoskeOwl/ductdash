@@ -185,7 +185,7 @@ func TestAdminPassword(t *testing.T) {
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
 	resp, body = e.post(t, "/admin/settings/password", url.Values{"password": {"test-password"}, "password2": {"test-passwor"}})
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Пароли не совпадают")
+	wantText(t, body, "The passwords do not match")
 	if strings.Contains(body, "test-passwor") {
 		t.Error("пароль вернулся в страницу")
 	}
@@ -213,7 +213,7 @@ func TestAdminPassword(t *testing.T) {
 
 	resp, body = e.post(t, "/admin/login", url.Values{"password": {"nope"}})
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Неверный пароль. Попробуйте ещё раз.")
+	wantText(t, body, "Wrong password. Try again.")
 	tests := []struct{ back, want string }{{"/admin/cards", "/admin/cards"}, {"//evil.example", "/admin"}, {"https://evil.example/admin", "/admin"}}
 	for _, tt := range tests {
 		resp, body = e.post(t, "/admin/login", url.Values{"password": {"test-password"}, "back": {tt.back}})
@@ -243,8 +243,8 @@ func TestProbeForm(t *testing.T) {
 		"codes": {"200-1999"}, "degraded": {"1234"}, "body": {`"installed":true`}, "method": {"GET"}}
 	resp, body := e.post(t, path, form)
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Не сохранено: исправьте 3 поля.", "Название, адрес, коды успеха.", "Введите название", "Добавьте http:// или https:// в начало",
-		"Код бывает от 100 до 599. Исправьте 1999", `value="cloud.example.com"`, `value="200-1999"`, `value="1234"`, `&#34;installed&#34;:true`, `aria-invalid="true"`)
+	wantText(t, body, "Not saved: fix 3 fields.", "Name, address, success codes.", "Enter a name", "Add http:// or https:// at the beginning",
+		"Codes range from 100 to 599. Fix 1999", `value="cloud.example.com"`, `value="200-1999"`, `value="1234"`, `&#34;installed&#34;:true`, `aria-invalid="true"`)
 	if e.cfg.Get().Probes[0].Name != p.Name {
 		t.Error("форма с ошибкой сохранилась")
 	}
@@ -264,7 +264,7 @@ func TestProbeForm(t *testing.T) {
 	form.Set("name", "Не сохранять")
 	resp, body = e.post(t, path+"/check", form)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Код 200, 38 мс", `value="Не сохранять"`)
+	wantText(t, body, "Code 200, 38 ms", `value="Не сохранять"`)
 	if e.cfg.Get().Probes[0].Name != "Облако" {
 		t.Error("пробная проверка сохранила форму")
 	}
@@ -273,7 +273,7 @@ func TestProbeForm(t *testing.T) {
 	form.Set("type", "grpc")
 	resp, body = e.post(t, "/admin/probes/form", form)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "UNIMPLEMENTED", `value="Не сохранять"`, "Подключаться по TLS")
+	wantText(t, body, "UNIMPLEMENTED", `value="Не сохранять"`, "Connect over TLS")
 
 	n, cards := len(e.cfg.Get().Probes), e.cfg.Get().CardCount()
 	for _, op := range []struct {
@@ -331,8 +331,8 @@ func TestCardOwnIcon(t *testing.T) {
 		data       []byte
 		want       string
 	}{
-		{"чужое расширение", "evil.html", []byte("<html>"), "PNG, SVG, WebP или ICO"},
-		{"больше 512 КБ", "big.svg", bytes.Repeat([]byte("a"), 512<<10+1), "512 КБ"},
+		{"чужое расширение", "evil.html", []byte("<html>"), "PNG, SVG, WebP, and ICO"},
+		{"больше 512 КБ", "big.svg", bytes.Repeat([]byte("a"), 512<<10+1), "512 KB"},
 		{"не картинка", "x.png", []byte("not png"), ""},
 	}
 	for _, tt := range bad {
@@ -449,10 +449,10 @@ func TestChannelForm(t *testing.T) {
 
 	resp, body = e.post(t, path+"/test", nil)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Тест отправлен.")
+	wantText(t, body, "Test sent.")
 	e.sent.err = errors.New("чат не найден")
 	_, body = e.post(t, path+"/test", nil)
-	wantText(t, body, "Тест не отправлен.", "чат не найден")
+	wantText(t, body, "Test not sent.", "чат не найден")
 
 	resp, body = e.post(t, path+"/delete", nil)
 	wantStatus(t, resp, body, http.StatusSeeOther)
@@ -469,12 +469,12 @@ func TestFindChats(t *testing.T) {
 
 	resp, body := e.post(t, "/admin/notify/chats", url.Values{"token": {""}}, dialog...)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Сначала введите токен бота")
+	wantText(t, body, "Enter the bot token first")
 
 	// Пустое поле у сохранённого канала: токен берётся из настроек.
 	resp, body = e.post(t, "/admin/notify/chats", url.Values{"id": {fmt.Sprint(ch[0].ID)}}, dialog...)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "@test_bot", "Получено сообщений с начала поиска: <strong>0</strong>", `hx-trigger="every 1s"`)
+	wantText(t, body, "@test_bot", "Messages received since the search started: <strong>0</strong>", `hx-trigger="every 1s"`)
 	if e.chats.token != testToken || strings.Contains(body, testToken) {
 		t.Error("токен не тот или попал в окно")
 	}
@@ -484,11 +484,11 @@ func TestFindChats(t *testing.T) {
 	poll := map[string]string{"HX-Request": "true", "HX-Target": "chats"}
 	resp, body = get(t, e.srv.URL+"/admin/notify/chats/s1?v=1", poll)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "-100123", "Семья &lt;b&gt;", "сообщений: 3", "Без названия", "Получено сообщений с начала поиска: <strong>4</strong>", "?v=2")
+	wantText(t, body, "-100123", "Семья &lt;b&gt;", "messages: 3", "Untitled", "Messages received since the search started: <strong>4</strong>", "?v=2")
 	resp, body = get(t, e.srv.URL+"/admin/notify/chats/s1?v=2", poll)
 	wantStatus(t, resp, body, http.StatusNoContent)
 	_, body = get(t, e.srv.URL+"/admin/notify/chats/old?v=2", poll)
-	wantText(t, body, "Поиск остановлен")
+	wantText(t, body, "The search stopped")
 	if strings.Contains(body, "every 1s") {
 		t.Error("остановленный поиск продолжает опрос")
 	}
@@ -497,7 +497,7 @@ func TestFindChats(t *testing.T) {
 	resp, body = e.post(t, "/admin/notify/chats", url.Values{"token": {testToken}})
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	_, body = get(t, e.srv.URL+resp.Header.Get("Location"), nil)
-	wantText(t, body, "Обновить", "-100123")
+	wantText(t, body, "Refresh", "-100123")
 }
 
 func TestGroupForm(t *testing.T) {
@@ -509,7 +509,7 @@ func TestGroupForm(t *testing.T) {
 		"quiet_from": {"25:00"}, "quiet_to": {"8:00"}, "quiet_mode": {"defer"}, "remind": {"1,5"}}
 	resp, body := e.post(t, path, form)
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Нужно время вида 23:00", `value="25:00"`)
+	wantText(t, body, "Enter a time like 23:00", `value="25:00"`)
 	form.Set("quiet_from", "23:00")
 	resp, body = e.post(t, path, form)
 	wantStatus(t, resp, body, http.StatusSeeOther)
@@ -520,7 +520,7 @@ func TestGroupForm(t *testing.T) {
 		t.Errorf("группа %+v, проба пишет в %v", g, s.Probes[0].Notify)
 	}
 	_, body = get(t, e.srv.URL+path+"/delete", nil)
-	wantText(t, body, "Об этих пробах больше никто не узнает: "+s.Probes[0].Name)
+	wantText(t, body, "No one will be notified about these probes anymore: "+s.Probes[0].Name)
 	resp, body = e.post(t, path+"/delete", nil)
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	if s = e.cfg.Get(); len(s.Groups) != 1 || len(s.Probes[0].Notify) != 0 {
@@ -548,7 +548,7 @@ func TestImport(t *testing.T) {
 
 	resp, body = e.upload(t, "/admin/import", url.Values{"mode": {"replace"}}, "status.yaml", yaml)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "status.yaml", "Добавится", "Удалится", "До нажатия ничего не меняется.")
+	wantText(t, body, "status.yaml", "Will be added", "Will be deleted", "Nothing changes until you confirm.")
 	if e.cfg.Get().Rev != before.Rev || len(e.cfg.Get().Probes) != len(before.Probes) {
 		t.Fatal("просмотр разницы изменил настройки")
 	}
@@ -559,17 +559,17 @@ func TestImport(t *testing.T) {
 	apply := url.Values{"mode": {"replace"}, "ref": {ref}, "rev": {rev}, "action": {"apply"}}
 	resp, body = e.upload(t, "/admin/import", apply, "", nil)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Настройки изменились, пока вы смотрели.")
+	wantText(t, body, "The settings changed while you were reviewing.")
 	if len(e.cfg.Get().Probes) != 0 {
 		t.Fatal("применено по устаревшей разнице")
 	}
 	apply.Set("rev", field(body, "rev"))
-	wantText(t, body, "Импорт перезапишет настройки.", "Удалится: раздел «Данные»")
+	wantText(t, body, "This import will overwrite settings.", "Will be deleted: section “Данные”")
 
 	// Перезапись и удаление только после согласия.
 	resp, body = e.upload(t, "/admin/import", apply, "", nil)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "Перезаписать настройки?", "Прежние значения не сохранятся.", `name="confirm" value="1"`)
+	wantText(t, body, "Overwrite settings?", "The previous values will not be kept.", `name="confirm" value="1"`)
 	if len(e.cfg.Get().Probes) != 0 {
 		t.Fatal("применено без согласия")
 	}
@@ -647,7 +647,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	form := url.Values{"type": {"http"}, "name": {"Новая"}, "target": {"https://new.example.com"}, "timeout": {"5"}, "method": {"GET"}}
 	resp, body := e.post(t, "/admin/probes", form)
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Отметьте хотя бы один код", `<details class="spoiler" data-codes open>`)
+	wantText(t, body, "Select at least one code", `<details class="spoiler" data-codes open>`)
 
 	form["code"], form["codes"], form["new_group"] = []string{"200-299", "401"}, []string{"418"}, []string{"Медиа"}
 	resp, body = e.post(t, "/admin/probes", form)
@@ -662,7 +662,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	path := fmt.Sprintf("/admin/probes/%d", p.ID)
 	resp, body = e.post(t, path, form)
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Нужно имя вида example.com")
+	wantText(t, body, "Enter a name like example.com")
 	form["domain"] = []string{"Example.com"}
 	resp, body = e.post(t, path, form)
 	wantStatus(t, resp, body, http.StatusSeeOther)
@@ -674,7 +674,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	// В форме группы отмечены её пробы; состав меняется там же.
 	gpath := fmt.Sprintf("/admin/notify/groups/%d", s.Groups[0].ID)
 	_, body = get(t, e.srv.URL+gpath, nil)
-	wantText(t, body, fmt.Sprintf(`name="probe" value="%d" checked`, p.ID), "Пробы в группе")
+	wantText(t, body, fmt.Sprintf(`name="probe" value="%d" checked`, p.ID), "Probes in this group")
 	resp, body = e.post(t, gpath, url.Values{"name": {"Медиа"}, "event": {"down"}, "members": {"1"}, "probe": {fmt.Sprint(s.Probes[0].ID)}})
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	s = e.cfg.Get()

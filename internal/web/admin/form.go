@@ -63,10 +63,10 @@ func (f *Form) Fail(name, label, format string, args ...any) {
 // OK — ошибок нет.
 func (f *Form) OK() bool { return len(f.Errors) == 0 }
 
-// Title — заголовок баннера: «Не сохранено: исправьте 3 поля.»
+// Title — заголовок баннера: «Not saved: fix 3 fields.»
 func (f *Form) Title() string {
 	n := len(f.Errors)
-	return fmt.Sprintf("Не сохранено: исправьте %d %s.", n, public.Plural(n, "поле", "поля", "полей"))
+	return fmt.Sprintf("Not saved: fix %d %s.", n, public.Plural(n, "field", "fields"))
 }
 
 // List — список полей с ошибками: «Название, адрес, коды успеха.»
@@ -110,7 +110,7 @@ func (f *Form) addValidation(err error, fields map[string]label) error {
 		}
 		l, ok := fields[key]
 		if !ok {
-			return fmt.Errorf("неожиданная ошибка проверки: %w", err)
+			return fmt.Errorf("unexpected validation error: %w", err)
 		}
 		f.Fail(l.name, l.text, "%s", upperFirst(e.Msg))
 	}
@@ -125,7 +125,7 @@ func (f *Form) intField(l label, lo, hi, def int) int {
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n < lo || n > hi {
-		f.Fail(l.name, l.text, "Нужно целое число от %d до %d", lo, hi)
+		f.Fail(l.name, l.text, "Enter a whole number from %d to %d", lo, hi)
 		return max(def, lo)
 	}
 	return n
@@ -158,7 +158,7 @@ func NewField(f *Form, size, name, label string, opts ...string) (Field, error) 
 		case "mode":
 			fl.InputMode = v
 		default:
-			return fl, fmt.Errorf("поле %s: неизвестный параметр %q", name, k)
+			return fl, fmt.Errorf("field %s: unknown parameter %q", name, k)
 		}
 	}
 	if fl.Type == "password" {

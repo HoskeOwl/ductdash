@@ -100,12 +100,12 @@ func withPrefs(cfg *config.Holder) func(http.Handler) http.Handler {
 // Скрипт получает 204, обычная форма — перенаправление обратно на страницу.
 func handlePrefs(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
-		http.Error(w, "Неверный запрос", http.StatusBadRequest)
+		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
 	theme, view := r.PostForm.Get("theme"), r.PostForm.Get("view")
 	if (theme != "" && !validTheme(theme)) || (view != "" && !validView(view)) || (theme == "" && view == "") {
-		http.Error(w, "Неверная тема или вариант", http.StatusBadRequest)
+		http.Error(w, "Invalid theme or layout", http.StatusBadRequest)
 		return
 	}
 	if theme != "" {

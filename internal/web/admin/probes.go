@@ -58,7 +58,7 @@ func (h *Handler) probes(w http.ResponseWriter, r *http.Request) {
 	rows := make([]ProbeRow, 0, len(s.Probes))
 	for _, p := range s.Probes {
 		row := ProbeRow{ID: p.ID, Name: p.Name, Type: typeName(p.Type), Address: shortAddress(p.Target),
-			Interval: fmt.Sprintf("%d с", int(s.ProbeInterval(p)/time.Second)), Groups: strings.Join(p.Notify, ", "), Status: state.Unknown}
+			Interval: fmt.Sprintf("%d s", int(s.ProbeInterval(p)/time.Second)), Groups: strings.Join(p.Notify, ", "), Status: state.Unknown}
 		if row.Groups == "" {
 			row.Groups = "—"
 		}
@@ -110,7 +110,7 @@ var (
 )
 
 func decimal(v float64) string {
-	return strings.Replace(strconv.FormatFloat(v, 'f', -1, 64), ".", ",", 1)
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
 func orEmpty(n int) string {
@@ -202,11 +202,11 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 
 func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 	s := h.Config.Get()
-	v := ProbeFormView{ID: id, Title: "Новая проба", Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
+	v := ProbeFormView{ID: id, Title: "New probe", Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
 		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(f), CodesNow: codesNow(f),
 		CodesErr: f.HasErr("codes", "grpc_codes")}
 	if i := byID(s.Probes, id, probeIDOf); i >= 0 {
-		v.Title, v.Paused = "Проба "+s.Probes[i].Name, s.Probes[i].Paused
+		v.Title, v.Paused = "Probe "+s.Probes[i].Name, s.Probes[i].Paused
 	}
 	if m := f.Get("method"); m != "" && !slices.Contains(methods, m) {
 		v.Methods = append(slices.Clone(methods), m) // метод из YAML
@@ -228,7 +228,7 @@ func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 	return v
 }
 
-// groupNote — «Telegram, тихие часы 23:00–08:00».
+// groupNote — «Telegram, quiet hours 23:00–08:00».
 func (h *Handler) groupNote(s *config.Snapshot, g config.Group) string {
 	var kinds []string
 	for _, c := range s.Channels {
@@ -237,13 +237,13 @@ func (h *Handler) groupNote(s *config.Snapshot, g config.Group) string {
 		}
 	}
 	if len(kinds) == 0 {
-		kinds = []string{"без каналов"}
+		kinds = []string{"no channels"}
 	}
 	note := strings.Join(kinds, ", ")
 	if g.QuietFrom == "" {
-		return note + ", со звуком всегда"
+		return note + ", always with sound"
 	}
-	return note + ", тихие часы " + g.QuietFrom + "–" + g.QuietTo
+	return note + ", quiet hours " + g.QuietFrom + "–" + g.QuietTo
 }
 
 func (h *Handler) probeForm(w http.ResponseWriter, r *http.Request) {
@@ -277,10 +277,10 @@ func (h *Handler) probeSwitch(w http.ResponseWriter, r *http.Request) {
 }
 
 var probeFields = map[string]label{
-	"name": {"name", "название"}, "target": {"target", "адрес"}, "interval": {"interval", "интервал"},
-	"timeout": {"timeout", "таймаут"}, "fail_threshold": {"fail", "неудач до сбоя"},
-	"ok_threshold": {"ok", "успехов до восстановления"}, "success_codes": {"codes", "коды успеха"},
-	"degraded_after": {"degraded", "порог «Медленно»"}, "max_redirects": {"redirects", "редиректы"},
+	"name": {"name", "name"}, "target": {"target", "address"}, "interval": {"interval", "interval"},
+	"timeout": {"timeout", "timeout"}, "fail_threshold": {"fail", "failures before down"},
+	"ok_threshold": {"ok", "successes before recovery"}, "success_codes": {"codes", "success codes"},
+	"degraded_after": {"degraded", "slow threshold"}, "max_redirects": {"redirects", "redirects"},
 }
 
 // parseProbe собирает пробу из формы. base — сохранённая проба: поля, которых нет в форме, берутся из неё.
@@ -293,14 +293,14 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 	if p.Type == config.ProbeHTTP {
 		checkLink(f, probeFields["target"])
 	} else if p.Target == "" {
-		f.Fail("target", "адрес", "Введите адрес")
+		f.Fail("target", "address", "Enter an address")
 	} else if strings.Contains(p.Target, "://") {
-		f.Fail("target", "адрес", "Нужен адрес вида backup.lan:50051, без http://")
+		f.Fail("target", "address", "Enter an address like backup.lan:50051, without http://")
 	}
 	p.IntervalS = f.intField(probeFields["interval"], config.MinIntervalS, config.MaxIntervalS, 0)
 	timeout, err := strconv.ParseFloat(strings.Replace(f.Get("timeout"), ",", ".", 1), 64)
 	if err != nil || !(timeout >= 0.001 && timeout <= config.MaxIntervalS) {
-		f.Fail("timeout", "таймаут", "Нужно число секунд, например 5")
+		f.Fail("timeout", "timeout", "Enter a number of seconds, for example 5")
 		timeout = 1
 	}
 	p.TimeoutMS = int(math.Round(timeout * 1000))
@@ -319,7 +319,7 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 		if f.On("any_grpc") {
 			p.GRPC.SuccessCodes = []string{probe.AnyCode}
 		} else if p.GRPC.SuccessCodes = slices.Clone(f.Values["grpc_codes"]); len(p.GRPC.SuccessCodes) == 0 {
-			f.Fail("grpc_codes", "коды успеха", "Отметьте хотя бы один код")
+			f.Fail("grpc_codes", "success codes", "Select at least one code")
 		}
 		return p
 	}
@@ -335,18 +335,18 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 		spec.Method = http.MethodGet
 	}
 	if strings.ContainsFunc(spec.Method, func(r rune) bool { return r < 'A' || r > 'Z' }) {
-		f.Fail("method", "метод", "Неизвестный метод")
+		f.Fail("method", "method", "Unknown method")
 	}
 	spec.BodyContains, spec.DegradedMS, spec.TLSSkipVerify = f.Values.Get("body"), degraded, f.On("insecure")
 	spec.SuccessCodes = joinCodes(f)
 	if f.On("any_code") {
 		spec.SuccessCodes = probe.AnyCode
 	} else if spec.SuccessCodes == "" {
-		f.Fail("codes", "коды успеха", "Отметьте хотя бы один код")
+		f.Fail("codes", "success codes", "Select at least one code")
 	}
 	redirects := f.intField(probeFields["max_redirects"], 0, 50, config.DefaultMaxRedirects)
 	spec.MaxRedirects = &redirects
-	spec.CertWarnDays = f.intField(label{"cert_days", "срок сертификата"}, 1, 365, config.DefaultCertWarnDays)
+	spec.CertWarnDays = f.intField(label{"cert_days", "certificate warning period"}, 1, 365, config.DefaultCertWarnDays)
 	spec.Domain = parseDomain(f)
 	spec.Headers = parseHeaders(f)
 	p.HTTP = &spec
@@ -364,7 +364,7 @@ func parseHeaders(f *Form) map[string]string {
 		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
 		if !ok || name == "" || strings.ContainsFunc(name, badHeaderRune) || strings.ContainsFunc(value, unicode.IsControl) {
 			// Само значение в ошибку не пишем: там бывает токен.
-			f.Fail("headers", "заголовки", "Нужны строки вида «Имя: значение»")
+			f.Fail("headers", "headers", "Enter lines like “Name: value”")
 			return nil
 		}
 		if out == nil {
@@ -387,7 +387,7 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if f.Get("name") == "" {
-		f.Fail("name", "название", "Введите название")
+		f.Fail("name", "name", "Enter a name")
 	}
 	_, err = h.update(r.Context(), func(s *config.Snapshot) error {
 		i, base := -1, config.Probe{OKThreshold: config.DefaultOKThreshold}
@@ -446,7 +446,7 @@ func addGroup(s *config.Snapshot, f *Form, p *config.Probe) {
 }
 
 // errInvalid прерывает сохранение: ошибки уже записаны в форму.
-var errInvalid = errors.New("форма заполнена неверно")
+var errInvalid = errors.New("the form has errors")
 
 // probeCheck проверяет значения из формы, а не сохранённые, и ничего не записывает.
 // Без полей формы проверяется сохранённая проба.
@@ -472,7 +472,7 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 	}
 	p := parseProbe(s, f, base)
 	// Название и группы на проверку не влияют.
-	p.Name, p.Notify = "проба", nil
+	p.Name, p.Notify = "probe", nil
 	if err := f.addValidation(config.Validate(&config.Snapshot{Settings: s.Settings, Probes: []config.Probe{p}}), probeFields); err != nil {
 		h.fail(w, r, err)
 		return
@@ -485,7 +485,7 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 		for i, e := range f.Errors {
 			parts[i] = upperFirst(e.Label) + ": " + e.Msg
 		}
-		c.Error = "Проверка не запущена. " + strings.Join(parts, ". ") + "."
+		c.Error = "The check was not started. " + strings.Join(parts, ". ") + "."
 	}
 	if isHTMX(r) {
 		w.Header().Set("HX-Push-Url", "false")
@@ -504,8 +504,8 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) check(ctx context.Context, p config.Probe) CheckView {
 	pr, err := h.NewProber(p)
 	if err != nil {
-		h.Log.ErrorContext(ctx, "пробная проверка", "err", err)
-		return CheckView{Error: "Проверку не удалось запустить."}
+		h.Log.ErrorContext(ctx, "test check", "err", err)
+		return CheckView{Error: "Could not start the check."}
 	}
 	if c, ok := pr.(probe.Closer); ok {
 		defer func() { _ = c.Close() }()
@@ -515,7 +515,7 @@ func (h *Handler) check(ctx context.Context, p config.Probe) CheckView {
 	return checkView(p, pr.Check(ctx))
 }
 
-// checkView описывает результат: «Код 200, 1,8 с» и что он значит для статуса.
+// checkView описывает результат: «Code 200, 1.8 s» и что он значит для статуса.
 func checkView(p config.Probe, r probe.Result) CheckView {
 	v := CheckView{Status: state.Up}
 	var head []string
@@ -526,14 +526,14 @@ func checkView(p config.Probe, r probe.Result) CheckView {
 				head = append(head, "SERVING")
 			}
 		} else {
-			head = append(head, "Код "+r.Code)
+			head = append(head, "Code "+r.Code)
 		}
 	}
 	v.Head = upperFirst(strings.Join(append(head, public.FormatLatency(r.Latency)), ", "))
 	switch {
 	case !r.OK:
 		v.Status = state.Down
-		v.Text = upperFirst(r.Err) + ". " + after(p.FailThreshold, "такой неудачи", "таких неудач") + " статус сменится на «Недоступен»."
+		v.Text = upperFirst(r.Err) + ". The status changes to “Down” after " + inRow(p.FailThreshold, "failure") + "."
 	case r.Degraded:
 		v.Status = state.Degraded
 		ms := 0
@@ -542,22 +542,22 @@ func checkView(p config.Probe, r probe.Result) CheckView {
 		} else if p.GRPC != nil {
 			ms = p.GRPC.DegradedMS
 		}
-		v.Text = fmt.Sprintf("Ответ верный, но медленнее порога %d мс. %s статус сменится на «Медленно».", ms,
-			after(p.FailThreshold, "такого ответа", "таких ответов"))
+		v.Text = fmt.Sprintf("The response is correct but slower than the %d ms threshold. The status changes to “Slow” after %s.", ms,
+			inRow(p.FailThreshold, "such response"))
 	}
 	return v
 }
 
-// after — «После трёх таких ответов подряд».
-func after(n int, one, many string) string {
+// inRow — «one failure», «three failures in a row».
+func inRow(n int, what string) string {
 	if n <= 1 {
-		return "После " + one
+		return "one " + what
 	}
 	num := strconv.Itoa(n)
-	if words := []string{"двух", "трёх", "четырёх", "пяти"}; n-2 < len(words) {
+	if words := []string{"two", "three", "four", "five"}; n-2 < len(words) {
 		num = words[n-2]
 	}
-	return "После " + num + " " + many + " подряд"
+	return num + " " + what + "s in a row"
 }
 
 func (h *Handler) probePause(pause bool) http.HandlerFunc {
@@ -592,15 +592,15 @@ func (h *Handler) probeDeletePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := s.Probes[i].Name
-	text := "История проверок и инциденты тоже удалятся."
+	text := "Its check history and incidents will be deleted too."
 	for _, sec := range s.Sections {
 		if slices.ContainsFunc(sec.Cards, func(c config.Card) bool { return c.Name == name }) {
-			text += " Карточка " + name + " останется на главной."
+			text += " Card " + name + " will stay on the homepage."
 			break
 		}
 	}
-	h.confirm(w, r, "admin/probes", Confirm{Title: "Удалить пробу " + name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/probes/%d/delete", id), Button: "Удалить пробу", Back: fmt.Sprintf("/admin/probes/%d", id)})
+	h.confirm(w, r, "admin/probes", Confirm{Title: "Delete probe " + name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/probes/%d/delete", id), Button: "Delete probe", Back: fmt.Sprintf("/admin/probes/%d", id)})
 }
 
 func (h *Handler) probeDelete(w http.ResponseWriter, r *http.Request) {

@@ -18,17 +18,17 @@ func TestBuildBanners(t *testing.T) {
 		failed      []store.ChannelAlert
 		title, text string
 	}{
-		{"упала, сообщили", []store.DownAlert{{ProbeID: 1, StartedAt: *ago(3 * time.Minute), Cause: "таймаут", NotifiedAt: ago(3 * time.Minute)}}, nil,
-			"Vaultwarden не отвечает 3 минуты.", "Таймаут, три неудачи подряд. Уведомления ушли в 14:29."},
+		{"упала, сообщили", []store.DownAlert{{ProbeID: 1, StartedAt: *ago(3 * time.Minute), Cause: "timeout", NotifiedAt: ago(3 * time.Minute)}}, nil,
+			"Vaultwarden has been down for 3 minutes.", "Timeout, three failures in a row. Notifications sent at 14:29."},
 		{"упала только что, причины нет", []store.DownAlert{{ProbeID: 1, StartedAt: now}}, nil,
-			"Vaultwarden не отвечает меньше минуты.", "Три неудачи подряд."},
+			"Vaultwarden has been down for less than a minute.", "Three failures in a row."},
 		{"тихие часы", []store.DownAlert{{ProbeID: 1, StartedAt: *ago(21 * time.Hour), DeferredUntil: ago(-18 * time.Hour)}}, nil,
-			"Vaultwarden не отвечает 21 час.", "Три неудачи подряд. Тихие часы, сводка придёт 18.12 в 08:32."},
+			"Vaultwarden has been down for 21 hours.", "Three failures in a row. Quiet hours, a digest will be sent on 18 Dec at 08:32."},
 		{"пробы уже нет", []store.DownAlert{{ProbeID: 9, StartedAt: now}}, nil, "", ""},
 		{"одно сообщение", nil, []store.ChannelAlert{{Channel: "Telegram, семья", Queued: 1, NextAt: ago(-2 * time.Minute)}},
-			"Одно уведомление не доставлено.", "Канал «Telegram, семья», следующая попытка в 14:34."},
+			"One notification was not delivered.", "Channel “Telegram, семья”: next attempt at 14:34."},
 		{"сутки прошли", nil, []store.ChannelAlert{{Channel: "tg", Since: *ago(26 * time.Hour), Dropped: 5}},
-			"5 уведомлений не доставлено.", "Канал «tg» не работает, сбой начался 16.12 в 12:32. Удалено после суток попыток: 5."},
+			"5 notifications were not delivered.", "Channel “tg” is not working, the failure started on 16 Dec at 12:32. Dropped after a day of attempts: 5."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

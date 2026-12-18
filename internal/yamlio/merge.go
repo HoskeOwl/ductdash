@@ -27,7 +27,7 @@ func ParseMode(s string) (Mode, error) {
 	case ModeMerge, ModeReplace:
 		return Mode(s), nil
 	}
-	return "", fmt.Errorf("режим импорта %q: допустимо merge или replace", s)
+	return "", fmt.Errorf("import mode %q: must be merge or replace", s)
 }
 
 // Merge строит новые настройки из текущих cur и импортированных in.
@@ -180,14 +180,14 @@ func (c Change) String() string {
 func Diff(a, b *config.Snapshot) []Change {
 	var out []Change
 	if a.Settings.Title != b.Settings.Title {
-		out = append(out, Change{Op: "change", Kind: "настройка", Name: "title", Detail: was(a.Settings.Title, b.Settings.Title)})
+		out = append(out, Change{Op: "change", Kind: "setting", Name: "title", Detail: was(a.Settings.Title, b.Settings.Title)})
 	}
 	if a.Settings.Timezone != b.Settings.Timezone {
-		out = append(out, Change{Op: "change", Kind: "настройка", Name: "timezone", Detail: was(a.Settings.Timezone, b.Settings.Timezone)})
+		out = append(out, Change{Op: "change", Kind: "setting", Name: "timezone", Detail: was(a.Settings.Timezone, b.Settings.Timezone)})
 	}
 
 	secKey := func(s config.Section) string { return s.Name }
-	out = append(out, diffNamed("раздел", a.Sections, b.Sections, secKey, func(x, y config.Section) bool {
+	out = append(out, diffNamed("section", a.Sections, b.Sections, secKey, func(x, y config.Section) bool {
 		return x.Icon == y.Icon && indexOf(a.Sections, x.Name, secKey) == indexOf(b.Sections, y.Name, secKey)
 	}, sectionDetail)...)
 	type cardRef struct {
@@ -204,7 +204,7 @@ func Diff(a, b *config.Snapshot) []Change {
 		}
 		return r
 	}
-	out = append(out, diffNamed("карточка", flatten(a), flatten(b),
+	out = append(out, diffNamed("card", flatten(a), flatten(b),
 		func(r cardRef) string { return r.sec + " / " + r.c.Name },
 		func(x, y cardRef) bool {
 			x.c.ID, y.c.ID, x.c.SectionID, y.c.SectionID, x.c.Sort, y.c.Sort = 0, 0, 0, 0, 0, 0
@@ -212,22 +212,22 @@ func Diff(a, b *config.Snapshot) []Change {
 		}, func(x, y *cardRef) string {
 			switch {
 			case x == nil:
-				return "Раздел «" + y.sec + "»"
+				return "Section “" + y.sec + "”"
 			case y == nil:
 				if icons.IsOwnName(x.c.Icon) {
-					return "Вместе со своей иконкой"
+					return "Including its custom icon"
 				}
-				return "Раздел «" + x.sec + "»"
+				return "Section “" + x.sec + "”"
 			}
 			return cardDetail(x.c, y.c, x.pos != y.pos)
 		})...)
-	out = append(out, diffNamed("проба", a.Probes, b.Probes,
+	out = append(out, diffNamed("probe", a.Probes, b.Probes,
 		func(p config.Probe) string { return p.Name },
 		func(x, y config.Probe) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, probeDetail)...)
-	out = append(out, diffNamed("канал", a.Channels, b.Channels,
+	out = append(out, diffNamed("channel", a.Channels, b.Channels,
 		func(c config.Channel) string { return c.Name },
 		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL }, channelDetail)...)
-	out = append(out, diffNamed("группа", a.Groups, b.Groups,
+	out = append(out, diffNamed("group", a.Groups, b.Groups,
 		func(g config.Group) string { return g.Name },
 		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, groupDetail)...)
 	return out
@@ -319,7 +319,7 @@ func Import(ctx context.Context, a Applier, doc *Document, mode Mode) ([]Change,
 		return next, nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("импорт: %w", err)
+		return nil, fmt.Errorf("import: %w", err)
 	}
 	return changes, nil
 }

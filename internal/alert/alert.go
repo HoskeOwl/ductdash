@@ -50,7 +50,7 @@ func (e *Engine) Committed() { e.o.Changed() }
 func (e *Engine) Run(ctx context.Context) {
 	for {
 		if err := e.Tick(ctx); err != nil && ctx.Err() == nil {
-			e.o.Log.Error("напоминания и сводки", "err", err)
+			e.o.Log.Error("reminders and digests", "err", err)
 		}
 		t := e.o.Clock.NewTimer(TickInterval)
 		select {
@@ -132,7 +132,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 		}
 		if in == nil {
 			in, err = tx.CreateIncident(ctx, store.Incident{ProbeID: p.ID, Kind: store.IncidentDegraded, StartedAt: tr.At,
-				Cause: "Отклик " + seconds(tr.Result.Latency)})
+				Cause: "Response time " + seconds(tr.Result.Latency)})
 			if err != nil || in == nil {
 				return err
 			}
@@ -153,12 +153,12 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 	}
 }
 
-// seconds — «1,9 с» для текста сообщения.
+// seconds — «1.9 s» для текста сообщения.
 func seconds(d time.Duration) string {
 	if d < time.Second {
-		return strconv.FormatInt(d.Milliseconds(), 10) + " мс"
+		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
 	}
-	return strings.Replace(strings.TrimSuffix(strconv.FormatFloat(d.Seconds(), 'f', 1, 64), ".0"), ".", ",", 1) + " с"
+	return strings.TrimSuffix(strconv.FormatFloat(d.Seconds(), 'f', 1, 64), ".0") + " s"
 }
 
 // recover закрывает инцидент и сообщает об этом туда, куда ушло «упал» или «медленно».

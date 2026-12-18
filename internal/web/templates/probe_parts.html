@@ -1,10 +1,10 @@
 {{/* Общие блоки страницы пробы. Таблица проверок у вариантов разметки своя: блок probe-checks. */}}
 
-{{define "probe-page"}}<a class="back-link" href="/status">Все пробы</a>
+{{define "probe-page"}}<a class="back-link" href="/status">All probes</a>
 <header class="page-head"><div class="probe-head"><div class="probe-title"><h1 class="page-title">{{.Name}}</h1><span id="probe-chip" class="chip-slot">{{template "chip" .Status}}</span></div><p class="probe-target">{{.Kind}} · {{.Target}}</p></div>
-<div class="actions"><form method="post" action="/admin/probes/{{.ID}}/check" hx-post="/admin/probes/{{.ID}}/check" hx-target="#check" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="find button"><button type="submit" class="btn btn-primary">Проверить сейчас</button></form>
-<form method="post" action="/admin/probes/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><input type="hidden" name="back" value="probe"><button type="submit" class="btn btn-secondary">{{if .Paused}}Снять с паузы{{else}}Поставить на паузу{{end}}</button></form>
-<a class="btn btn-secondary" href="/admin/probes/{{.ID}}">Изменить</a></div></header>
+<div class="actions"><form method="post" action="/admin/probes/{{.ID}}/check" hx-post="/admin/probes/{{.ID}}/check" hx-target="#check" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="find button"><button type="submit" class="btn btn-primary">Check now</button></form>
+<form method="post" action="/admin/probes/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><input type="hidden" name="back" value="probe"><button type="submit" class="btn btn-secondary">{{if .Paused}}Resume{{else}}Pause{{end}}</button></form>
+<a class="btn btn-secondary" href="/admin/probes/{{.ID}}">Edit</a></div></header>
 <div class="check-result panel check-now" id="check" aria-live="polite"></div>
 {{- /* После каждой проверки страница запрашивает обновляемую часть заново. */}}
 <div hidden hx-get="/probes/{{.ID}}{{if .All}}?all=1{{end}}" hx-trigger="sse:probe-{{.ID}} throttle:5s" hx-target="#probe-live" hx-swap="outerHTML"></div>
@@ -13,13 +13,13 @@
 {{define "probe-refresh"}}{{template "probe-live" .}}<span id="probe-chip" class="chip-slot" hx-swap-oob="true">{{template "chip" .Status}}</span>{{end}}
 
 {{define "probe-live"}}<div class="probe-live" id="probe-live">
-<dl class="metrics no-margin"><div class="metric-box"><dt class="metric-label">Аптайм, 24 часа</dt><dd class="metric-value">{{.Day}}</dd></div><div class="metric-box"><dt class="metric-label">Аптайм, 7 дней</dt><dd class="metric-value">{{.Week}}</dd></div><div class="metric-box"><dt class="metric-label">Аптайм, 30 дней</dt><dd class="metric-value">{{.Month}}</dd></div><div class="metric-box"><dt class="metric-label">Средний отклик</dt><dd class="metric-value">{{.Avg}}</dd></div><div class="metric-box"><dt class="metric-label">Отклик, p95</dt><dd class="metric-value">{{.P95}}</dd></div></dl>
+<dl class="metrics no-margin"><div class="metric-box"><dt class="metric-label">Uptime, 24 hours</dt><dd class="metric-value">{{.Day}}</dd></div><div class="metric-box"><dt class="metric-label">Uptime, 7 days</dt><dd class="metric-value">{{.Week}}</dd></div><div class="metric-box"><dt class="metric-label">Uptime, 30 days</dt><dd class="metric-value">{{.Month}}</dd></div><div class="metric-box"><dt class="metric-label">Average response</dt><dd class="metric-value">{{.Avg}}</dd></div><div class="metric-box"><dt class="metric-label">Response, p95</dt><dd class="metric-value">{{.P95}}</dd></div></dl>
 <div class="form-cols"><div class="form-main"><section class="panel panel-bars"><h2 class="section-title">{{.BarsTitle}}</h2>
-{{- if .Bars}}<div class="bars" role="img" aria-label="{{.BarsLabel}}">{{range .Bars}}<span class="bar bar-{{statusClass .}}"></span>{{end}}</div><div class="bars-axis"><span>{{.From}}</span><span>{{.To}}</span></div>{{else}}<p class="muted no-margin">{{if .Paused}}Проба на паузе.{{else}}Проба ещё не проверялась.{{end}}</p>{{end}}</section>
+{{- if .Bars}}<div class="bars" role="img" aria-label="{{.BarsLabel}}">{{range .Bars}}<span class="bar bar-{{statusClass .}}"></span>{{end}}</div><div class="bars-axis"><span>{{.From}}</span><span>{{.To}}</span></div>{{else}}<p class="muted no-margin">{{if .Paused}}This probe is paused.{{else}}This probe has not been checked yet.{{end}}</p>{{end}}</section>
 {{if .Checks}}{{template "probe-checks" .Checks}}{{end}}
-{{- if .More}}<div><a class="btn btn-secondary" id="probe-more" href="/probes/{{.ID}}?all=1" hx-swap="innerHTML show:none">Показать все {{.More}}</a></div>{{end}}</div>
-<div class="form-side probe-side"><section class="panel"><h2 class="section-title">Инциденты</h2>
-{{- if .Incidents}}<ul class="incidents">{{range .Incidents}}<li><div class="incident-text"><strong>{{.Title}}</strong>{{with .Text}}<p class="hint">{{.}}</p>{{end}}</div>{{if .Open}}<span class="chip chip-{{statusClass .Status}}">{{ui (statusIcon .Status) 11}}{{.Duration}}</span>{{else}}<span>{{.Duration}}</span>{{end}}</li>{{end}}</ul>{{end}}<p class="incidents-sum">{{with .Summary}}{{.}}{{else}}Данных пока нет.{{end}}</p></section>
-<section class="panel"><h2 class="section-title">Настройки пробы</h2><dl class="facts">{{range .Facts}}<div><dt>{{.Name}}</dt><dd>{{template "term" .Term}}</dd></div>{{end}}</dl></section></div></div></div>{{end}}
+{{- if .More}}<div><a class="btn btn-secondary" id="probe-more" href="/probes/{{.ID}}?all=1" hx-swap="innerHTML show:none">Show all {{.More}}</a></div>{{end}}</div>
+<div class="form-side probe-side"><section class="panel"><h2 class="section-title">Incidents</h2>
+{{- if .Incidents}}<ul class="incidents">{{range .Incidents}}<li><div class="incident-text"><strong>{{.Title}}</strong>{{with .Text}}<p class="hint">{{.}}</p>{{end}}</div>{{if .Open}}<span class="chip chip-{{statusClass .Status}}">{{ui (statusIcon .Status) 11}}{{.Duration}}</span>{{else}}<span>{{.Duration}}</span>{{end}}</li>{{end}}</ul>{{end}}<p class="incidents-sum">{{with .Summary}}{{.}}{{else}}No data yet.{{end}}</p></section>
+<section class="panel"><h2 class="section-title">Probe settings</h2><dl class="facts">{{range .Facts}}<div><dt>{{.Name}}</dt><dd>{{template "term" .Term}}</dd></div>{{end}}</dl></section></div></div></div>{{end}}
 
 {{define "check-chip"}}<span class="chip chip-{{statusClass .Status}}">{{ui (statusIcon .Status) 11}}{{.Word}}</span>{{end}}

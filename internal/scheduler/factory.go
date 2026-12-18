@@ -23,7 +23,7 @@ func NewFactory(tr *probe.Transports, now func() time.Time) ProberFactory {
 			}
 			codes, err := probe.ParseHTTPCodes(codesStr)
 			if err != nil {
-				return nil, fmt.Errorf("коды успеха: %w", err)
+				return nil, fmt.Errorf("success codes: %w", err)
 			}
 			redirects := config.DefaultMaxRedirects
 			if spec.MaxRedirects != nil {
@@ -51,7 +51,7 @@ func NewFactory(tr *probe.Transports, now func() time.Time) ProberFactory {
 			}
 			codes, err := probe.ParseGRPCCodes(names)
 			if err != nil {
-				return nil, fmt.Errorf("коды успеха: %w", err)
+				return nil, fmt.Errorf("success codes: %w", err)
 			}
 			return probe.NewGRPC(probe.GRPCOptions{
 				ProbeID:  p.ID,
@@ -62,6 +62,6 @@ func NewFactory(tr *probe.Transports, now func() time.Time) ProberFactory {
 				Degraded: time.Duration(spec.DegradedMS) * time.Millisecond,
 			}, now)
 		}
-		return nil, fmt.Errorf("неизвестный тип пробы %q", p.Type)
+		return nil, fmt.Errorf("unknown probe type %q", p.Type)
 	}
 }

@@ -1,11 +1,11 @@
 {{/* Каркас админки: на телефоне шапка и лента разделов, на десктопе разделы стоят в боковом меню. */}}
-{{define "content"}}{{if .Mobile}}{{template "top-m" .}}<nav class="admin-tabs" aria-label="Разделы админки">
-{{- template "admin-link" (link . "/admin" "index" "Обзор")}}
-{{- template "admin-link" (link . "/admin/cards" "cards" "Карточки")}}
-{{- template "admin-link" (link . "/admin/probes" "probes" "Пробы")}}
-{{- template "admin-link" (link . "/admin/notify/channels" "notify" "Уведомления")}}
-{{- template "admin-link" (link . "/admin/import" "import" "Импорт и бэкап")}}
-{{- template "admin-link" (link . "/admin/settings" "settings" "Настройки")}}</nav>
+{{define "content"}}{{if .Mobile}}{{template "top-m" .}}<nav class="admin-tabs" aria-label="Admin sections">
+{{- template "admin-link" (link . "/admin" "index" "Overview")}}
+{{- template "admin-link" (link . "/admin/cards" "cards" "Cards")}}
+{{- template "admin-link" (link . "/admin/probes" "probes" "Probes")}}
+{{- template "admin-link" (link . "/admin/notify/channels" "notify" "Notifications")}}
+{{- template "admin-link" (link . "/admin/import" "import" "Import and backup")}}
+{{- template "admin-link" (link . "/admin/settings" "settings" "Settings")}}</nav>
 <main class="main-m page-m">
 {{template "admin" .}}
 </main>{{else}}{{template "admin" .}}{{end}}{{end}}

@@ -40,7 +40,7 @@ func NewShoutrrr() *Shoutrrr {
 func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 	if name, ok := strings.CutPrefix(rawURL, "env:"); ok {
 		if rawURL = strings.TrimSpace(s.getenv(name)); rawURL == "" {
-			return fmt.Errorf("переменная окружения %s не задана", name)
+			return fmt.Errorf("environment variable %s is not set", name)
 		}
 	}
 	// Логгер не передаём: shoutrrr пишет в него URL вместе с токеном.
@@ -75,7 +75,7 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 		}
 		return nil
 	case <-ctx.Done():
-		return errors.New("канал не ответил вовремя")
+		return errors.New("the channel did not respond in time")
 	}
 }
 

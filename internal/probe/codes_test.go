@@ -21,16 +21,16 @@ func TestParseHTTPCodes(t *testing.T) {
 		{in: "*", match: []int{100, 200, 404, 503, 599}},
 		{in: "200,*", match: []int{503}},
 		{in: "500-500", match: []int{500}, noMatch: []int{501}},
-		{in: "", err: "не заданы"},
-		{in: "200,", err: "пустой элемент"},
-		{in: "abc", err: "не код HTTP"},
-		{in: "20", err: "от 100 до 599. Исправьте 20"},
-		{in: "2000", err: "от 100 до 599. Исправьте 2000"},
-		{in: "099", err: "от 100 до 599. Исправьте 099"},
-		{in: "600", err: "от 100 до 599. Исправьте 600"},
-		{in: "300-200", err: "начало больше конца"},
-		{in: "200-", err: "не код HTTP"},
-		{in: "200-2x9", err: "не код HTTP"},
+		{in: "", err: "no codes"},
+		{in: "200,", err: "empty item"},
+		{in: "abc", err: "not an HTTP code"},
+		{in: "20", err: "from 100 to 599. Fix 20"},
+		{in: "2000", err: "from 100 to 599. Fix 2000"},
+		{in: "099", err: "from 100 to 599. Fix 099"},
+		{in: "600", err: "from 100 to 599. Fix 600"},
+		{in: "300-200", err: "start is greater than the end"},
+		{in: "200-", err: "not an HTTP code"},
+		{in: "200-2x9", err: "not an HTTP code"},
 	}
 	for _, tt := range tests {
 		c, err := ParseHTTPCodes(tt.in)
@@ -68,9 +68,9 @@ func TestParseGRPCCodes(t *testing.T) {
 		{in: []string{"OK", "UNIMPLEMENTED"}, match: []codes.Code{codes.OK, codes.Unimplemented}, noMatch: []codes.Code{codes.NotFound}},
 		{in: []string{"cancelled", " Unauthenticated "}, match: []codes.Code{codes.Canceled, codes.Unauthenticated}},
 		{in: []string{"*"}, match: []codes.Code{codes.OK, codes.Unavailable, codes.DeadlineExceeded, codes.DataLoss}},
-		{in: nil, err: "не заданы"},
-		{in: []string{"OK", "SERVING"}, err: "не код gRPC"},
-		{in: []string{"CANCELED"}, err: "не код gRPC"}, // в спецификации CANCELLED
+		{in: nil, err: "no codes"},
+		{in: []string{"OK", "SERVING"}, err: "not a gRPC code"},
+		{in: []string{"CANCELED"}, err: "not a gRPC code"}, // в спецификации CANCELLED
 	}
 	for _, tt := range tests {
 		c, err := ParseGRPCCodes(tt.in)

@@ -50,14 +50,14 @@ type hourRow struct {
 func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
-		return fmt.Errorf("почасовые сводки: %w", err)
+		return fmt.Errorf("hourly summaries: %w", err)
 	}
 	end := now.Unix() / hourS * hourS
 	for _, id := range ids {
 		var last, first sql.NullInt64
 		if err := s.r.QueryRowContext(ctx, `SELECT (SELECT max(hour) FROM results_hourly WHERE probe_id = ?),
 			(SELECT min(ts) FROM results WHERE probe_id = ?)`, id, id).Scan(&last, &first); err != nil {
-			return fmt.Errorf("почасовые сводки: %w", err)
+			return fmt.Errorf("hourly summaries: %w", err)
 		}
 		if !first.Valid {
 			continue
@@ -69,7 +69,7 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 		// По суткам: при первом запуске после обновления в базе может лежать история за месяцы.
 		for ; from < end; from += dayS {
 			if err := s.rollupRange(ctx, id, from, min(from+dayS, end)); err != nil {
-				return fmt.Errorf("почасовые сводки пробы %d: %w", id, err)
+				return fmt.Errorf("hourly summaries of probe %d: %w", id, err)
 			}
 		}
 	}
@@ -156,18 +156,18 @@ func (s *Store) probeIDs(ctx context.Context) ([]int64, error) {
 func (s *Store) ProbeStats(ctx context.Context, now time.Time) (map[int64]Stats, error) {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("статистика проб: %w", err)
+		return nil, fmt.Errorf("probe statistics: %w", err)
 	}
 	out := make(map[int64]Stats, len(ids))
 	for _, id := range ids {
 		st, err := s.probeStats(ctx, id, now.Unix())
 		if err != nil {
-			return nil, fmt.Errorf("статистика пробы %d: %w", id, err)
+			return nil, fmt.Errorf("statistics of probe %d: %w", id, err)
 		}
 		out[id] = st
 	}
 	if err := s.incidentStats(ctx, now, out); err != nil {
-		return nil, fmt.Errorf("статистика инцидентов: %w", err)
+		return nil, fmt.Errorf("incident statistics: %w", err)
 	}
 	return out, nil
 }
@@ -256,14 +256,14 @@ func (s *Store) incidentStats(ctx context.Context, now time.Time, out map[int64]
 func (s *Store) RecentResults(ctx context.Context, n int) (map[int64][]probe.Result, error) {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("последние проверки: %w", err)
+		return nil, fmt.Errorf("recent checks: %w", err)
 	}
 	out := make(map[int64][]probe.Result, len(ids))
 	for _, id := range ids {
 		rows, err := s.r.QueryContext(ctx, `SELECT ts, ok, degraded, latency_ms, code, err FROM results
 			WHERE probe_id = ? ORDER BY ts DESC LIMIT ?`, id, n)
 		if err != nil {
-			return nil, fmt.Errorf("последние проверки: %w", err)
+			return nil, fmt.Errorf("recent checks: %w", err)
 		}
 		var rs []probe.Result
 		if err := scanAll(rows, func() error {
@@ -276,7 +276,7 @@ func (s *Store) RecentResults(ctx context.Context, n int) (map[int64][]probe.Res
 			rs = append(rs, r)
 			return nil
 		}); err != nil {
-			return nil, fmt.Errorf("последние проверки: %w", err)
+			return nil, fmt.Errorf("recent checks: %w", err)
 		}
 		slices.Reverse(rs)
 		out[id] = rs
@@ -301,7 +301,7 @@ func (s *Store) ProbeIncidents(ctx context.Context, probeID int64, since time.Ti
 			WHERE n.incident_id = i.id AND n.group_id = g.id AND n.kind IN ('down', 'degraded'))
 		ORDER BY i.started_at DESC, i.id DESC, g.name`, probeID, since.Unix(), limit)
 	if err != nil {
-		return nil, fmt.Errorf("инциденты пробы %d: %w", probeID, err)
+		return nil, fmt.Errorf("incidents of probe %d: %w", probeID, err)
 	}
 	var out []ProbeIncident
 	if err := scanAll(rows, func() error {
@@ -322,7 +322,7 @@ func (s *Store) ProbeIncidents(ctx context.Context, probeID int64, since time.Ti
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("инциденты пробы %d: %w", probeID, err)
+		return nil, fmt.Errorf("incidents of probe %d: %w", probeID, err)
 	}
 	return out, nil
 }

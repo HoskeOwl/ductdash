@@ -252,7 +252,7 @@ func (h *Holder) OnChange(fn func(*Snapshot)) { h.onChange = append(h.onChange, 
 func (h *Holder) Update(ctx context.Context, fn func(s *Snapshot) error) (*Snapshot, error) {
 	a, ok := h.loader.(Applier)
 	if !ok {
-		return nil, errors.New("хранилище настроек только для чтения")
+		return nil, errors.New("the settings store is read-only")
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -286,7 +286,7 @@ func (h *Holder) Get() *Snapshot { return h.cur.Load() }
 func (h *Holder) Reload(ctx context.Context) error {
 	s, err := h.loader.LoadSnapshot(ctx)
 	if err != nil {
-		return fmt.Errorf("чтение настроек: %w", err)
+		return fmt.Errorf("reading settings: %w", err)
 	}
 	h.cur.Store(s)
 	return nil

@@ -16,9 +16,9 @@ func TestFormatDate(t *testing.T) {
 		t    time.Time
 		want string
 	}{
-		{time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC), "Четверг, 17 декабря"},
-		{time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC), "Воскресенье, 4 января"},
-		{time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), "Пятница, 1 мая"},
+		{time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC), "Thursday, 17 December"},
+		{time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC), "Sunday, 4 January"},
+		{time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), "Friday, 1 May"},
 	}
 	for _, tt := range tests {
 		if got := FormatDate(tt.t); got != tt.want {
@@ -50,7 +50,7 @@ func TestBuild(t *testing.T) {
 	}
 	// 23:30 UTC 16 декабря — в Токио уже 17-е.
 	v := Build(snap, dir, time.Date(2026, 12, 16, 23, 30, 0, 0, time.UTC))
-	if v.Title != DefaultTitle || v.Date != "Четверг, 17 декабря" || v.Empty {
+	if v.Title != DefaultTitle || v.Date != "Thursday, 17 December" || v.Empty {
 		t.Fatalf("view = %+v", v)
 	}
 	if len(v.Sections) != 3 || v.Sections[0].Name != "A" {

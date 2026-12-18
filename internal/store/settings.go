@@ -39,7 +39,7 @@ type querier interface {
 func (s *Store) LoadSnapshot(ctx context.Context) (*config.Snapshot, error) {
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, fmt.Errorf("начало чтения настроек: %w", err)
+		return nil, fmt.Errorf("starting to read settings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	return loadSnapshot(ctx, tx)
@@ -52,7 +52,7 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 		(SELECT count(*) FROM sections) + (SELECT count(*) FROM probes) +
 		(SELECT count(*) FROM notify_channels) + (SELECT count(*) FROM notify_groups)`).Scan(&n)
 	if err != nil {
-		return false, fmt.Errorf("проверка пустой базы: %w", err)
+		return false, fmt.Errorf("checking for an empty database: %w", err)
 	}
 	return n == 0, nil
 }
@@ -64,7 +64,7 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, fmt.Errorf("начало записи настроек: %w", err)
+		return nil, fmt.Errorf("starting to write settings: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -83,7 +83,7 @@ func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot)
 		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("сохранение настроек: %w", err)
+		return nil, fmt.Errorf("saving settings: %w", err)
 	}
 	next.Rev = cur.Rev + 1
 	return next, nil
@@ -96,7 +96,7 @@ func (s *Store) SetPassword(ctx context.Context, hash string) error {
 	}
 	if _, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, keyPassword, hash); err != nil {
-		return fmt.Errorf("запись пароля админки: %w", err)
+		return fmt.Errorf("saving the admin password: %w", err)
 	}
 	return nil
 }
@@ -105,7 +105,7 @@ func (s *Store) SetPassword(ctx context.Context, hash string) error {
 func (s *Store) InitPassword(ctx context.Context, hash string) (bool, error) {
 	res, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`, keyPassword, hash)
 	if err != nil {
-		return false, fmt.Errorf("запись пароля админки: %w", err)
+		return false, fmt.Errorf("saving the admin password: %w", err)
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
@@ -117,7 +117,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 	kv := map[string]string{}
 	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings")
 	if err != nil {
-		return nil, fmt.Errorf("чтение settings: %w", err)
+		return nil, fmt.Errorf("reading settings: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var k, v string
@@ -127,7 +127,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		kv[k] = v
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение settings: %w", err)
+		return nil, fmt.Errorf("reading settings: %w", err)
 	}
 	snap.Rev, _ = strconv.ParseInt(kv[keyRev], 10, 64)
 	snap.Settings = config.Settings{
@@ -152,7 +152,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 	secIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, "SELECT id, name, icon, sort FROM sections ORDER BY sort, id")
 	if err != nil {
-		return nil, fmt.Errorf("чтение sections: %w", err)
+		return nil, fmt.Errorf("reading sections: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var sec config.Section
@@ -163,13 +163,13 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		snap.Sections = append(snap.Sections, sec)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение sections: %w", err)
+		return nil, fmt.Errorf("reading sections: %w", err)
 	}
 
 	rows, err = q.QueryContext(ctx, `SELECT id, section_id, name, url, description, icon, color, sort
 		FROM cards ORDER BY sort, id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение cards: %w", err)
+		return nil, fmt.Errorf("reading cards: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var c config.Card
@@ -181,13 +181,13 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение cards: %w", err)
+		return nil, fmt.Errorf("reading cards: %w", err)
 	}
 
 	chanNames := map[int64]string{}
 	rows, err = q.QueryContext(ctx, "SELECT id, name, type, url FROM notify_channels ORDER BY id")
 	if err != nil {
-		return nil, fmt.Errorf("чтение notify_channels: %w", err)
+		return nil, fmt.Errorf("reading notify_channels: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var c config.Channel
@@ -198,14 +198,14 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		snap.Channels = append(snap.Channels, c)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение notify_channels: %w", err)
+		return nil, fmt.Errorf("reading notify_channels: %w", err)
 	}
 
 	groupIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, `SELECT id, name, events, quiet_from, quiet_to, quiet_mode, remind_every_s
 		FROM notify_groups ORDER BY id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение notify_groups: %w", err)
+		return nil, fmt.Errorf("reading notify_groups: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var g config.Group
@@ -220,12 +220,12 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		snap.Groups = append(snap.Groups, g)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение notify_groups: %w", err)
+		return nil, fmt.Errorf("reading notify_groups: %w", err)
 	}
 
 	rows, err = q.QueryContext(ctx, "SELECT group_id, channel_id FROM notify_group_channels ORDER BY group_id, sort")
 	if err != nil {
-		return nil, fmt.Errorf("чтение notify_group_channels: %w", err)
+		return nil, fmt.Errorf("reading notify_group_channels: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var gid, cid int64
@@ -237,14 +237,14 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение notify_group_channels: %w", err)
+		return nil, fmt.Errorf("reading notify_group_channels: %w", err)
 	}
 
 	probeIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, `SELECT id, name, type, target, interval_s, timeout_ms,
 		fail_threshold, ok_threshold, paused, spec FROM probes ORDER BY id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение probes: %w", err)
+		return nil, fmt.Errorf("reading probes: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var p config.Probe
@@ -254,13 +254,13 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 			return err
 		}
 		if err := decodeSpec(&p, spec); err != nil {
-			return fmt.Errorf("проба %d: %w", p.ID, err)
+			return fmt.Errorf("probe %d: %w", p.ID, err)
 		}
 		probeIdx[p.ID] = len(snap.Probes)
 		snap.Probes = append(snap.Probes, p)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение probes: %w", err)
+		return nil, fmt.Errorf("reading probes: %w", err)
 	}
 
 	groupNames := map[int64]string{}
@@ -269,7 +269,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 	}
 	rows, err = q.QueryContext(ctx, "SELECT probe_id, group_id FROM probe_notify_groups ORDER BY probe_id, sort")
 	if err != nil {
-		return nil, fmt.Errorf("чтение probe_notify_groups: %w", err)
+		return nil, fmt.Errorf("reading probe_notify_groups: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var pid, gid int64
@@ -281,7 +281,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		}
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение probe_notify_groups: %w", err)
+		return nil, fmt.Errorf("reading probe_notify_groups: %w", err)
 	}
 	return snap, nil
 }
@@ -419,7 +419,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		{"notify_groups", groupIDs}, {"notify_channels", chanIDs},
 	} {
 		if err := deleteExcept(ctx, tx, d.table, d.ids); err != nil {
-			return fmt.Errorf("удаление из %s: %w", d.table, err)
+			return fmt.Errorf("deleting from %s: %w", d.table, err)
 		}
 	}
 
@@ -429,7 +429,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			"INSERT INTO sections (name, icon, sort) VALUES (?, ?, ?)",
 			sec.Name, sec.Icon, i)
 		if err != nil {
-			return fmt.Errorf("раздел %q: %w", sec.Name, err)
+			return fmt.Errorf("section %q: %w", sec.Name, err)
 		}
 		s.Sections[i].ID = secID
 		for j, c := range sec.Cards {
@@ -438,7 +438,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 				`INSERT INTO cards (section_id, name, url, description, icon, color, sort) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				secID, c.Name, c.URL, c.Description, c.Icon, c.Color, j)
 			if err != nil {
-				return fmt.Errorf("карточка %q: %w", c.Name, err)
+				return fmt.Errorf("card %q: %w", c.Name, err)
 			}
 			s.Sections[i].Cards[j].ID, s.Sections[i].Cards[j].SectionID = id, secID
 		}
@@ -452,14 +452,14 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			c.Name, c.Type, c.URL)
 		if err != nil {
 			// Текст ошибки SQLite не содержит значений, но URL сюда не добавляем намеренно.
-			return fmt.Errorf("канал %q: %w", c.Name, err)
+			return fmt.Errorf("channel %q: %w", c.Name, err)
 		}
 		chanByName[c.Name] = id
 		s.Channels[i].ID = id
 	}
 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM notify_group_channels"); err != nil {
-		return fmt.Errorf("очистка notify_group_channels: %w", err)
+		return fmt.Errorf("clearing notify_group_channels: %w", err)
 	}
 	groupByName := map[string]int64{}
 	for gi, g := range s.Groups {
@@ -468,25 +468,25 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			`INSERT INTO notify_groups (name, events, quiet_from, quiet_to, quiet_mode, remind_every_s) VALUES (?, ?, ?, ?, ?, ?)`,
 			g.Name, strings.Join(g.Events, ","), g.QuietFrom, g.QuietTo, g.QuietMode, g.RemindEvery)
 		if err != nil {
-			return fmt.Errorf("группа %q: %w", g.Name, err)
+			return fmt.Errorf("group %q: %w", g.Name, err)
 		}
 		groupByName[g.Name] = id
 		s.Groups[gi].ID = id
 		for i, ch := range g.Channels {
 			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO notify_group_channels (group_id, channel_id, sort) VALUES (?, ?, ?)",
 				id, chanByName[ch], i); err != nil {
-				return fmt.Errorf("группа %q, канал %q: %w", g.Name, ch, err)
+				return fmt.Errorf("group %q, channel %q: %w", g.Name, ch, err)
 			}
 		}
 	}
 
 	if _, err := tx.ExecContext(ctx, "DELETE FROM probe_notify_groups"); err != nil {
-		return fmt.Errorf("очистка probe_notify_groups: %w", err)
+		return fmt.Errorf("clearing probe_notify_groups: %w", err)
 	}
 	for pi, p := range s.Probes {
 		spec, err := encodeSpec(p)
 		if err != nil {
-			return fmt.Errorf("проба %q: %w", p.Name, err)
+			return fmt.Errorf("probe %q: %w", p.Name, err)
 		}
 		id, err := upsert(ctx, tx, p.ID,
 			`UPDATE probes SET name = ?, type = ?, target = ?, interval_s = ?, timeout_ms = ?,
@@ -495,13 +495,13 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			p.Name, p.Type, p.Target, p.IntervalS, p.TimeoutMS, p.FailThreshold, p.OKThreshold, p.Paused, spec)
 		if err != nil {
-			return fmt.Errorf("проба %q: %w", p.Name, err)
+			return fmt.Errorf("probe %q: %w", p.Name, err)
 		}
 		s.Probes[pi].ID = id
 		for i, g := range p.Notify {
 			if _, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO probe_notify_groups (probe_id, group_id, sort) VALUES (?, ?, ?)",
 				id, groupByName[g], i); err != nil {
-				return fmt.Errorf("проба %q, группа %q: %w", p.Name, g, err)
+				return fmt.Errorf("probe %q, group %q: %w", p.Name, g, err)
 			}
 		}
 	}

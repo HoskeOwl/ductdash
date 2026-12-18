@@ -20,7 +20,7 @@ func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT probe_id, status, since, fail_streak, ok_streak, slow_streak,
 		last_latency_ms, cert_until FROM probe_state ORDER BY probe_id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение состояния проб: %w", err)
+		return nil, fmt.Errorf("reading probe states: %w", err)
 	}
 	defer rows.Close()
 	var out []state.Snapshot
@@ -32,7 +32,7 @@ func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 			lat, cert sql.NullInt64
 		)
 		if err := rows.Scan(&sn.ProbeID, &st, &since, &sn.FailStreak, &sn.OKStreak, &sn.SlowStreak, &lat, &cert); err != nil {
-			return nil, fmt.Errorf("чтение состояния проб: %w", err)
+			return nil, fmt.Errorf("reading probe states: %w", err)
 		}
 		sn.Status = state.Status(st)
 		sn.Since = time.Unix(since, 0).UTC()
@@ -47,7 +47,7 @@ func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 		out = append(out, sn)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("чтение состояния проб: %w", err)
+		return nil, fmt.Errorf("reading probe states: %w", err)
 	}
 	return out, nil
 }
@@ -157,13 +157,13 @@ func (w *ResultWriter) flush(b *batch) {
 	defer cancel()
 	if err := w.s.writeBatch(ctx, b.results, b.states, b.transitions, w.al); err != nil {
 		b.tries++
-		w.log.Error("запись результатов проверок", "results", len(b.results), "transitions", len(b.transitions), "try", b.tries, "err", err)
+		w.log.Error("saving check results", "results", len(b.results), "transitions", len(b.transitions), "try", b.tries, "err", err)
 		// Пачка остаётся до следующей попытки: потерянная смена состояния — это потерянный алерт.
 		if n := len(b.results) - maxPending; n > 0 {
 			b.results = append(b.results[:0], b.results[n:]...)
 		}
 		if b.tries >= maxFlushTries && len(b.transitions) > 0 {
-			w.log.Error("смены состояний отброшены, уведомлений о них не будет", "transitions", len(b.transitions))
+			w.log.Error("status changes dropped, no notifications will be sent for them", "transitions", len(b.transitions))
 			b.transitions, b.tries = nil, 0
 		}
 		return
@@ -179,20 +179,20 @@ func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states m
 	transitions []state.Transition, al Alerter) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("начало транзакции: %w", err)
+		return fmt.Errorf("starting transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	// Проба могла исчезнуть из настроек, пока результат ждал записи: такие строки пропускаем.
 	insRes, err := tx.PrepareContext(ctx, `INSERT OR REPLACE INTO results (probe_id, ts, ok, degraded, latency_ms, code, err)
 		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM probes WHERE id = ?)`)
 	if err != nil {
-		return fmt.Errorf("подготовка results: %w", err)
+		return fmt.Errorf("preparing results: %w", err)
 	}
 	defer insRes.Close()
 	for _, r := range results {
 		if _, err := insRes.ExecContext(ctx, r.ProbeID, r.At.Unix(), r.OK, r.Degraded, r.Latency.Milliseconds(),
 			r.Code, r.Err, r.ProbeID); err != nil {
-			return fmt.Errorf("запись результата пробы %d: %w", r.ProbeID, err)
+			return fmt.Errorf("saving a result of probe %d: %w", r.ProbeID, err)
 		}
 	}
 	insState, err := tx.PrepareContext(ctx, `INSERT INTO probe_state (probe_id, status, since, fail_streak, ok_streak,
@@ -202,7 +202,7 @@ func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states m
 			fail_streak = excluded.fail_streak, ok_streak = excluded.ok_streak, slow_streak = excluded.slow_streak,
 			last_latency_ms = excluded.last_latency_ms, cert_until = excluded.cert_until`)
 	if err != nil {
-		return fmt.Errorf("подготовка probe_state: %w", err)
+		return fmt.Errorf("preparing probe_state: %w", err)
 	}
 	defer insState.Close()
 	for id, sn := range states {
@@ -215,19 +215,19 @@ func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states m
 		}
 		if _, err := insState.ExecContext(ctx, id, string(sn.Status), sn.Since.Unix(), sn.FailStreak, sn.OKStreak,
 			sn.SlowStreak, lat, cert, id); err != nil {
-			return fmt.Errorf("запись состояния пробы %d: %w", id, err)
+			return fmt.Errorf("saving the state of probe %d: %w", id, err)
 		}
 	}
 	if al != nil {
 		a := &AlertTx{tx: tx}
 		for _, tr := range transitions {
 			if err := al.HandleTransition(ctx, a, tr); err != nil {
-				return fmt.Errorf("уведомления пробы %d: %w", tr.ProbeID, err)
+				return fmt.Errorf("notifications of probe %d: %w", tr.ProbeID, err)
 			}
 		}
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("фиксация: %w", err)
+		return fmt.Errorf("commit: %w", err)
 	}
 	return nil
 }

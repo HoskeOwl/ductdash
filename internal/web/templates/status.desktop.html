@@ -1,13 +1,13 @@
-{{define "title"}}Мониторинг{{end}}
+{{define "title"}}Monitoring{{end}}
 
 {{define "content"}}{{with .Data -}}
-<header class="page-head"><div><h1 class="page-title">Мониторинг</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
-<div class="actions"><a class="btn btn-secondary" href="/admin/probes">Настроить пробы</a></div></header>
+<header class="page-head"><div><h1 class="page-title">Monitoring</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
+<div class="actions"><a class="btn btn-secondary" href="/admin/probes">Set up probes</a></div></header>
 <div class="banners" sse-swap="banners" hx-target="this" hx-swap="innerHTML">{{template "banners" .Banners}}</div>
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}
-<div class="table-wrap"><table class="t t-status" aria-label="Статистика проб"><thead><tr><th scope="col" class="col-name">Проба</th><th scope="col" class="col-status">Статус</th><th scope="col" class="num">Аптайм 24 ч</th><th scope="col" class="num">7 дней</th><th scope="col" class="num">30 дней</th><th scope="col" class="num">Среднее</th><th scope="col" class="num">p95</th><th scope="col" class="num">Инциденты 30 д</th><th scope="col" class="num">Сертификат</th><th scope="col" class="num">Домен</th></tr></thead>
+<div class="table-wrap"><table class="t t-status" aria-label="Probe statistics"><thead><tr><th scope="col" class="col-name">Probe</th><th scope="col" class="col-status">Status</th><th scope="col" class="num">Uptime 24 h</th><th scope="col" class="num">7 days</th><th scope="col" class="num">30 days</th><th scope="col" class="num">Average</th><th scope="col" class="num">p95</th><th scope="col" class="num">Incidents 30 d</th><th scope="col" class="num">Certificate</th><th scope="col" class="num">Domain</th></tr></thead>
 <tbody>
 {{- range .Rows}}
 {{template "probe-row" .}}

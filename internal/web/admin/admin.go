@@ -185,7 +185,7 @@ func (h *Handler) update(ctx context.Context, fn func(s *config.Snapshot) error)
 	for name := range before {
 		if !after[name] {
 			if err := h.Icons.Remove(name); err != nil {
-				h.Log.ErrorContext(ctx, "удаление иконки", "name", name, "err", err)
+				h.Log.ErrorContext(ctx, "deleting icon", "name", name, "err", err)
 			}
 		}
 	}
@@ -205,7 +205,7 @@ func ownIcons(s *config.Snapshot) map[string]bool {
 }
 
 // errNotFound — элемента уже нет: его удалили в другой вкладке.
-var errNotFound = errors.New("не найдено")
+var errNotFound = errors.New("not found")
 
 // fail отвечает на ошибку, которую нельзя показать в форме.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -218,8 +218,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, bad.Error(), http.StatusBadRequest)
 		return
 	}
-	h.Log.ErrorContext(r.Context(), "админка", "path", r.URL.Path, "err", err)
-	http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
+	h.Log.ErrorContext(r.Context(), "admin", "path", r.URL.Path, "err", err)
+	http.Error(w, "Internal error", http.StatusInternalServerError)
 }
 
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
@@ -329,7 +329,7 @@ type Notice struct {
 func quoted(names []string) string {
 	out := make([]string, len(names))
 	for i, n := range names {
-		out[i] = "«" + n + "»"
+		out[i] = "“" + n + "”"
 	}
 	return strings.Join(out, ", ")
 }

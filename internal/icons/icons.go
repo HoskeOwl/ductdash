@@ -31,13 +31,13 @@ var builtin = loadBuiltin()
 func loadBuiltin() map[string]string {
 	entries, err := fs.ReadDir(builtinFS, "builtin")
 	if err != nil {
-		panic(fmt.Errorf("встроенные иконки: %w", err))
+		panic(fmt.Errorf("built-in icons: %w", err))
 	}
 	m := make(map[string]string, len(entries))
 	for _, e := range entries {
 		b, err := builtinFS.ReadFile("builtin/" + e.Name())
 		if err != nil {
-			panic(fmt.Errorf("встроенная иконка %s: %w", e.Name(), err))
+			panic(fmt.Errorf("built-in icon %s: %w", e.Name(), err))
 		}
 		m[strings.TrimSuffix(e.Name(), ".svg")] = strings.TrimSpace(string(b))
 	}

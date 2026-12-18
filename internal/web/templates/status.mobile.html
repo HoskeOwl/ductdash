@@ -1,14 +1,14 @@
-{{define "title"}}Мониторинг{{end}}
+{{define "title"}}Monitoring{{end}}
 
 {{define "content"}}{{template "top-m" .}}{{with .Data -}}
 <main class="main-m page-m">
-<header class="page-head"><div><h1 class="page-title">Мониторинг</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
-<div class="actions"><a class="btn btn-secondary" href="/admin/probes">Настроить пробы</a></div></header>
+<header class="page-head"><div><h1 class="page-title">Monitoring</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
+<div class="actions"><a class="btn btn-secondary" href="/admin/probes">Set up probes</a></div></header>
 <div class="banners" sse-swap="banners" hx-target="this" hx-swap="innerHTML">{{template "banners" .Banners}}</div>
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}
-<ul class="probes-m" aria-label="Статистика проб">
+<ul class="probes-m" aria-label="Probe statistics">
 {{- range .Rows}}
 {{template "probe-row" .}}
 {{- end}}

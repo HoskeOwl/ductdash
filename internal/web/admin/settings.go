@@ -74,21 +74,21 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 	v := h.settingsView(nil, nil)
 	switch r.URL.Query().Get("done") {
 	case "saved":
-		v.Notice = &Notice{Kind: "up", Title: "Настройки сохранены."}
+		v.Notice = &Notice{Kind: "up", Title: "Settings saved."}
 	case "password":
-		v.Notice = &Notice{Kind: "up", Title: "Пароль сохранён.", Text: "На других устройствах нужно войти заново."}
+		v.Notice = &Notice{Kind: "up", Title: "Password saved.", Text: "Other devices need to sign in again."}
 	case "nopassword":
-		v.Notice = &Notice{Kind: "degraded", Title: "Пароль убран.", Text: "Админку теперь откроет любой в домашней сети."}
+		v.Notice = &Notice{Kind: "degraded", Title: "Password removed.", Text: "Anyone on your home network can now open the admin panel."}
 	}
 	h.Render.Render(w, r, http.StatusOK, pageSettings, "admin/settings", v)
 }
 
 var settingsFields = map[string]label{
-	"dashboard.title": {"title", "заголовок"}, "dashboard.theme": {"theme", "тема"}, "dashboard.timezone": {"timezone", "часовой пояс"},
-	"default_interval": {"interval", "интервал проб"}, "domain_warn": {"domain_days", "срок предупреждения о домене"},
-	"retention_raw": {"raw", "срок проверок"}, "retention_hourly": {"hourly", "срок сводок"}, "retention_incidents": {"incidents", "срок инцидентов"},
+	"dashboard.title": {"title", "title"}, "dashboard.theme": {"theme", "theme"}, "dashboard.timezone": {"timezone", "time zone"},
+	"default_interval": {"interval", "probe interval"}, "domain_warn": {"domain_days", "domain warning period"},
+	"retention_raw": {"raw", "check retention"}, "retention_hourly": {"hourly", "summary retention"}, "retention_incidents": {"incidents", "incident retention"},
 	// Общий интервал стал короче таймаута какой-то пробы.
-	"timeout": {"interval", "интервал проб"},
+	"timeout": {"interval", "probe interval"},
 }
 
 func parseSettings(f *Form, st config.Settings) config.Settings {
@@ -100,7 +100,7 @@ func parseSettings(f *Form, st config.Settings) config.Settings {
 	st.RetentionHourlyDays = f.intField(settingsFields["retention_hourly"], config.MinLongDays, config.MaxLongDays, -1)
 	st.RetentionIncidentsDays = f.intField(settingsFields["retention_incidents"], config.MinLongDays, config.MaxLongDays, -1)
 	if f.OK() && st.RetentionHourlyDays < st.RetentionRawDays {
-		f.Fail("hourly", "срок сводок", "Не меньше срока всех проверок: %d", st.RetentionRawDays)
+		f.Fail("hourly", "summary retention", "Must be at least the retention of all checks: %d", st.RetentionRawDays)
 	}
 	return st
 }
@@ -123,7 +123,7 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		if f.Err("interval") != "" {
 			for i := range f.Errors {
 				if f.Errors[i].Name == "interval" {
-					f.Errors[i].Msg = "Есть пробы, у которых таймаут больше этого интервала"
+					f.Errors[i].Msg = "Some probes have a timeout longer than this interval"
 				}
 			}
 		}
@@ -172,20 +172,20 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, next config.Settings, old store.Counts) {
 	var parts []string
-	add := func(n int64, one, few, many string, d int) {
+	add := func(n int64, one, many string, d int) {
 		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%s %s старше %s", thousands(n), public.Plural(int(n%100), one, few, many), days(d)))
+			parts = append(parts, fmt.Sprintf("%s %s older than %s", thousands(n), public.Plural(int(n), one, many), days(d)))
 		}
 	}
-	add(old.Results, "проверка", "проверки", "проверок", next.RawDays())
-	add(old.Hourly, "почасовая сводка", "почасовые сводки", "почасовых сводок", next.HourlyDays())
-	add(old.Incidents, "инцидент", "инцидента", "инцидентов", next.IncidentsDays())
+	add(old.Results, "check", "checks", next.RawDays())
+	add(old.Hourly, "hourly summary", "hourly summaries", next.HourlyDays())
+	add(old.Incidents, "incident", "incidents", next.IncidentsDays())
 	list := parts[len(parts)-1]
 	if n := len(parts) - 1; n > 0 {
-		list = strings.Join(parts[:n], ", ") + " и " + list
+		list = strings.Join(parts[:n], ", ") + " and " + list
 	}
-	c := Confirm{Title: "Удалить старые данные?", Text: "Удалятся: " + list + ". Вернуть их нельзя.",
-		Action: "/admin/settings", Button: "Сохранить и удалить", Back: "/admin/settings"}
+	c := Confirm{Title: "Delete old data?", Text: "This will delete " + list + ". This cannot be undone.",
+		Action: "/admin/settings", Button: "Save and delete", Back: "/admin/settings"}
 	f.Values.Set("confirm", "1")
 	for _, k := range []string{"title", "timezone", "theme", "interval", "domain_days", "domain_check", "raw", "hourly", "incidents", "confirm"} {
 		if f.Values.Has(k) {
@@ -195,16 +195,16 @@ func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, 
 	h.confirmOver(w, r, "admin/settings", c)
 }
 
-// days — «30 дней» в родительном падеже: «старше 1 дня».
+// days — «30 days», «1 day».
 func days(n int) string {
-	return fmt.Sprintf("%d %s", n, public.Plural(n, "дня", "дней", "дней"))
+	return fmt.Sprintf("%d %s", n, public.Plural(n, "day", "days"))
 }
 
-// thousands разбивает число на разряды неразрывным пробелом.
+// thousands разбивает число на разряды запятыми.
 func thousands(n int64) string {
 	s := strconv.FormatInt(n, 10)
 	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "\u00a0" + s[i:]
+		s = s[:i] + "," + s[i:]
 	}
 	return s
 }
@@ -219,7 +219,7 @@ func estimateFromForm(s *config.Snapshot, f *Form) EstimateView {
 	tmp := &Form{Values: f.Values}
 	st := parseSettings(tmp, s.Settings)
 	if !tmp.OK() {
-		return EstimateView{Size: "—", Note: "Оценка появится, когда сроки и интервал будут верными."}
+		return EstimateView{Size: "—", Note: "The estimate will appear once the periods and the interval are valid."}
 	}
 	return estimate(s, st)
 }
@@ -241,18 +241,18 @@ func estimate(s *config.Snapshot, st config.Settings) EstimateView {
 		n++
 	}
 	if n == 0 {
-		return EstimateView{Size: "меньше 1 МБ", Note: "Активных проб нет."}
+		return EstimateView{Size: "less than 1 MB", Note: "There are no active probes."}
 	}
 	raw, hour := perDay*float64(st.RawDays()), float64(n*24*st.HourlyDays())
 	e := EstimateView{Size: sizeRange(raw*rawLo+hour*hourLo, raw*rawHi+hour*hourHi),
-		Note: fmt.Sprintf("Оценка для %d %s ", n, public.Plural(n, "пробы", "проб", "проб"))}
+		Note: fmt.Sprintf("Estimate for %d %s ", n, public.Plural(n, "probe", "probes"))}
 	switch {
 	case mixed:
-		e.Note += "с учётом их интервалов."
+		e.Note += "based on their intervals."
 	case common == 60:
-		e.Note += "раз в минуту."
+		e.Note += "checked once a minute."
 	default:
-		e.Note += fmt.Sprintf("раз в %d с.", common)
+		e.Note += fmt.Sprintf("checked every %d s.", common)
 	}
 	return e
 }
@@ -267,17 +267,17 @@ func round(v float64) float64 {
 }
 
 func sizeRange(lo, hi float64) string {
-	unit, div := "МБ", float64(mb)
+	unit, div := "MB", float64(mb)
 	if hi >= 1000*mb {
 		g := func(v float64) string { return decimal(math.Round(v/(1<<30)*10) / 10) }
-		return g(lo) + "–" + g(hi) + " ГБ"
+		return g(lo) + "–" + g(hi) + " GB"
 	}
 	a, b := round(lo/div), round(hi/div)
 	switch {
 	case b < 1:
-		return "меньше 1 МБ"
+		return "less than 1 MB"
 	case a == b:
-		return fmt.Sprintf("около %.0f %s", b, unit)
+		return fmt.Sprintf("about %.0f %s", b, unit)
 	}
 	return fmt.Sprintf("%.0f–%.0f %s", a, b, unit)
 }
@@ -285,11 +285,11 @@ func sizeRange(lo, hi float64) string {
 func megabytes(v float64) string {
 	switch {
 	case v < mb:
-		return "меньше 1 МБ"
+		return "less than 1 MB"
 	case v >= 1000*mb:
-		return decimal(math.Round(v/(1<<30)*10)/10) + " ГБ"
+		return decimal(math.Round(v/(1<<30)*10)/10) + " GB"
 	}
-	return fmt.Sprintf("%.0f МБ", v/mb)
+	return fmt.Sprintf("%.0f MB", v/mb)
 }
 
 func (h *Handler) settingsEstimate(w http.ResponseWriter, r *http.Request) {
@@ -312,11 +312,11 @@ func (h *Handler) passwordSave(w http.ResponseWriter, r *http.Request) {
 		p1, p2 := f.Values.Get("password"), f.Values.Get("password2")
 		switch {
 		case utf8.RuneCountInString(p1) < MinPassword:
-			f.Fail("password", "пароль", "Не короче %d символов", MinPassword)
+			f.Fail("password", "password", "Must be at least %d characters", MinPassword)
 		case len(p1) > 1024:
-			f.Fail("password", "пароль", "Слишком длинный пароль")
+			f.Fail("password", "password", "The password is too long")
 		case p1 != p2:
-			f.Fail("password2", "пароль ещё раз", "Пароли не совпадают")
+			f.Fail("password2", "repeat password", "The passwords do not match")
 		}
 		if !f.OK() {
 			f.Values = nil

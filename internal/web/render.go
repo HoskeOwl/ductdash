@@ -78,11 +78,11 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 	// Разбираем все страницы сразу, чтобы ошибка в шаблоне остановила запуск, а не запрос.
 	pages, err := fs.Glob(templates, "*.html")
 	if err != nil {
-		return nil, fmt.Errorf("список шаблонов: %w", err)
+		return nil, fmt.Errorf("listing templates: %w", err)
 	}
 	adminPages, err := fs.Glob(templates, "admin/*.html")
 	if err != nil {
-		return nil, fmt.Errorf("список шаблонов: %w", err)
+		return nil, fmt.Errorf("listing templates: %w", err)
 	}
 	pages = append(pages, adminPages...)
 	for _, p := range pages {
@@ -120,13 +120,13 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 	}
 	file := r.variantFile(page, view)
 	if file == "" {
-		return nil, fmt.Errorf("нет шаблона страницы %q", page)
+		return nil, fmt.Errorf("no template for page %q", page)
 	}
 	files := append([]string{}, partials...)
 	for _, f := range fragments {
 		ff := r.variantFile(f, view)
 		if ff == "" {
-			return nil, fmt.Errorf("нет шаблона фрагмента %q", f)
+			return nil, fmt.Errorf("no template for fragment %q", f)
 		}
 		files = append(files, ff)
 	}
@@ -135,7 +135,7 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 	}
 	t, err := template.New(page).Funcs(r.funcs()).ParseFS(r.templates, append(files, file)...)
 	if err != nil {
-		return nil, fmt.Errorf("шаблон %s: %w", file, err)
+		return nil, fmt.Errorf("template %s: %w", file, err)
 	}
 	if !r.dev {
 		r.mu.Lock()
@@ -184,7 +184,7 @@ func (r *renderer) funcs() template.FuncMap {
 func (r *renderer) uiIcon(name string, size int) (template.HTML, error) {
 	b, err := fs.ReadFile(r.static.fs, path.Join("ui", name+".svg"))
 	if err != nil {
-		return "", fmt.Errorf("значок %s: %w", name, err)
+		return "", fmt.Errorf("ui icon %s: %w", name, err)
 	}
 	attrs := fmt.Sprintf(`<svg class="icon" aria-hidden="true" focusable="false" width="%d" height="%d" `, size, size)
 	return template.HTML(strings.Replace(strings.TrimSpace(string(b)), "<svg ", attrs, 1)), nil //nolint:gosec
@@ -216,7 +216,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, block, p); err != nil {
-		r.fail(w, req, fmt.Errorf("страница %s: %w", page, err))
+		r.fail(w, req, fmt.Errorf("page %s: %w", page, err))
 		return
 	}
 	h := w.Header()
@@ -235,7 +235,7 @@ func (r *renderer) Fragment(req *http.Request, page, block string, data any) (st
 	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, block, data); err != nil {
-		return "", fmt.Errorf("фрагмент %s/%s: %w", page, block, err)
+		return "", fmt.Errorf("fragment %s/%s: %w", page, block, err)
 	}
 	return buf.String(), nil
 }
@@ -259,20 +259,20 @@ func statusClass(s state.Status) string {
 func statusWord(s state.Status) string {
 	switch s {
 	case state.Up:
-		return "Работает"
+		return "Up"
 	case state.Degraded:
-		return "Медленно"
+		return "Slow"
 	case state.Down:
-		return "Недоступен"
+		return "Down"
 	case state.Paused:
-		return "На паузе"
+		return "Paused"
 	}
-	return "Нет данных"
+	return "No data"
 }
 
 func (r *renderer) fail(w http.ResponseWriter, req *http.Request, err error) {
-	r.log.ErrorContext(req.Context(), "ошибка шаблона", "path", req.URL.Path, "err", err)
-	http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
+	r.log.ErrorContext(req.Context(), "template error", "path", req.URL.Path, "err", err)
+	http.Error(w, "Internal error", http.StatusInternalServerError)
 }
 
 // staticFiles отдаёт вшитую статику с ETag и версией в URL.
@@ -316,7 +316,7 @@ func (s *staticFiles) hash(name string) (string, error) {
 func (s *staticFiles) URL(name string) (string, error) {
 	h, err := s.hash(name)
 	if err != nil {
-		return "", fmt.Errorf("статика %s: %w", name, err)
+		return "", fmt.Errorf("static file %s: %w", name, err)
 	}
 	return "/static/" + name + "?v=" + h, nil
 }
@@ -342,7 +342,7 @@ func (s *staticFiles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	rs, ok := f.(io.ReadSeeker)
 	if !ok {
-		http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
+		http.Error(w, "Internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("ETag", `"`+h+`"`)

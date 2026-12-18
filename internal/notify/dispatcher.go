@@ -97,7 +97,7 @@ func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.D
 	items, err := d.o.Queue.Heads(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			d.o.Log.Error("чтение очереди уведомлений", "err", err)
+			d.o.Log.Error("reading the notification queue", "err", err)
 		}
 		return dbRetry, false
 	}
@@ -169,20 +169,20 @@ func (d *Dispatcher) attempt(ctx context.Context, it Item) bool {
 			d.mu.Lock()
 			delete(d.sent, it.ID)
 			d.mu.Unlock()
-			log.Info("уведомление доставлено")
+			log.Info("notification delivered")
 		}
 	default:
 		next := now.Add(Backoff(it.Attempts + 1))
 		if next.After(it.CreatedAt.Add(MaxAge)) {
-			log.Error("уведомление не доставлено за сутки и удалено", "err", sendErr)
+			log.Error("notification not delivered within a day and dropped", "err", sendErr)
 			err = d.o.Queue.Expired(dctx, it, now, sendErr.Error())
 		} else {
-			log.Warn("уведомление не доставлено", "err", sendErr, "next", next)
+			log.Warn("notification not delivered", "err", sendErr, "next", next)
 			err = d.o.Queue.Failed(dctx, it, now, next, sendErr.Error())
 		}
 	}
 	if err != nil {
-		log.Error("запись результата отправки", "err", err)
+		log.Error("saving the delivery result", "err", err)
 		return false
 	}
 	return true

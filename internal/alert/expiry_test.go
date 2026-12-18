@@ -80,7 +80,7 @@ func TestCertWarning(t *testing.T) {
 	r.cert(until)
 	r.expect("ещё рано")
 	r.clk.Advance(24 * time.Hour)
-	r.expect("порог", "tg: Сертификат nas истекает через 14 дней")
+	r.expect("порог", "tg: Certificate for nas expires in 14 days")
 	r.expect("повтора нет")
 	r.restart()
 	r.clk.Advance(72 * time.Hour)
@@ -88,7 +88,7 @@ func TestCertWarning(t *testing.T) {
 	r.cert(day.AddDate(1, 0, 0))
 	r.expect("продлили")
 	r.cert(r.clk.Now().AddDate(0, 0, 3))
-	r.expect("новый срок", "tg: Сертификат nas истекает через 3 дня")
+	r.expect("новый срок", "tg: Certificate for nas expires in 3 days")
 }
 
 func TestCertWarningPaused(t *testing.T) {
@@ -104,11 +104,11 @@ func TestCertWarningQuiet(t *testing.T) {
 	r.cert(night.AddDate(0, 0, 5))
 	r.expect("тихие часы")
 	r.clk.Advance(9 * time.Hour)
-	r.expect("утром", "tg: Сертификат nas истекает через 5 дней")
+	r.expect("утром", "tg: Certificate for nas expires in 5 days")
 
 	r = newRig(t, night, group("a", events("cert"), quiet("silent")))
 	r.cert(night.AddDate(0, 0, 5))
-	r.expect("без звука уходит сразу", "tg: Сертификат nas истекает через 5 дней")
+	r.expect("без звука уходит сразу", "tg: Certificate for nas expires in 5 days")
 }
 
 func TestDomainWarning(t *testing.T) {
@@ -132,7 +132,7 @@ func TestDomainWarning(t *testing.T) {
 	for _, s := range []struct {
 		left int
 		text string
-	}{{30, "30 дней"}, {20, ""}, {14, "14 дней"}, {8, ""}, {7, "7 дней"}, {2, ""}, {1, "1 день"}} {
+	}{{30, "30 days"}, {20, ""}, {14, "14 days"}, {8, ""}, {7, "7 days"}, {2, ""}, {1, "1 day"}} {
 		r.clk.Advance(time.Duration(days-s.left) * 24 * time.Hour)
 		days = s.left
 		save(until.Add(time.Hour)) // у другого источника то же число, но другое время
@@ -141,12 +141,12 @@ func TestDomainWarning(t *testing.T) {
 			r.expect("между порогами")
 			continue
 		}
-		r.expect(s.text, "tg: Домен example.com истекает через "+s.text)
+		r.expect(s.text, "tg: Domain example.com expires in "+s.text)
 		r.expect("повтор " + s.text)
 	}
 	// После продления цикл начинается заново, а пропущенные пороги не догоняются.
 	save(r.clk.Now().AddDate(0, 0, 5))
-	r.expect("новый срок", "tg: Домен example.com истекает через 5 дней")
+	r.expect("новый срок", "tg: Domain example.com expires in 5 days")
 	r.snap.Settings.DomainCheckOff = true
 	save(r.clk.Now().AddDate(0, 0, 1))
 	r.expect("выключено в настройках")

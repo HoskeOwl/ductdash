@@ -38,7 +38,7 @@ func (e *env) feed(t *testing.T, name, seq string) {
 		case 's':
 			r.OK, r.Degraded, r.Latency = true, true, 1900*time.Millisecond
 		default:
-			r.Code, r.Err = "", "таймаут"
+			r.Code, r.Err = "", "timeout"
 		}
 		e.tracker.Record(r)
 	}
@@ -68,23 +68,23 @@ func TestStatusPage(t *testing.T) {
 		{
 			name: "десктоп",
 			want: []string{
-				"13 проб: 9 работают, 2 требуют внимания, 1 на паузе, 1 ещё не проверена",
-				`<table class="t t-status" aria-label="Статистика проб">`,
+				"13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet",
+				`<table class="t t-status" aria-label="Probe statistics">`,
 				`sse-connect="/events"`, `hx-ext="sse"`, "js/htmx-ext-sse.min.js",
 				`sse-swap="probe-` + strconv.FormatInt(e.probeID(t, "Vaultwarden"), 10) + `" hx-target="this" hx-swap="outerHTML"`,
-				`<span class="badge">`, `2<span class="sr"> требуют внимания</span>`,
-				`<span class="chip chip-down">`, "Недоступен", "Медленно", "Нет данных", "На паузе", "Работает",
-				"Аптайм 24 ч", "Инциденты 30 д", "Предупреждения приходят за 14 и 30 дней.", `href="/admin/probes"`, `aria-current="page">`,
+				`<span class="badge">`, `2<span class="sr"> need attention</span>`,
+				`<span class="chip chip-down">`, "Down", "Slow", "No data", "Paused", "Up",
+				"Uptime 24 h", "Incidents 30 d", "Warnings are sent 14 and 30 days before, respectively.", `href="/admin/probes"`, `aria-current="page">`,
 			},
 			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant", "Immich", "Jellyfin", "NAS", "Бэкап-сервис", "Роутер"},
-			notWant: []string{"probes-m", "Полная версия"},
+			notWant: []string{"probes-m", "Full version"},
 		},
 		{
 			name: "телефон",
 			hdr:  map[string]string{"Cookie": "hw_view=mobile"},
 			want: []string{
-				`<ul class="probes-m" aria-label="Статистика проб">`, `<li id="probe-`, `<span class="badge-m">2`,
-				`<header class="top-m">`, "Аптайм 24 ч", "Полная версия",
+				`<ul class="probes-m" aria-label="Probe statistics">`, `<li id="probe-`, `<span class="badge-m">2`,
+				`<header class="top-m">`, "Uptime 24 h", "Full version",
 			},
 			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant"},
 			notWant: []string{"<table"},
@@ -119,7 +119,7 @@ func TestStatusPage(t *testing.T) {
 
 	// Счётчик виден в меню и на главной, а у пробы без данных нет показателей на телефоне.
 	_, body := get(t, e.srv.URL+"/", nil)
-	if !strings.Contains(body, `2<span class="sr"> требуют внимания</span>`) {
+	if !strings.Contains(body, `2<span class="sr"> need attention</span>`) {
 		t.Error("на главной нет счётчика")
 	}
 	_, body = get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=mobile"})
@@ -133,7 +133,7 @@ func TestStatusPage(t *testing.T) {
 func TestStatusEmpty(t *testing.T) {
 	e := newEnv(t, "", "")
 	_, body := get(t, e.srv.URL+"/status", nil)
-	for _, w := range []string{"Проб пока нет", "Добавьте первую пробу", `href="/admin/probes/new"`} {
+	for _, w := range []string{"No probes yet", "Add your first probe", `href="/admin/probes/new"`} {
 		if !strings.Contains(body, w) {
 			t.Errorf("нет %q", w)
 		}
@@ -163,7 +163,7 @@ func TestProbeRowFragment(t *testing.T) {
 		if resp.StatusCode != tt.status || !strings.Contains(body, tt.want) {
 			t.Errorf("%s: %d %s", tt.path, resp.StatusCode, body)
 		}
-		if tt.status == http.StatusOK && (strings.Contains(body, "<html") || !strings.Contains(body, "Недоступен")) {
+		if tt.status == http.StatusOK && (strings.Contains(body, "<html") || !strings.Contains(body, "Down")) {
 			t.Errorf("%s: не фрагмент строки: %s", tt.path, body)
 		}
 	}
@@ -239,8 +239,8 @@ func TestEventsDown(t *testing.T) {
 		}
 		c := readEvents(resp)
 		// При подключении приходит текущее состояние: строка пробы и пустой счётчик.
-		waitEvent(t, c, "probe-"+id, "Работает")
-		waitEvent(t, c, "summary", "13 проб")
+		waitEvent(t, c, "probe-"+id, "Up")
+		waitEvent(t, c, "summary", "13 probes")
 		streams[tt.view] = c
 	}
 
@@ -248,15 +248,15 @@ func TestEventsDown(t *testing.T) {
 	e.feed(t, "Paperless", "f")
 	for _, tt := range tests {
 		c := streams[tt.view]
-		row := waitEvent(t, c, "probe-"+id, "Недоступен")
+		row := waitEvent(t, c, "probe-"+id, "Down")
 		if !strings.Contains(row.data, tt.row) || !strings.Contains(row.data, `hx-swap="outerHTML"`) {
 			t.Errorf("%s: строка %s", tt.view, row.data)
 		}
 		badge := waitEvent(t, c, "attention", "1")
-		if !strings.Contains(badge.data, tt.badge) || !strings.Contains(badge.data, "требуют внимания") {
+		if !strings.Contains(badge.data, tt.badge) || !strings.Contains(badge.data, "need attention") {
 			t.Errorf("%s: счётчик %s", tt.view, badge.data)
 		}
-		waitEvent(t, c, "summary", "1 требует внимания")
+		waitEvent(t, c, "summary", "1 needs attention")
 	}
 }
 
@@ -284,7 +284,7 @@ func TestBanners(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.tracker.Touch()
-	want := []string{`class="banner banner-down"`, "Paperless не отвечает меньше минуты.", "&lt;b&gt;сбой&lt;/b&gt;, три неудачи подряд."}
+	want := []string{`class="banner banner-down"`, "Paperless has been down for less than a minute.", "&lt;b&gt;сбой&lt;/b&gt;, three failures in a row."}
 	ev := waitEvent(t, c, "banners", want[1])
 	for _, view := range []string{"desktop", "mobile"} {
 		_, body := get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=" + view})

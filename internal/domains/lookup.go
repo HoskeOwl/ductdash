@@ -29,11 +29,11 @@ const (
 )
 
 // ErrOffline — не удалось связаться с IANA: до реестра запрос не дошёл, его можно повторить раньше.
-var ErrOffline = errors.New("нет связи с интернетом")
+var ErrOffline = errors.New("no internet connection")
 
 var (
-	errNoDate   = errors.New("реестр не сообщает дату окончания")
-	errNotFound = errors.New("домен не найден в реестре")
+	errNoDate   = errors.New("the registry does not report an expiry date")
+	errNotFound = errors.New("the domain was not found in the registry")
 )
 
 // Client узнаёт дату окончания регистрации. Нулевое значение полей — настоящие адреса IANA.
@@ -69,7 +69,7 @@ func (c *Client) Bootstrap(ctx context.Context) (Bootstrap, error) {
 	if status, err := c.getJSON(ctx, c.BootstrapURL, maxBootstrap, &doc); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrOffline, err)
 	} else if status != http.StatusOK {
-		return nil, fmt.Errorf("%w: список серверов RDAP, код %d", ErrOffline, status)
+		return nil, fmt.Errorf("%w: RDAP server list, status %d", ErrOffline, status)
 	}
 	b := Bootstrap{}
 	for _, s := range doc.Services {
@@ -109,7 +109,7 @@ func (c *Client) getJSON(ctx context.Context, addr string, limit int64, v any) (
 		return resp.StatusCode, nil
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(v); err != nil {
-		return 0, fmt.Errorf("разбор ответа: %w", err)
+		return 0, fmt.Errorf("parsing the response: %w", err)
 	}
 	return resp.StatusCode, nil
 }
@@ -150,7 +150,7 @@ func (c *Client) rdap(ctx context.Context, base, domain string) (time.Time, erro
 	case status == http.StatusNotFound:
 		return time.Time{}, errNotFound
 	case status != http.StatusOK:
-		return time.Time{}, fmt.Errorf("код %d", status)
+		return time.Time{}, fmt.Errorf("status %d", status)
 	}
 	for _, e := range doc.Events {
 		if strings.EqualFold(e.Action, "expiration") {
@@ -169,7 +169,7 @@ func (c *Client) whois(ctx context.Context, zone, domain string) (time.Time, err
 	}
 	server := whoisServer(root)
 	if server == "" {
-		return time.Time{}, errors.New("у зоны нет сервера")
+		return time.Time{}, errors.New("the zone has no server")
 	}
 	text, err := c.ask(ctx, server, domain)
 	if err != nil {

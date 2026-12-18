@@ -11,8 +11,8 @@ import (
 
 // Ошибки разбора SVG.
 const (
-	ErrSVG     = UploadError("Не удалось прочитать SVG. Сохраните его заново как обычный SVG в UTF-8")
-	errSVGDeep = UploadError("В SVG слишком много вложенных элементов")
+	ErrSVG     = UploadError("Could not read the SVG. Save it again as a plain SVG in UTF-8")
+	errSVGDeep = UploadError("The SVG has too many nested elements")
 )
 
 const (

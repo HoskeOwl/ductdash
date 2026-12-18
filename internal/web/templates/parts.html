@@ -1,8 +1,8 @@
 {{/* Переключатель темы на телефоне: одна кнопка, которая предлагает противоположную тему. */}}
 {{define "theme-toggle"}}<form class="theme-toggle-form" method="post" action="/prefs" hx-boost="false" data-theme-form>
 <input type="hidden" name="back" value="{{.Path}}">
-{{if eq .Theme "light"}}<button type="submit" class="theme-toggle" name="theme" value="dark" data-toggle-theme>Тёмная</button>
-{{- else}}<button type="submit" class="theme-toggle" name="theme" value="light" data-toggle-theme>Светлая</button>{{end}}
+{{if eq .Theme "light"}}<button type="submit" class="theme-toggle" name="theme" value="dark" data-toggle-theme>Dark</button>
+{{- else}}<button type="submit" class="theme-toggle" name="theme" value="light" data-toggle-theme>Light</button>{{end}}
 </form>{{end}}
 
 {{/* Плитка иконки карточки: фон — цвет карточки, встроенная иконка цветом по контрасту. */}}
@@ -11,7 +11,7 @@
 </span>{{end}}
 
 {{/* Главная без карточек: одинаково на десктопе и телефоне. */}}
-{{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую карточку</h2><p>Укажите название и ссылку, выберите иконку. Карточка появится здесь и будет открывать ссылку по нажатию.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Добавить карточку</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}
+{{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Add your first card</h2><p>Enter a name and a link, and choose an icon. The card will appear here and open the link when clicked.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Add card</a><a class="btn btn-secondary" href="/admin/import">Upload YAML</a></div></section>{{end}}
 
 {{/* Шапка страниц на телефоне, кроме главной: название и переключатель темы. */}}
 {{define "top-m"}}<header class="top-m"><a class="brand-m" href="/">Ductdash</a>{{template "theme-toggle" .}}</header>{{end}}
@@ -20,7 +20,7 @@
 {{define "chip"}}<span class="chip chip-{{statusClass .}}">{{ui (statusIcon .) 11}}{{statusWord .}}</span>{{end}}
 
 {{/* Мониторинг без проб. */}}
-{{define "status-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую пробу</h2><p>Проба проверяет адрес сервиса по расписанию и показывает здесь его статус. Пробы настраиваются в админке или загружаются из YAML.</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Добавить пробу</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}
+{{define "status-empty"}}<section class="empty"><h2 class="section-title">Add your first probe</h2><p>A probe checks a service's address on a schedule and shows its status here. Set up probes in the admin panel or load them from YAML.</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Add probe</a><a class="btn btn-secondary" href="/admin/import">Upload YAML</a></div></section>{{end}}
 
 {{/* Баннеры над таблицей проб. Тот же блок приходит по SSE событием banners. */}}
 {{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p><a href="{{.Link}}">{{.LinkText}}</a></div>
@@ -32,4 +32,4 @@
 {{/* Сколько осталось до окончания срока. */}}
 {{define "term"}}{{if .Warn}}<span class="term">{{ui "status-degraded" 11}}{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
 
-{{define "terms-note"}}<p class="muted no-margin">Сертификат и домен: сколько осталось до окончания. Предупреждения приходят за {{.CertDays}} и {{.DomainDays}} дней.</p>{{end}}
+{{define "terms-note"}}<p class="muted no-margin">Certificate and domain: time left until expiry. Warnings are sent {{.CertDays}} and {{.DomainDays}} days before, respectively.</p>{{end}}

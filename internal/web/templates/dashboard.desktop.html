@@ -1,8 +1,8 @@
-{{define "title"}}Главная{{end}}
+{{define "title"}}Homepage{{end}}
 
 {{define "content"}}{{with .Data -}}
-<header class="page-head"><div><h1 class="page-title">{{.Title}}</h1><p class="page-sub">{{if .Empty}}Здесь будут ваши ссылки{{else}}{{.Date}}{{end}}</p></div>
-<div class="actions">{{if not .Empty}}<a class="btn btn-secondary" href="/admin/cards">Изменить карточки</a>{{end}}</div></header>
+<header class="page-head"><div><h1 class="page-title">{{.Title}}</h1><p class="page-sub">{{if .Empty}}Your links will appear here{{else}}{{.Date}}{{end}}</p></div>
+<div class="actions">{{if not .Empty}}<a class="btn btn-secondary" href="/admin/cards">Edit cards</a>{{end}}</div></header>
 {{- if .Empty}}
 {{template "dashboard-empty"}}
 {{- else}}{{range .Sections}}

@@ -20,7 +20,7 @@ const domainsQuery = "SELECT domain, expires_at, source, checked_at, last_error 
 
 func scanDomains(rows *sql.Rows, err error) ([]Domain, error) {
 	if err != nil {
-		return nil, fmt.Errorf("чтение доменов: %w", err)
+		return nil, fmt.Errorf("reading domains: %w", err)
 	}
 	var out []Domain
 	if err := scanAll(rows, func() error {
@@ -33,7 +33,7 @@ func scanDomains(rows *sql.Rows, err error) ([]Domain, error) {
 		out = append(out, d)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение доменов: %w", err)
+		return nil, fmt.Errorf("reading domains: %w", err)
 	}
 	return out, nil
 }
@@ -49,7 +49,7 @@ func (s *Store) SaveDomain(ctx context.Context, d Domain) error {
 		ON CONFLICT (domain) DO UPDATE SET expires_at = excluded.expires_at, source = excluded.source,
 			checked_at = excluded.checked_at, last_error = excluded.last_error`,
 		d.Name, nullUnix(d.ExpiresAt), d.Source, nullUnix(d.CheckedAt), d.LastError); err != nil {
-		return fmt.Errorf("запись домена %s: %w", d.Name, err)
+		return fmt.Errorf("saving domain %s: %w", d.Name, err)
 	}
 	return nil
 }
@@ -57,7 +57,7 @@ func (s *Store) SaveDomain(ctx context.Context, d Domain) error {
 // DeleteDomain удаляет домен, который больше не нужен ни одной пробе.
 func (s *Store) DeleteDomain(ctx context.Context, name string) error {
 	if _, err := s.w.ExecContext(ctx, "DELETE FROM domains WHERE domain = ?", name); err != nil {
-		return fmt.Errorf("удаление домена %s: %w", name, err)
+		return fmt.Errorf("deleting domain %s: %w", name, err)
 	}
 	return nil
 }
@@ -81,7 +81,7 @@ type Expiry struct {
 func (a *AlertTx) CertExpiry(ctx context.Context) (map[int64]time.Time, error) {
 	rows, err := a.tx.QueryContext(ctx, "SELECT probe_id, cert_until FROM probe_state WHERE cert_until IS NOT NULL")
 	if err != nil {
-		return nil, fmt.Errorf("сроки сертификатов: %w", err)
+		return nil, fmt.Errorf("certificate expiry dates: %w", err)
 	}
 	out := map[int64]time.Time{}
 	if err := scanAll(rows, func() error {
@@ -90,7 +90,7 @@ func (a *AlertTx) CertExpiry(ctx context.Context) (map[int64]time.Time, error) {
 		out[id] = unix(until)
 		return err
 	}); err != nil {
-		return nil, fmt.Errorf("сроки сертификатов: %w", err)
+		return nil, fmt.Errorf("certificate expiry dates: %w", err)
 	}
 	return out, nil
 }
@@ -106,7 +106,7 @@ func (a *AlertTx) Warned(ctx context.Context, e Expiry, channelID int64) (bool, 
 	if err := a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM expiry_warnings
 		WHERE kind = ? AND subject = ? AND expires_at = ? AND channel_id = ? AND threshold <= ?)`,
 		e.Kind, e.Subject, e.ExpiresAt.Unix(), channelID, e.Threshold).Scan(&ok); err != nil {
-		return false, fmt.Errorf("чтение предупреждений о сроках: %w", err)
+		return false, fmt.Errorf("reading expiry warnings: %w", err)
 	}
 	return ok, nil
 }
@@ -116,7 +116,7 @@ func (a *AlertTx) MarkWarned(ctx context.Context, e Expiry, channelID int64, at 
 	if _, err := a.exec(ctx, `INSERT INTO expiry_warnings (kind, subject, expires_at, threshold, channel_id, sent_at)
 		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM notify_channels WHERE id = ?) ON CONFLICT DO NOTHING`,
 		e.Kind, e.Subject, e.ExpiresAt.Unix(), e.Threshold, channelID, at.Unix(), channelID); err != nil {
-		return fmt.Errorf("запись предупреждения о сроке: %w", err)
+		return fmt.Errorf("saving expiry warning: %w", err)
 	}
 	return nil
 }

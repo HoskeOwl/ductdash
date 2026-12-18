@@ -20,7 +20,7 @@ import (
 const maxBody = 64 << 10
 
 // errTooManyRedirects — цепочка редиректов длиннее max_redirects.
-var errTooManyRedirects = errors.New("слишком много редиректов")
+var errTooManyRedirects = errors.New("too many redirects")
 
 // Transports — общие на все HTTP-пробы транспорты: обычный и без проверки сертификата.
 type Transports struct {
@@ -107,7 +107,7 @@ func (p *HTTP) Check(ctx context.Context) Result {
 	r := Result{ProbeID: p.o.ProbeID, At: start}
 	req, err := http.NewRequestWithContext(ctx, p.o.Method, p.o.URL, nil)
 	if err != nil {
-		r.Err = "неверный адрес"
+		r.Err = "invalid address"
 		return finish(r, start, p.now(), 0)
 	}
 	req.Header.Set("User-Agent", "Ductdash")
@@ -140,9 +140,9 @@ func (p *HTTP) Check(ctx context.Context) Result {
 	end := p.now()
 	switch {
 	case !p.o.Codes.Match(resp.StatusCode):
-		r.Err = "код " + r.Code + " не входит в коды успеха"
+		r.Err = "code " + r.Code + " is not a success code"
 	case p.o.BodyContains != "" && !bytes.Contains(body, []byte(p.o.BodyContains)):
-		r.Err = fmt.Sprintf("в ответе нет текста «%s»", p.o.BodyContains)
+		r.Err = fmt.Sprintf("the response does not contain “%s”", p.o.BodyContains)
 	default:
 		r.OK = true
 	}
@@ -164,33 +164,33 @@ func describeErr(ctx context.Context, err error) string {
 	case errors.Is(err, errTooManyRedirects):
 		return errTooManyRedirects.Error()
 	case errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded):
-		return "таймаут"
+		return "timeout"
 	case errors.Is(err, context.Canceled):
-		return "проверка отменена"
+		return "check canceled"
 	case errors.Is(err, syscall.ECONNREFUSED):
-		return "соединение отклонено"
+		return "connection refused"
 	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return "соединение разорвано"
+		return "connection closed unexpectedly"
 	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
-		return "узел недоступен"
+		return "host unreachable"
 	case errors.As(err, &dnsErr):
-		return "имя не найдено в DNS"
+		return "name not found in DNS"
 	case errors.As(err, &hostErr):
-		return "ошибка TLS: сертификат выдан для другого имени"
+		return "TLS error: the certificate was issued for a different name"
 	case errors.As(err, &uaErr):
-		return "ошибка TLS: сертификат подписан неизвестным центром"
+		return "TLS error: the certificate is signed by an unknown authority"
 	case errors.As(err, &invErr):
 		if invErr.Reason == x509.Expired {
-			return "ошибка TLS: сертификат истёк"
+			return "TLS error: the certificate has expired"
 		}
-		return "ошибка TLS: сертификат недействителен"
+		return "TLS error: the certificate is invalid"
 	case errors.As(err, &certErr):
-		return "ошибка TLS: сертификат не прошёл проверку"
+		return "TLS error: the certificate failed verification"
 	case errors.As(err, &recErr):
-		return "ошибка TLS: сервер ответил не по TLS"
+		return "TLS error: the server did not respond over TLS"
 	case errors.As(err, &ue):
 		// В url.Error есть адрес запроса, его не показываем.
-		return "ошибка соединения: " + ue.Err.Error()
+		return "connection error: " + ue.Err.Error()
 	}
-	return "ошибка соединения: " + err.Error()
+	return "connection error: " + err.Error()
 }

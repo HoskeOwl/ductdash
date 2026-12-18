@@ -3,7 +3,6 @@ package dashboard
 
 import (
 	"html/template"
-	"strconv"
 	"strings"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 )
 
 // DefaultTitle — заголовок главной, если в настройках он пуст.
-const DefaultTitle = "Главная"
+const DefaultTitle = "Homepage"
 
 // defaultColor — цвет плитки, если у карточки он не задан.
 const defaultColor = "#d3d1e4"
@@ -23,7 +22,7 @@ const mobileOpenSections = 2
 // View — данные шаблона главной.
 type View struct {
 	Title    string
-	Date     string // «Четверг, 17 декабря» в поясе из настроек
+	Date     string // «Thursday, 17 December» в поясе из настроек
 	Sections []Section
 	Empty    bool // карточек нет совсем
 }
@@ -92,16 +91,8 @@ func NewCard(c config.Card, dir icons.Dir) Card {
 	return vc
 }
 
-var (
-	weekdays = [...]string{"Воскресенье", "Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота"}
-	months   = [...]string{"января", "февраля", "марта", "апреля", "мая", "июня",
-		"июля", "августа", "сентября", "октября", "ноября", "декабря"}
-)
+// FormatDate пишет дату: «Thursday, 17 December».
+func FormatDate(t time.Time) string { return t.Format("Monday, 2 January") }
 
-// FormatDate пишет дату по-русски: «Четверг, 17 декабря».
-func FormatDate(t time.Time) string {
-	return weekdays[t.Weekday()] + ", " + FormatDay(t)
-}
-
-// FormatDay пишет день и месяц: «17 декабря».
-func FormatDay(t time.Time) string { return strconv.Itoa(t.Day()) + " " + months[t.Month()-1] }
+// FormatDay пишет день и месяц: «17 December».
+func FormatDay(t time.Time) string { return t.Format("2 January") }

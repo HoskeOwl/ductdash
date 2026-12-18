@@ -44,8 +44,8 @@ func TestTelegramPayload(t *testing.T) {
 		want    []string
 		notWant string
 	}{
-		{"со звуком", Message{Title: "nas не отвечает", Text: "С 12:00 <b>"},
-			[]string{`\u003cb\u003enas не отвечает\u003c/b\u003e\nС 12:00 \u0026lt;b\u0026gt;`, `"chat_id": "987654321"`}, `"disable_notification": true`},
+		{"со звуком", Message{Title: "nas is down", Text: "Since 12:00 <b>"},
+			[]string{`\u003cb\u003enas is down\u003c/b\u003e\nSince 12:00 \u0026lt;b\u0026gt;`, `"chat_id": "987654321"`}, `"disable_notification": true`},
 		{"без звука", Message{Title: "nas", Text: "x", Silent: true}, []string{`"disable_notification": true`}, "\x00"},
 	}
 	for _, tt := range tests {
@@ -97,7 +97,7 @@ func TestNoTokenInErrors(t *testing.T) {
 		{"discord", "discord://AAExampleSecret_Token-42@123456789", netErr, ""},
 		{"webhook", "generic+https://example.com/AAExampleSecret_Token-42", netErr, ""},
 		{"slack", "slack://hook:AAExampleSecret_Token-42@webhook", netErr, ""},
-		{"нет переменной", "env:MISSING", netErr, "переменная окружения MISSING не задана"},
+		{"нет переменной", "env:MISSING", netErr, "environment variable MISSING is not set"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

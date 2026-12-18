@@ -111,7 +111,7 @@ func (s *Scheduler) Run(ctx context.Context, snap *config.Snapshot) {
 	s.start(snap, s.o.Jitter)
 	s.running.Store(true)
 	s.mu.Unlock()
-	s.o.Log.Info("планировщик запущен", "probes", len(snap.Probes))
+	s.o.Log.Info("scheduler started", "probes", len(snap.Probes))
 
 	<-ctx.Done()
 	s.mu.Lock()
@@ -149,7 +149,7 @@ func (s *Scheduler) Update(snap *config.Snapshot, sync func()) {
 	// Результат новой настройки ждут сразу, поэтому первый запуск почти без сдвига.
 	started := s.start(snap, func(d time.Duration) time.Duration { return s.o.Jitter(min(d, updateSpread)) })
 	if stopped+started > 0 {
-		s.o.Log.Info("настройки проб применены", "stopped", stopped, "started", started, "kept", len(s.tasks)-started)
+		s.o.Log.Info("probe settings applied", "stopped", stopped, "started", started, "kept", len(s.tasks)-started)
 	}
 }
 
@@ -163,7 +163,7 @@ func (s *Scheduler) start(snap *config.Snapshot, jitter func(time.Duration) time
 		pr, err := s.o.NewProber(p)
 		if err != nil {
 			// Настройки уже проверены при сохранении, сюда попадают только сбои окружения.
-			s.o.Log.Error("проба не запущена", "probe", p.Name, "id", p.ID, "err", err)
+			s.o.Log.Error("probe not started", "probe", p.Name, "id", p.ID, "err", err)
 			continue
 		}
 		sp := specOf(snap, p)

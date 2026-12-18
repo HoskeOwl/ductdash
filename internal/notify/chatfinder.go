@@ -33,10 +33,10 @@ func (e FinderError) Error() string { return string(e) }
 
 // Ошибки поиска чатов.
 const (
-	ErrBotToken   = FinderError("Telegram не принял токен. Проверьте его в @BotFather")
-	ErrBotWebhook = FinderError("У бота включён webhook, поэтому список сообщений недоступен. Отключите webhook или впишите id чата вручную")
-	ErrBotBusy    = FinderError("Сообщения этого бота уже читает другая программа. Остановите её на время поиска")
-	ErrBotNetwork = FinderError("Telegram не отвечает. Проверьте интернет на сервере, запрос повторится сам")
+	ErrBotToken   = FinderError("Telegram rejected the token. Check it in @BotFather")
+	ErrBotWebhook = FinderError("The bot has a webhook, so its messages cannot be listed. Disable the webhook or enter the chat ID manually")
+	ErrBotBusy    = FinderError("Another program is already reading this bot's messages. Stop it while you search")
+	ErrBotNetwork = FinderError("Telegram is not responding. Check the server's internet connection, the request will be retried automatically")
 )
 
 // Chat — чат, в котором бот видел сообщения.

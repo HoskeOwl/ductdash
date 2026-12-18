@@ -30,7 +30,7 @@
     var effective = theme === 'auto' ? systemTheme() : theme;
     document.querySelectorAll('[data-toggle-theme]').forEach(function (b) {
       b.value = effective === 'light' ? 'dark' : 'light';
-      b.textContent = effective === 'light' ? 'Тёмная' : 'Светлая';
+      b.textContent = effective === 'light' ? 'Dark' : 'Light';
     });
   }
 
@@ -181,6 +181,6 @@
     });
     var other = box.querySelector('input[name=codes]');
     if (other && other.value.trim()) list.push(other.value.trim());
-    box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'не выбраны';
+    box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'none selected';
   });
 })();

@@ -60,7 +60,7 @@ type AlertTx struct {
 func (s *Store) UpdateAlerts(ctx context.Context, fn func(*AlertTx) error) (changed bool, err error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
-		return false, fmt.Errorf("начало транзакции: %w", err)
+		return false, fmt.Errorf("starting transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	a := &AlertTx{tx: tx}
@@ -71,7 +71,7 @@ func (s *Store) UpdateAlerts(ctx context.Context, fn func(*AlertTx) error) (chan
 		return false, nil
 	}
 	if err := tx.Commit(); err != nil {
-		return false, fmt.Errorf("фиксация: %w", err)
+		return false, fmt.Errorf("commit: %w", err)
 	}
 	return true, nil
 }
@@ -109,7 +109,7 @@ func (a *AlertTx) OpenIncident(ctx context.Context, probeID int64) (*Incident, e
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("чтение инцидента пробы %d: %w", probeID, err)
+		return nil, fmt.Errorf("reading the incident of probe %d: %w", probeID, err)
 	}
 	in.StartedAt = unix(started)
 	return &in, nil
@@ -121,7 +121,7 @@ func (a *AlertTx) CreateIncident(ctx context.Context, in Incident) (*Incident, e
 		SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM probes WHERE id = ?)`,
 		in.ProbeID, in.Kind, in.StartedAt.Unix(), in.Cause, in.ProbeID)
 	if err != nil {
-		return nil, fmt.Errorf("создание инцидента пробы %d: %w", in.ProbeID, err)
+		return nil, fmt.Errorf("creating an incident for probe %d: %w", in.ProbeID, err)
 	}
 	if id == 0 {
 		return nil, nil
@@ -135,7 +135,7 @@ func (a *AlertTx) CreateIncident(ctx context.Context, in Incident) (*Incident, e
 func (a *AlertTx) EscalateIncident(ctx context.Context, id int64, at time.Time, cause string) error {
 	if _, err := a.exec(ctx, `UPDATE incidents SET kind = 'down', started_at = ?, cause = ? WHERE id = ?`,
 		at.Unix(), cause, id); err != nil {
-		return fmt.Errorf("обновление инцидента %d: %w", id, err)
+		return fmt.Errorf("updating incident %d: %w", id, err)
 	}
 	return nil
 }
@@ -143,7 +143,7 @@ func (a *AlertTx) EscalateIncident(ctx context.Context, id int64, at time.Time, 
 // CloseIncident закрывает инцидент.
 func (a *AlertTx) CloseIncident(ctx context.Context, id int64, at time.Time) error {
 	if _, err := a.exec(ctx, `UPDATE incidents SET ended_at = ? WHERE id = ? AND ended_at IS NULL`, at.Unix(), id); err != nil {
-		return fmt.Errorf("закрытие инцидента %d: %w", id, err)
+		return fmt.Errorf("closing incident %d: %w", id, err)
 	}
 	return nil
 }
@@ -153,7 +153,7 @@ func (a *AlertTx) Notified(ctx context.Context, incidentID int64) ([]Target, err
 	rows, err := a.tx.QueryContext(ctx, `SELECT DISTINCT group_id, channel_id FROM notifications
 		WHERE incident_id = ? AND kind IN ('down', 'degraded') ORDER BY group_id, channel_id`, incidentID)
 	if err != nil {
-		return nil, fmt.Errorf("чтение уведомлений инцидента %d: %w", incidentID, err)
+		return nil, fmt.Errorf("reading notifications of incident %d: %w", incidentID, err)
 	}
 	var out []Target
 	if err := scanAll(rows, func() error {
@@ -164,7 +164,7 @@ func (a *AlertTx) Notified(ctx context.Context, incidentID int64) ([]Target, err
 		out = append(out, t)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение уведомлений инцидента %d: %w", incidentID, err)
+		return nil, fmt.Errorf("reading notifications of incident %d: %w", incidentID, err)
 	}
 	return out, nil
 }
@@ -182,7 +182,7 @@ func (a *AlertTx) AddNotification(ctx context.Context, incidentID int64, kind st
 		ON CONFLICT (incident_id, kind, group_id, channel_id) DO NOTHING`,
 		incidentID, kind, t.GroupID, t.ChannelID, at.Unix(), until, t.GroupID, t.ChannelID)
 	if err != nil {
-		return 0, fmt.Errorf("запись уведомления: %w", err)
+		return 0, fmt.Errorf("saving notification: %w", err)
 	}
 	return id, nil
 }
@@ -191,20 +191,20 @@ func (a *AlertTx) AddNotification(ctx context.Context, incidentID int64, kind st
 func (a *AlertTx) Enqueue(ctx context.Context, t Target, m notify.Message, at time.Time, notificationIDs ...int64) error {
 	payload, err := json.Marshal(m)
 	if err != nil {
-		return fmt.Errorf("сообщение: %w", err)
+		return fmt.Errorf("message: %w", err)
 	}
 	id, err := a.insert(ctx, `INSERT INTO outbox (channel_id, group_id, payload, created_at, next_at)
 		SELECT ?, (SELECT id FROM notify_groups WHERE id = ?), ?, ?, ? WHERE EXISTS (SELECT 1 FROM notify_channels WHERE id = ?)`,
 		t.ChannelID, t.GroupID, string(payload), at.Unix(), at.Unix(), t.ChannelID)
 	if err != nil {
-		return fmt.Errorf("постановка в очередь: %w", err)
+		return fmt.Errorf("adding to the queue: %w", err)
 	}
 	if id == 0 {
 		return nil
 	}
 	for _, n := range notificationIDs {
 		if _, err := a.exec(ctx, `UPDATE notifications SET outbox_id = ?, deferred_until = NULL WHERE id = ?`, id, n); err != nil {
-			return fmt.Errorf("связь с очередью: %w", err)
+			return fmt.Errorf("linking to the queue: %w", err)
 		}
 	}
 	return nil
@@ -229,7 +229,7 @@ func (a *AlertTx) DueDeferred(ctx context.Context, now time.Time) ([]DeferredEve
 		FROM notifications n JOIN incidents i ON i.id = n.incident_id JOIN probes p ON p.id = i.probe_id
 		WHERE n.deferred_until <= ? ORDER BY n.group_id, n.channel_id, i.started_at, i.id, n.id`, now.Unix())
 	if err != nil {
-		return nil, fmt.Errorf("чтение отложенных уведомлений: %w", err)
+		return nil, fmt.Errorf("reading deferred notifications: %w", err)
 	}
 	var out []DeferredEvent
 	if err := scanAll(rows, func() error {
@@ -240,7 +240,7 @@ func (a *AlertTx) DueDeferred(ctx context.Context, now time.Time) ([]DeferredEve
 		out = append(out, e)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение отложенных уведомлений: %w", err)
+		return nil, fmt.Errorf("reading deferred notifications: %w", err)
 	}
 	return out, nil
 }
@@ -256,7 +256,7 @@ func (a *AlertTx) ReminderTargets(ctx context.Context) ([]ReminderTarget, error)
 		WHERE i.ended_at IS NULL AND i.kind = 'down' AND n.kind = 'down' AND n.deferred_until IS NULL
 		ORDER BY i.started_at, i.id, n.group_id, n.channel_id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение напоминаний: %w", err)
+		return nil, fmt.Errorf("reading reminders: %w", err)
 	}
 	var out []ReminderTarget
 	if err := scanAll(rows, func() error {
@@ -269,7 +269,7 @@ func (a *AlertTx) ReminderTargets(ctx context.Context) ([]ReminderTarget, error)
 		out = append(out, r)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение напоминаний: %w", err)
+		return nil, fmt.Errorf("reading reminders: %w", err)
 	}
 	return out, nil
 }
@@ -278,7 +278,7 @@ func (a *AlertTx) ReminderTargets(ctx context.Context) ([]ReminderTarget, error)
 func (a *AlertTx) MarkReminded(ctx context.Context, incidentID, channelID int64, at time.Time) error {
 	if _, err := a.exec(ctx, `UPDATE notifications SET reminded_at = ?
 		WHERE incident_id = ? AND channel_id = ? AND kind = 'down'`, at.Unix(), incidentID, channelID); err != nil {
-		return fmt.Errorf("запись напоминания: %w", err)
+		return fmt.Errorf("saving reminder: %w", err)
 	}
 	return nil
 }
@@ -321,7 +321,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 		FROM incidents i LEFT JOIN notifications n ON n.incident_id = i.id AND n.kind = 'down'
 		WHERE i.ended_at IS NULL AND i.kind = 'down' GROUP BY i.id ORDER BY i.started_at, i.id`)
 	if err != nil {
-		return nil, nil, fmt.Errorf("чтение открытых инцидентов: %w", err)
+		return nil, nil, fmt.Errorf("reading open incidents: %w", err)
 	}
 	var down []DownAlert
 	if err := scanAll(rows, func() error {
@@ -335,7 +335,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 		down = append(down, d)
 		return nil
 	}); err != nil {
-		return nil, nil, fmt.Errorf("чтение открытых инцидентов: %w", err)
+		return nil, nil, fmt.Errorf("reading open incidents: %w", err)
 	}
 
 	rows, err = s.r.QueryContext(ctx, `SELECT c.id, c.name, f.last_error, f.since, f.dropped,
@@ -343,7 +343,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 			(SELECT o.next_at FROM outbox o WHERE o.channel_id = c.id ORDER BY o.id LIMIT 1)
 		FROM channel_failures f JOIN notify_channels c ON c.id = f.channel_id ORDER BY c.name`)
 	if err != nil {
-		return nil, nil, fmt.Errorf("чтение сбоев доставки: %w", err)
+		return nil, nil, fmt.Errorf("reading delivery failures: %w", err)
 	}
 	var failed []ChannelAlert
 	if err := scanAll(rows, func() error {
@@ -357,7 +357,7 @@ func (s *Store) OpenAlerts(ctx context.Context) ([]DownAlert, []ChannelAlert, er
 		failed = append(failed, c)
 		return nil
 	}); err != nil {
-		return nil, nil, fmt.Errorf("чтение сбоев доставки: %w", err)
+		return nil, nil, fmt.Errorf("reading delivery failures: %w", err)
 	}
 	return down, failed, nil
 }

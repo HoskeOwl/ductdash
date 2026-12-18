@@ -85,7 +85,7 @@ func (h *Handler) sectionSave(w http.ResponseWriter, r *http.Request) {
 	}
 	name := f.Get("name")
 	if name == "" {
-		f.Fail("name", "название", "Введите название")
+		f.Fail("name", "name", "Enter a name")
 	} else {
 		_, err = h.update(r.Context(), func(s *config.Snapshot) error {
 			if id == 0 {
@@ -100,7 +100,7 @@ func (h *Handler) sectionSave(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 		if err != nil {
-			err = f.addValidation(err, map[string]label{"name": {"name", "название"}})
+			err = f.addValidation(err, map[string]label{"name": {"name", "name"}})
 		}
 	}
 	if err != nil {
@@ -131,12 +131,12 @@ func (h *Handler) sectionDeletePage(w http.ResponseWriter, r *http.Request) {
 		h.notFound(w, r)
 		return
 	}
-	text := "В нём нет карточек."
+	text := "It has no cards."
 	if n := len(s.Sections[i].Cards); n > 0 {
-		text = fmt.Sprintf("Вместе с ним удалятся карточки: %d. Пробы останутся в мониторинге.", n)
+		text = fmt.Sprintf("Its cards will be deleted too: %d. Probes will stay in monitoring.", n)
 	}
-	h.confirm(w, r, "admin/cards", Confirm{Title: "Удалить раздел " + s.Sections[i].Name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/sections/%d/delete", id), Button: "Удалить раздел", Back: "/admin/cards"})
+	h.confirm(w, r, "admin/cards", Confirm{Title: "Delete section " + s.Sections[i].Name + "?", Text: text,
+		Action: fmt.Sprintf("/admin/sections/%d/delete", id), Button: "Delete section", Back: "/admin/cards"})
 }
 
 func (h *Handler) sectionDelete(w http.ResponseWriter, r *http.Request) {
@@ -172,14 +172,14 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errStale) || errors.Is(err, errNotFound) {
 		v := h.cardsView()
-		v.Error = "Список изменился в другой вкладке. Здесь уже новый порядок, повторите действие."
+		v.Error = "The list was changed in another tab. The new order is shown here, try again."
 		h.invalid(w, r, pageCards, "admin/cards", v)
 		return
 	}
 	var ve config.ValidationError
 	if errors.As(err, &ve) {
 		v := h.cardsView()
-		v.Error = "В этом разделе уже есть карточка с таким названием."
+		v.Error = "This section already has a card with this name."
 		h.invalid(w, r, pageCards, "admin/cards", v)
 		return
 	}
@@ -190,16 +190,16 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
-var errStale = errors.New("список на странице устарел")
+var errStale = errors.New("the list on the page is out of date")
 
 func applyMove(s *config.Snapshot, move string) error {
 	p := strings.Split(move, "-")
 	if len(p) != 3 || (p[2] != "up" && p[2] != "down") {
-		return badRequest("Неверный запрос")
+		return badRequest("Invalid request")
 	}
 	id, err := strconv.ParseInt(p[1], 10, 64)
 	if err != nil {
-		return badRequest("Неверный запрос")
+		return badRequest("Invalid request")
 	}
 	d := 1
 	if p[2] == "up" {
@@ -224,7 +224,7 @@ func applyMove(s *config.Snapshot, move string) error {
 			cards[j], cards[k] = cards[k], cards[j]
 		}
 	default:
-		return badRequest("Неверный запрос")
+		return badRequest("Invalid request")
 	}
 	return nil
 }
@@ -245,7 +245,7 @@ func applyOrder(s *config.Snapshot, order string) error {
 		head, list, ok := strings.Cut(part, ":")
 		id, err := strconv.ParseInt(head, 10, 64)
 		if !ok || err != nil {
-			return badRequest("Неверный запрос")
+			return badRequest("Invalid request")
 		}
 		sec, ok := secs[id]
 		if !ok {
@@ -259,7 +259,7 @@ func applyOrder(s *config.Snapshot, order string) error {
 			}
 			cid, err := strconv.ParseInt(cs, 10, 64)
 			if err != nil {
-				return badRequest("Неверный запрос")
+				return badRequest("Invalid request")
 			}
 			c, ok := cards[cid]
 			if !ok {
@@ -309,29 +309,29 @@ type OwnIcon struct {
 
 // iconOrder и iconLabels — порядок и подписи сетки иконок, как на макете.
 var iconOrder = []struct{ name, label string }{
-	{"folder", "Папка"}, {"media", "Видео"}, {"photo", "Фото"}, {"music", "Музыка"}, {"book", "Книга"}, {"lock", "Замок"},
-	{"git", "Репозиторий"}, {"document", "Документ"}, {"home", "Дом"}, {"router", "Роутер"}, {"shield", "Щит"},
-	{"nas", "Хранилище"}, {"camera", "Камера"}, {"database", "База данных"}, {"server", "Сервер"}, {"globe", "Сайт"},
-	{"mail", "Почта"}, {"calendar", "Календарь"}, {"bookmark", "Закладка"},
+	{"folder", "Folder"}, {"media", "Video"}, {"photo", "Photos"}, {"music", "Music"}, {"book", "Book"}, {"lock", "Lock"},
+	{"git", "Repository"}, {"document", "Document"}, {"home", "Home"}, {"router", "Router"}, {"shield", "Shield"},
+	{"nas", "Storage"}, {"camera", "Camera"}, {"database", "Database"}, {"server", "Server"}, {"globe", "Website"},
+	{"mail", "Mail"}, {"calendar", "Calendar"}, {"bookmark", "Bookmark"},
 }
 
 var palette = []ColorChoice{
-	{"#a1dbff", "Голубой"}, {"#8fe9e0", "Бирюзовый"}, {"#cdeb8b", "Салатовый"}, {"#ffe08a", "Жёлтый"},
-	{"#ffd9b0", "Персиковый"}, {"#ffb3d9", "Розовый"}, {"#c3b5f8", "Лавандовый"}, {"#d3d1e4", "Серый"},
+	{"#a1dbff", "Sky blue"}, {"#8fe9e0", "Turquoise"}, {"#cdeb8b", "Lime"}, {"#ffe08a", "Yellow"},
+	{"#ffd9b0", "Peach"}, {"#ffb3d9", "Pink"}, {"#c3b5f8", "Lavender"}, {"#d3d1e4", "Gray"},
 }
 
 const defaultIcon = icons.BuiltinPrefix + icons.Fallback
 
 func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 	s := h.Config.Get()
-	v := CardFormView{ID: id, Title: "Новая карточка", Form: f, Sections: s.Sections, Colors: palette}
+	v := CardFormView{ID: id, Title: "New card", Form: f, Sections: s.Sections, Colors: palette}
 	if i, j, ok := findCard(s, id); ok {
 		c := s.Sections[i].Cards[j]
-		v.Title = "Карточка " + c.Name
+		v.Title = "Card " + c.Name
 		if icons.IsOwnName(c.Icon) {
 			own := &OwnIcon{Name: c.Icon, Missing: true}
 			if size, ok := h.Icons.Size(c.Icon); ok {
-				own.Missing, own.Size = false, fmt.Sprintf("%d КБ", max(1, (size+512)/1024))
+				own.Missing, own.Size = false, fmt.Sprintf("%d KB", max(1, (size+512)/1024))
 				own.URL = dashboard.NewCard(c, h.Icons).ImageURL
 			}
 			v.Own = own
@@ -352,7 +352,7 @@ func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 func (h *Handler) preview(f *Form) dashboard.Card {
 	c := config.Card{Name: f.Get("name"), Description: f.Get("description"), Color: strings.ToLower(f.Get("color")), Icon: f.Get("icon")}
 	if c.Name == "" {
-		c.Name = "Название"
+		c.Name = "Name"
 	}
 	if !icons.Valid(c.Icon) {
 		c.Icon = defaultIcon
@@ -399,7 +399,7 @@ func (h *Handler) cardForm(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, "admin/card_form", "admin/cards", h.cardFormView(id, f))
 }
 
-var cardFields = map[string]label{"name": {"name", "название"}, "url": {"url", "ссылка"}, "color": {"color", "цвет"}, "icon": {"file", "иконка"}}
+var cardFields = map[string]label{"name": {"name", "name"}, "url": {"url", "link"}, "color": {"color", "color"}, "icon": {"file", "icon"}}
 
 func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
@@ -415,7 +415,7 @@ func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	if !f.OK() {
 		if file != nil && f.Err("file") == "" {
 			// Браузер не даёт вернуть выбранный файл в форму.
-			f.Errors = append(f.Errors, FormError{Name: "file", Label: "иконка", Msg: "Выберите файл иконки ещё раз"})
+			f.Errors = append(f.Errors, FormError{Name: "file", Label: "icon", Msg: "Choose the icon file again"})
 		}
 		h.invalid(w, r, "admin/card_form", "admin/cards", h.cardFormView(id, f))
 		return
@@ -432,9 +432,9 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	ctx := r.Context()
 	card := config.Card{Name: f.Get("name"), URL: f.Get("url"), Description: f.Get("description"), Color: strings.ToLower(f.Get("color"))}
 	if card.Name == "" {
-		f.Fail("name", "название", "Введите название")
+		f.Fail("name", "name", "Enter a name")
 	}
-	checkLink(f, label{"url", "ссылка"})
+	checkLink(f, label{"url", "link"})
 	secID, _ := strconv.ParseInt(f.Get("section"), 10, 64)
 	newSection := f.Get("new_section")
 
@@ -472,7 +472,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 		var ue icons.UploadError
 		switch {
 		case errors.As(err, &ue):
-			f.Fail("file", "иконка", "%s", ue.Error())
+			f.Fail("file", "icon", "%s", ue.Error())
 		case err != nil:
 			return err
 		case f.OK():
@@ -516,9 +516,9 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	handle := func(err error) error {
 		if errors.Is(err, errNoSection) {
 			if len(h.Config.Get().Sections) == 0 {
-				f.Fail("new_section", "раздел", "Введите название раздела")
+				f.Fail("new_section", "section", "Enter a section name")
 			} else {
-				f.Fail("section", "раздел", "Выберите раздел")
+				f.Fail("section", "section", "Choose a section")
 			}
 			return nil
 		}
@@ -561,7 +561,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 		}
 		if _, err := h.update(ctx, func(s *config.Snapshot) error { return put(s, card) }); err != nil {
 			if rerr := h.Icons.Remove(name); rerr != nil {
-				h.Log.ErrorContext(ctx, "удаление иконки", "name", name, "err", rerr)
+				h.Log.ErrorContext(ctx, "deleting icon", "name", name, "err", rerr)
 			}
 			return handle(err)
 		}
@@ -578,7 +578,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	return nil
 }
 
-var errNoSection = errors.New("раздел не выбран")
+var errNoSection = errors.New("no section selected")
 
 func (h *Handler) cardDeletePage(w http.ResponseWriter, r *http.Request) {
 	id, _ := pathID(r)
@@ -591,16 +591,16 @@ func (h *Handler) cardDeletePage(w http.ResponseWriter, r *http.Request) {
 	c := s.Sections[i].Cards[j]
 	var text []string
 	if icons.IsOwnName(c.Icon) {
-		text = append(text, "Своя иконка карточки тоже удалится.")
+		text = append(text, "The card's custom icon will be deleted too.")
 	}
 	if slices.ContainsFunc(s.Probes, func(p config.Probe) bool { return p.Name == c.Name }) {
-		text = append(text, "Проба "+c.Name+" останется в мониторинге.")
+		text = append(text, "Probe "+c.Name+" will stay in monitoring.")
 	}
 	if len(text) == 0 {
-		text = append(text, "Карточка исчезнет с главной.")
+		text = append(text, "The card will disappear from the homepage.")
 	}
-	h.confirm(w, r, "admin/cards", Confirm{Title: "Удалить карточку " + c.Name + "?", Text: strings.Join(text, " "),
-		Action: fmt.Sprintf("/admin/cards/%d/delete", id), Button: "Удалить карточку", Back: fmt.Sprintf("/admin/cards/%d", id)})
+	h.confirm(w, r, "admin/cards", Confirm{Title: "Delete card " + c.Name + "?", Text: strings.Join(text, " "),
+		Action: fmt.Sprintf("/admin/cards/%d/delete", id), Button: "Delete card", Back: fmt.Sprintf("/admin/cards/%d", id)})
 }
 
 func (h *Handler) cardDelete(w http.ResponseWriter, r *http.Request) {
@@ -626,11 +626,11 @@ func checkLink(f *Form, l label) {
 	u, err := url.Parse(s)
 	switch {
 	case s == "":
-		f.Fail(l.name, l.text, "Введите адрес")
+		f.Fail(l.name, l.text, "Enter an address")
 	case !strings.HasPrefix(strings.ToLower(s), "http://") && !strings.HasPrefix(strings.ToLower(s), "https://"):
-		f.Fail(l.name, l.text, "Добавьте http:// или https:// в начало")
+		f.Fail(l.name, l.text, "Add http:// or https:// at the beginning")
 	case err != nil || u.Host == "":
-		f.Fail(l.name, l.text, "Нужен адрес вида https://example.com")
+		f.Fail(l.name, l.text, "Enter an address like https://example.com")
 	}
 }
 
@@ -662,7 +662,7 @@ func readUpload(w http.ResponseWriter, r *http.Request) (*Form, *upload, error) 
 
 func readMultipart(w http.ResponseWriter, r *http.Request, limit int64) (*Form, *upload, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
-	bad := badRequest("Не удалось прочитать форму")
+	bad := badRequest("Could not read the form")
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		if err := r.ParseForm(); err != nil {
 			return nil, nil, bad

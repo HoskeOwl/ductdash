@@ -133,9 +133,9 @@ func TestExpires(t *testing.T) {
 		{"good.com", "2027-03-04", SourceRDAP, ""},
 		{"good.ru", "2027-05-06", SourceWHOIS, ""},
 		{"nodate.org", "2027-07-08", SourceWHOIS, ""},
-		{"gone.com", "", SourceRDAP, "не найден"},
-		{"limited.org", "", SourceWHOIS, "код 429"},
-		{"old.su", "", SourceWHOIS, "у зоны нет сервера"},
+		{"gone.com", "", SourceRDAP, "not found"},
+		{"limited.org", "", SourceWHOIS, "status 429"},
+		{"old.su", "", SourceWHOIS, "the zone has no server"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.domain, func(t *testing.T) {

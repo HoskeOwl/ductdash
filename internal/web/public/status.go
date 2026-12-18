@@ -72,11 +72,11 @@ func BuildStatus(probes []state.ProbeView, row func(state.ProbeView) Row) Status
 	return v
 }
 
-// Summary — строка под заголовком: «13 проб: 9 работают, 2 требуют внимания, 1 на паузе, 1 ещё не проверена».
+// Summary — строка под заголовком: «13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet».
 // Нулевые части не показываются.
 func Summary(probes []state.ProbeView) string {
 	if len(probes) == 0 {
-		return "Проб пока нет"
+		return "No probes yet"
 	}
 	var up, attention, paused, unknown int
 	for _, p := range probes {
@@ -93,47 +93,40 @@ func Summary(probes []state.ProbeView) string {
 	}
 	var parts []string
 	if up > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", up, Plural(up, "работает", "работают", "работают")))
+		parts = append(parts, fmt.Sprintf("%d up", up))
 	}
 	if attention > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", attention, Plural(attention, "требует внимания", "требуют внимания", "требуют внимания")))
+		parts = append(parts, fmt.Sprintf("%d %s", attention, Plural(attention, "needs attention", "need attention")))
 	}
 	if paused > 0 {
-		parts = append(parts, fmt.Sprintf("%d на паузе", paused))
+		parts = append(parts, fmt.Sprintf("%d paused", paused))
 	}
 	if unknown > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", unknown, Plural(unknown, "ещё не проверена", "ещё не проверены", "ещё не проверены")))
+		parts = append(parts, fmt.Sprintf("%d not checked yet", unknown))
 	}
 	n := len(probes)
-	return fmt.Sprintf("%d %s: %s", n, Plural(n, "проба", "пробы", "проб"), strings.Join(parts, ", "))
+	return fmt.Sprintf("%d %s: %s", n, Plural(n, "probe", "probes"), strings.Join(parts, ", "))
 }
 
-// Plural выбирает форму слова для числа: 1 проба, 2 пробы, 5 проб.
-func Plural(n int, one, few, many string) string {
-	n %= 100
-	if n >= 11 && n <= 14 {
-		return many
-	}
-	switch n % 10 {
-	case 1:
+// Plural выбирает форму слова для числа: 1 probe, 2 probes.
+func Plural(n int, one, many string) string {
+	if n == 1 {
 		return one
-	case 2, 3, 4:
-		return few
 	}
 	return many
 }
 
-// FormatLatency — время отклика: «38 мс», «1,9 с», «12 с».
+// FormatLatency — время отклика: «38 ms», «1.9 s», «12 s».
 func FormatLatency(d time.Duration) string {
 	ms := d.Milliseconds()
 	switch {
 	case ms < 1000:
-		return strconv.FormatInt(ms, 10) + " мс"
+		return strconv.FormatInt(ms, 10) + " ms"
 	case ms < 10000:
 		s := strconv.FormatFloat(float64(ms)/1000, 'f', 1, 64)
-		return strings.Replace(strings.TrimSuffix(s, ".0"), ".", ",", 1) + " с"
+		return strings.TrimSuffix(s, ".0") + " s"
 	}
-	return strconv.FormatInt((ms+500)/1000, 10) + " с"
+	return strconv.FormatInt((ms+500)/1000, 10) + " s"
 }
 
 // Status — страница мониторинга.
@@ -158,7 +151,7 @@ func (h *Handler) ProbeRow(w http.ResponseWriter, r *http.Request) {
 	}
 	html, err := h.Render.Fragment(r, "status", "probe-row", h.row(r.Context(), p))
 	if err != nil {
-		http.Error(w, "Внутренняя ошибка", http.StatusInternalServerError)
+		http.Error(w, "Internal error", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

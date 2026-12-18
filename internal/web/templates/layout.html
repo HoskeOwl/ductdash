@@ -1,5 +1,5 @@
 {{define "layout"}}<!doctype html>
-<html lang="ru" data-theme="{{.Theme}}" data-view="{{.View}}"{{if .ViewGuess}} data-view-guess{{end}}>
+<html lang="en" data-theme="{{.Theme}}" data-view="{{.View}}"{{if .ViewGuess}} data-view-guess{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +22,7 @@
 <div id="content" class="content-m">
 {{template "content" .}}
 </div>
-<a class="view-link" href="?view=desktop" hx-boost="false">Полная версия</a>
+<a class="view-link" href="?view=desktop" hx-boost="false">Full version</a>
 {{template "nav-mobile" .}}
 </div>
 {{- else}}

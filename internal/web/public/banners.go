@@ -41,8 +41,8 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		if !ok {
 			continue
 		}
-		b := Banner{Kind: "down", Title: p.Name + " не отвечает " + DownFor(now.Sub(d.StartedAt)) + ".",
-			Link: fmt.Sprintf("/probes/%d", p.ID), LinkText: "Открыть пробу"}
+		b := Banner{Kind: "down", Title: p.Name + " has been down for " + DownFor(now.Sub(d.StartedAt)) + ".",
+			Link: fmt.Sprintf("/probes/%d", p.ID), LinkText: "Open probe"}
 		fails := failsInRow(p.FailThreshold)
 		if d.Cause != "" {
 			b.Text = capitalize(d.Cause) + ", " + fails + "."
@@ -51,23 +51,23 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		}
 		switch {
 		case d.NotifiedAt != nil:
-			b.Text += " Уведомления ушли " + At(*d.NotifiedAt, now, loc) + "."
+			b.Text += " Notifications sent " + At(*d.NotifiedAt, now, loc) + "."
 		case d.DeferredUntil != nil:
-			b.Text += " Тихие часы, сводка придёт " + At(*d.DeferredUntil, now, loc) + "."
+			b.Text += " Quiet hours, a digest will be sent " + At(*d.DeferredUntil, now, loc) + "."
 		}
 		out = append(out, b)
 	}
 	for _, c := range failed {
-		b := Banner{Kind: "degraded", Title: undelivered(c.Queued + c.Dropped), Link: "/admin", LinkText: "Подробнее"}
-		b.Text = "Канал «" + c.Channel + "»"
+		b := Banner{Kind: "degraded", Title: undelivered(c.Queued + c.Dropped), Link: "/admin", LinkText: "Details"}
+		b.Text = "Channel “" + c.Channel + "”"
 		if c.Queued > 0 && c.NextAt != nil {
-			b.Text += ", следующая попытка " + At(*c.NextAt, now, loc)
+			b.Text += ": next attempt " + At(*c.NextAt, now, loc)
 		} else {
-			b.Text += " не работает, сбой начался " + At(c.Since, now, loc)
+			b.Text += " is not working, the failure started " + At(c.Since, now, loc)
 		}
 		b.Text += "."
 		if c.Dropped > 0 {
-			b.Text += fmt.Sprintf(" Удалено после суток попыток: %d.", c.Dropped)
+			b.Text += fmt.Sprintf(" Dropped after a day of attempts: %d.", c.Dropped)
 		}
 		out = append(out, b)
 	}
@@ -76,45 +76,45 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 
 func undelivered(n int) string {
 	if n == 1 {
-		return "Одно уведомление не доставлено."
+		return "One notification was not delivered."
 	}
-	return fmt.Sprintf("%d %s.", n, Plural(n, "уведомление не доставлено", "уведомления не доставлены", "уведомлений не доставлено"))
+	return fmt.Sprintf("%d notifications were not delivered.", n)
 }
 
-// failsInRow — «три неудачи подряд».
+// failsInRow — «three failures in a row».
 func failsInRow(n int) string {
 	if n <= 1 {
-		return "одна неудача"
+		return "one failure"
 	}
 	num := fmt.Sprint(n)
-	if words := []string{"две", "три", "четыре", "пять"}; n-2 < len(words) {
+	if words := []string{"two", "three", "four", "five"}; n-2 < len(words) {
 		num = words[n-2]
 	}
-	return num + " " + Plural(n, "неудача", "неудачи", "неудач") + " подряд"
+	return num + " failures in a row"
 }
 
-// DownFor — «3 минуты», «2 часа», «5 дней».
+// DownFor — «3 minutes», «2 hours», «5 days».
 func DownFor(d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
-		return "меньше минуты"
+		return "less than a minute"
 	case m < 60:
-		return fmt.Sprintf("%d %s", m, Plural(m, "минуту", "минуты", "минут"))
+		return fmt.Sprintf("%d %s", m, Plural(m, "minute", "minutes"))
 	case m < 48*60:
-		return fmt.Sprintf("%d %s", m/60, Plural(m/60, "час", "часа", "часов"))
+		return fmt.Sprintf("%d %s", m/60, Plural(m/60, "hour", "hours"))
 	}
 	days := m / (24 * 60)
-	return fmt.Sprintf("%d %s", days, Plural(days, "день", "дня", "дней"))
+	return fmt.Sprintf("%d %s", days, Plural(days, "day", "days"))
 }
 
-// At — «в 14:29», а для другого дня «17.12 в 14:29».
+// At — «at 14:29», а для другого дня «on 17 Dec at 14:29».
 func At(t, now time.Time, loc *time.Location) string {
 	t = t.In(loc)
-	if t.Format("02.01.2006") == now.In(loc).Format("02.01.2006") {
-		return t.Format("в 15:04")
+	if t.Format(time.DateOnly) == now.In(loc).Format(time.DateOnly) {
+		return "at " + t.Format("15:04")
 	}
-	return t.Format("02.01 в 15:04")
+	return "on " + t.Format("2 Jan") + " at " + t.Format("15:04")
 }
 
 func capitalize(s string) string {
@@ -130,7 +130,7 @@ func (h *Handler) banners(ctx context.Context) []Banner {
 	down, failed, err := h.Alerts.OpenAlerts(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
-			h.Log.LogAttrs(ctx, slog.LevelError, "баннеры мониторинга", slog.Any("err", err))
+			h.Log.LogAttrs(ctx, slog.LevelError, "monitoring banners", slog.Any("err", err))
 		}
 		return nil
 	}

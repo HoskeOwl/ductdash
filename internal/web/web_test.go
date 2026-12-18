@@ -139,14 +139,14 @@ func TestDashboard(t *testing.T) {
 		{
 			name: "десктоп, тема из настроек",
 			want: []string{`data-theme="dark"`, `data-view="desktop"`, "data-view-guess", `class="grid"`,
-				"Четверг, 17 декабря", `<a class="cover" href="https://example.com" target="_blank" rel="noopener">Nextcloud</a>`,
-				`style="background: #a1dbff; color: #17172b"`, `aria-pressed="true">Тёмная`},
-			notWant: []string{"<details", "требуют внимания"},
+				"Thursday, 17 December", `<a class="cover" href="https://example.com" target="_blank" rel="noopener">Nextcloud</a>`,
+				`style="background: #a1dbff; color: #17172b"`, `aria-pressed="true">Dark`},
+			notWant: []string{"<details", "need attention"},
 		},
 		{
 			name:    "cookie hw_theme и hw_view",
 			hdr:     map[string]string{"Cookie": "hw_theme=light; hw_view=mobile"},
-			want:    []string{`data-theme="light"`, `data-view="mobile"`, `<details class="group-m" open>`, `class="tabbar"`, `value="dark" data-toggle-theme>Тёмная`},
+			want:    []string{`data-theme="light"`, `data-view="mobile"`, `<details class="group-m" open>`, `class="tabbar"`, `value="dark" data-toggle-theme>Dark`},
 			notWant: []string{"data-view-guess", `class="grid"`},
 		},
 		{
@@ -173,7 +173,7 @@ func TestDashboard(t *testing.T) {
 		{
 			name:    "htmx получает только содержимое",
 			hdr:     map[string]string{"HX-Request": "true"},
-			want:    []string{"<title>Главная</title>", `class="grid"`, `hx-swap-oob="true"`},
+			want:    []string{"<title>Homepage</title>", `class="grid"`, `hx-swap-oob="true"`},
 			notWant: []string{"<html", "<head>"},
 		},
 		{
@@ -212,7 +212,7 @@ func TestDashboardEmpty(t *testing.T) {
 	srv, _ := newServer(t, false, "")
 	for _, view := range []string{"desktop", "mobile"} {
 		_, body := get(t, srv.URL+"/", map[string]string{"Cookie": "hw_view=" + view})
-		for _, w := range []string{"Добавьте первую карточку", `href="/admin/cards/new"`, "Загрузить YAML", `data-theme="auto"`} {
+		for _, w := range []string{"Add your first card", `href="/admin/cards/new"`, "Upload YAML", `data-theme="auto"`} {
 			if !strings.Contains(body, w) {
 				t.Errorf("%s: нет %q", view, w)
 			}
@@ -333,7 +333,7 @@ func TestStaticAndIcons(t *testing.T) {
 		t.Errorf("заголовки SVG: %v", resp.Header)
 	}
 	_, body := get(t, srv.URL+"/nope", nil)
-	if !strings.Contains(body, "Страница не найдена") {
+	if !strings.Contains(body, "Page not found") {
 		t.Error("404 без страницы")
 	}
 }
@@ -345,7 +345,7 @@ func TestHealthz(t *testing.T) {
 		body   string
 	}{
 		{nil, http.StatusOK, `"ok"`},
-		{errors.New("disk I/O error"), http.StatusServiceUnavailable, "база недоступна"},
+		{errors.New("disk I/O error"), http.StatusServiceUnavailable, "database unavailable"},
 	}
 	for _, tt := range tests {
 		rec := httptest.NewRecorder()

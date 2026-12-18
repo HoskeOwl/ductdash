@@ -42,7 +42,7 @@ type ImportView struct {
 	Invalid []string // ошибки в значениях: применить нельзя
 	Changes []ChangeRow
 	Preview bool
-	Button  string // «Применить 4 изменения»
+	Button  string // «Apply 4 changes»
 	Warning string // что перезапишется и удалится; пусто — только добавления
 }
 
@@ -50,26 +50,26 @@ type ImportView struct {
 type ChangeRow struct{ Op, Word, What, Detail string }
 
 var (
-	opWords = map[string]string{"add": "Добавится", "change": "Изменится", "remove": "Удалится"}
-	kinds   = map[string]string{"раздел": "Раздел", "карточка": "Карточка", "проба": "Проба", "канал": "Канал", "группа": "Группа"}
-	setting = map[string]string{"title": "Заголовок главной", "timezone": "Часовой пояс"}
+	opWords = map[string]string{"add": "Will be added", "change": "Will change", "remove": "Will be deleted"}
+	kinds   = map[string]string{"section": "Section", "card": "Card", "probe": "Probe", "channel": "Channel", "group": "Group"}
+	setting = map[string]string{"title": "Homepage title", "timezone": "Time zone"}
 )
 
 func changeRow(c yamlio.Change) ChangeRow {
 	row := ChangeRow{Op: c.Op, Word: opWords[c.Op], Detail: c.Detail}
 	switch {
-	case c.Kind == "настройка":
+	case c.Kind == "setting":
 		row.What = setting[c.Name]
-	case c.Kind == "карточка":
+	case c.Kind == "card":
 		_, name, _ := strings.Cut(c.Name, " / ")
-		row.What = "Карточка " + name
+		row.What = "Card " + name
 		if c.Op == "change" {
-			row.What = "Карточка " + c.Name
+			row.What = "Card " + c.Name
 		}
-	case c.Kind == "проба":
-		row.What = "Проба " + c.Name
+	case c.Kind == "probe":
+		row.What = "Probe " + c.Name
 	default:
-		row.What = kinds[c.Kind] + " «" + c.Name + "»"
+		row.What = kinds[c.Kind] + " “" + c.Name + "”"
 	}
 	return row
 }
@@ -77,7 +77,7 @@ func changeRow(c yamlio.Change) ChangeRow {
 func (h *Handler) importPage(w http.ResponseWriter, r *http.Request) {
 	v := ImportView{Mode: string(yamlio.ModeReplace)}
 	if r.URL.Query().Get("done") != "" {
-		v.Notice = &Notice{Kind: "up", Title: "Настройки применены.", Text: "Пробы уже работают по-новому."}
+		v.Notice = &Notice{Kind: "up", Title: "Settings applied.", Text: "Probes are already using the new settings."}
 	}
 	h.Render.Render(w, r, http.StatusOK, pageImport, "admin/import", v)
 }
@@ -107,22 +107,22 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	data, ok := h.imports.get(ref)
 	switch {
 	case file != nil && file.tooBig:
-		bad("Файл больше 1 МБ")
+		bad("The file is larger than 1 MB")
 		return
 	case file != nil:
 		doc, err := yamlio.Decode(bytes.NewReader(file.data))
 		if err != nil {
-			bad("Файл не прочитан. " + upperFirst(err.Error()))
+			bad("Could not read the file. " + upperFirst(err.Error()))
 			return
 		}
 		h.imports.drop(ref)
 		data = &importData{name: filepath.Base(file.name), doc: doc}
 		ref = h.imports.put(data)
 	case !ok && ref != "":
-		bad("Загруженный файл уже забыт. Выберите его ещё раз")
+		bad("The uploaded file is no longer available. Choose it again")
 		return
 	case !ok:
-		bad("Выберите файл YAML")
+		bad("Choose a YAML file")
 		return
 	}
 
@@ -151,7 +151,7 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 			seeOther(w, r, "/admin/import?done=1")
 			return
 		case errors.Is(err, errStale):
-			v.Notice = &Notice{Kind: "degraded", Title: "Настройки изменились, пока вы смотрели.", Text: "Проверьте новую разницу и примените ещё раз."}
+			v.Notice = &Notice{Kind: "degraded", Title: "The settings changed while you were reviewing.", Text: "Check the new changes and apply again."}
 		case !errors.As(err, &ve):
 			h.fail(w, r, err)
 			return
@@ -167,7 +167,7 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Warning = overwritten(diff)
 	n := len(v.Changes)
-	v.Button = fmt.Sprintf("Применить %d %s", n, public.Plural(n, "изменение", "изменения", "изменений"))
+	v.Button = fmt.Sprintf("Apply %d %s", n, public.Plural(n, "change", "changes"))
 	var ve config.ValidationError
 	if errors.As(config.Validate(next), &ve) {
 		for _, e := range ve {
@@ -183,21 +183,21 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 // lostLimit — сколько названий перечислять в предупреждении, остальные считаются.
 const lostLimit = 5
 
-// overwritten описывает, что импорт перезапишет и удалит: «Перезапишется: Проба NAS. Удалится: Карточка Почта.»
+// overwritten описывает, что импорт перезапишет и удалит: «Will be overwritten: probe NAS. Will be deleted: card Mail.»
 func overwritten(diff []yamlio.Change) string {
 	names := map[string][]string{}
 	for _, c := range diff {
 		names[c.Op] = append(names[c.Op], lowerFirst(changeRow(c).What))
 	}
 	var out []string
-	for _, x := range []struct{ op, word string }{{"change", "Перезапишется"}, {"remove", "Удалится"}} {
+	for _, x := range []struct{ op, word string }{{"change", "Will be overwritten"}, {"remove", "Will be deleted"}} {
 		list := names[x.op]
 		if len(list) == 0 {
 			continue
 		}
 		more := ""
 		if n := len(list) - lostLimit; n > 1 {
-			list, more = list[:lostLimit], fmt.Sprintf(" и ещё %d", n)
+			list, more = list[:lostLimit], fmt.Sprintf(" and %d more", n)
 		}
 		out = append(out, x.word+": "+strings.Join(list, ", ")+more+".")
 	}
@@ -212,8 +212,8 @@ func lowerFirst(s string) string {
 }
 
 func (h *Handler) confirmImport(w http.ResponseWriter, r *http.Request, lost string, hidden []HiddenField) {
-	c := Confirm{Title: "Перезаписать настройки?", Text: lost + " Прежние значения не сохранятся.",
-		Action: "/admin/import", Button: "Перезаписать", Back: "/admin/import", Hidden: hidden}
+	c := Confirm{Title: "Overwrite settings?", Text: lost + " The previous values will not be kept.",
+		Action: "/admin/import", Button: "Overwrite", Back: "/admin/import", Hidden: hidden}
 	h.confirmOver(w, r, "admin/import", c)
 }
 
@@ -237,12 +237,12 @@ func attachment(w http.ResponseWriter, contentType, name string) {
 func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp(h.TempDir, "ductdash-backup-")
 	if err != nil {
-		h.fail(w, r, fmt.Errorf("бэкап: %w", err))
+		h.fail(w, r, fmt.Errorf("backup: %w", err))
 		return
 	}
 	defer func() {
 		if err := os.RemoveAll(dir); err != nil {
-			h.Log.Error("удаление временной копии базы", "err", err)
+			h.Log.Error("deleting the temporary database copy", "err", err)
 		}
 	}()
 	db := filepath.Join(dir, store.FileName)
@@ -256,7 +256,7 @@ func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 	attachment(w, "application/zip", "ductdash-"+now.Format("2006-01-02-1504")+".zip")
 	if err := backup.WriteZip(w, db, h.Icons, now); err != nil && r.Context().Err() == nil {
 		// Заголовки уже отправлены: обрываем соединение, чтобы браузер не принял неполный архив.
-		h.Log.ErrorContext(r.Context(), "бэкап", "err", err)
+		h.Log.ErrorContext(r.Context(), "backup", "err", err)
 		panic(http.ErrAbortHandler)
 	}
 }

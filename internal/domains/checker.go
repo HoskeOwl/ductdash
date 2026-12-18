@@ -62,7 +62,7 @@ func (c *Checker) Wake() {
 func (c *Checker) Run(ctx context.Context) {
 	for {
 		if err := c.Check(ctx); err != nil && ctx.Err() == nil {
-			c.o.Log.Error("проверка доменов", "err", err)
+			c.o.Log.Error("checking domains", "err", err)
 		}
 		t := c.o.Clock.NewTimer(pollEvery)
 		select {
@@ -125,10 +125,10 @@ func (c *Checker) Check(ctx context.Context) error {
 			if err != nil {
 				// Прежняя дата остаётся: сбой реестра не отменяет известный срок.
 				d.LastError = err.Error()
-				c.o.Log.Warn("срок домена не получен", "domain", d.Name, "err", err)
+				c.o.Log.Warn("domain expiry not retrieved", "domain", d.Name, "err", err)
 			} else {
 				d.ExpiresAt, d.Source = &until, source
-				c.o.Log.Info("срок домена", "domain", d.Name, "until", until.Format(time.DateOnly), "source", source)
+				c.o.Log.Info("domain expiry", "domain", d.Name, "until", until.Format(time.DateOnly), "source", source)
 			}
 		}
 		if err := c.o.Store.SaveDomain(ctx, d); err != nil {
@@ -136,7 +136,7 @@ func (c *Checker) Check(ctx context.Context) error {
 		}
 	}
 	if bootErr != nil {
-		c.o.Log.Warn("сроки доменов не обновлены", "err", bootErr)
+		c.o.Log.Warn("domain expiry dates not updated", "err", bootErr)
 	}
 	return nil
 }

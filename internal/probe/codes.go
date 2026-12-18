@@ -22,12 +22,12 @@ type HTTPCodes struct {
 func ParseHTTPCodes(s string) (HTTPCodes, error) {
 	var c HTTPCodes
 	if strings.TrimSpace(s) == "" {
-		return c, fmt.Errorf("коды не заданы")
+		return c, fmt.Errorf("no codes specified")
 	}
 	for _, part := range strings.Split(s, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
-			return HTTPCodes{}, fmt.Errorf("пустой элемент в списке кодов")
+			return HTTPCodes{}, fmt.Errorf("empty item in the code list")
 		}
 		if part == AnyCode {
 			c.any = true
@@ -44,7 +44,7 @@ func ParseHTTPCodes(s string) (HTTPCodes, error) {
 				return HTTPCodes{}, err
 			}
 			if a > b {
-				return HTTPCodes{}, fmt.Errorf("в диапазоне %d-%d начало больше конца", a, b)
+				return HTTPCodes{}, fmt.Errorf("in the range %d-%d the start is greater than the end", a, b)
 			}
 		}
 		c.ranges = append(c.ranges, [2]int{a, b})
@@ -55,10 +55,10 @@ func ParseHTTPCodes(s string) (HTTPCodes, error) {
 func parseHTTPCode(s string) (int, error) {
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return 0, fmt.Errorf("%q — не код HTTP: нужны три цифры", s)
+		return 0, fmt.Errorf("%q is not an HTTP code: it must have three digits", s)
 	}
 	if n < 100 || n > 599 || len(s) != 3 {
-		return 0, fmt.Errorf("код бывает от 100 до 599. Исправьте %s", s)
+		return 0, fmt.Errorf("codes range from 100 to 599. Fix %s", s)
 	}
 	return n, nil
 }
@@ -121,7 +121,7 @@ type GRPCCodes struct {
 func ParseGRPCCodes(names []string) (GRPCCodes, error) {
 	c := GRPCCodes{set: map[codes.Code]bool{}}
 	if len(names) == 0 {
-		return c, fmt.Errorf("коды не заданы")
+		return c, fmt.Errorf("no codes specified")
 	}
 next:
 	for _, n := range names {
@@ -136,7 +136,7 @@ next:
 				continue next
 			}
 		}
-		return GRPCCodes{}, fmt.Errorf("%q — не код gRPC", n)
+		return GRPCCodes{}, fmt.Errorf("%q is not a gRPC code", n)
 	}
 	return c, nil
 }

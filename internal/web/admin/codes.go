@@ -23,10 +23,10 @@ var httpClasses = []struct {
 	value, name string
 	codes       []int
 }{
-	{"200-299", "Все 2xx", []int{200, 201, 202, 204, 206}},
-	{"300-399", "Все 3xx", []int{301, 302, 303, 304, 307, 308}},
-	{"400-499", "Все 4xx", []int{400, 401, 403, 404, 405, 429}},
-	{"500-599", "Все 5xx", []int{500, 501, 502, 503, 504}},
+	{"200-299", "All 2xx", []int{200, 201, 202, 204, 206}},
+	{"300-399", "All 3xx", []int{301, 302, 303, 304, 307, 308}},
+	{"400-499", "All 4xx", []int{400, 401, 403, 404, 405, 429}},
+	{"500-599", "All 5xx", []int{500, 501, 502, 503, 504}},
 }
 
 // splitCodes раскладывает строку кодов на галочки и остаток для поля «Другие коды».
@@ -92,12 +92,12 @@ func codeClasses(f *Form) []CodeClass {
 func codesNow(f *Form) string {
 	if f.Get("type") == config.ProbeGRPC {
 		if f.On("any_grpc") {
-			return "все коды"
+			return "all codes"
 		}
 		return strings.Join(f.Values["grpc_codes"], ", ")
 	}
 	if f.On("any_code") {
-		return "любой код"
+		return "any code"
 	}
 	return strings.ReplaceAll(joinCodes(f), ",", ", ")
 }
@@ -116,7 +116,7 @@ func parseDomain(f *Form) string {
 	case domainCustom:
 		d := strings.ToLower(f.Get("domain"))
 		if !strings.Contains(d, ".") || strings.ContainsAny(d, "/:@ ?#") {
-			f.Fail("domain", "домен", "Нужно имя вида example.com")
+			f.Fail("domain", "domain", "Enter a name like example.com")
 		}
 		return d
 	}

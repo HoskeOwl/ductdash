@@ -139,18 +139,18 @@ func assetFS(devDir string) (tmpl, static fs.FS, err error) {
 	if devDir == "" {
 		tmpl, err = fs.Sub(assets, "templates")
 		if err != nil {
-			return nil, nil, fmt.Errorf("шаблоны: %w", err)
+			return nil, nil, fmt.Errorf("templates: %w", err)
 		}
 		static, err = fs.Sub(assets, "static")
 		if err != nil {
-			return nil, nil, fmt.Errorf("статика: %w", err)
+			return nil, nil, fmt.Errorf("static files: %w", err)
 		}
 		return tmpl, static, nil
 	}
 	base := filepath.Join(devDir, "internal", "web")
 	for _, d := range []string{"templates", "static"} {
 		if st, err := os.Stat(filepath.Join(base, d)); err != nil || !st.IsDir() {
-			return nil, nil, fmt.Errorf("режим -dev: нет каталога %s, запускайте из корня репозитория", filepath.Join(base, d))
+			return nil, nil, fmt.Errorf("-dev mode: directory %s not found, run from the repository root", filepath.Join(base, d))
 		}
 	}
 	return os.DirFS(filepath.Join(base, "templates")), os.DirFS(filepath.Join(base, "static")), nil
@@ -195,9 +195,9 @@ func healthz(db Pinger, sched Runner) http.HandlerFunc {
 		w.Header().Set("Cache-Control", "no-store")
 		fail := ""
 		if err := db.Ping(r.Context()); err != nil {
-			fail = "база недоступна"
+			fail = "database unavailable"
 		} else if sched != nil && !sched.Running() {
-			fail = "планировщик не работает"
+			fail = "scheduler is not running"
 		}
 		if fail != "" {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -229,7 +229,7 @@ func serveIcon(dir icons.Dir, log *slog.Logger) http.HandlerFunc {
 		b, err := os.ReadFile(p)
 		if err != nil {
 			if !os.IsNotExist(err) {
-				log.ErrorContext(r.Context(), "чтение иконки", "name", name, "err", err)
+				log.ErrorContext(r.Context(), "reading icon", "name", name, "err", err)
 			}
 			http.NotFound(w, r)
 			return

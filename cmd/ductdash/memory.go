@@ -23,6 +23,6 @@ func tuneMemory(log *slog.Logger) {
 		debug.SetGCPercent(gcPercent)
 	}
 	if err := disableHugePages(); err != nil {
-		log.Warn("большие страницы памяти не отключены, процесс займёт больше памяти", "err", err)
+		log.Warn("huge pages not disabled, the process will use more memory", "err", err)
 	}
 }

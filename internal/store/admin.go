@@ -38,7 +38,7 @@ func (s *Store) RecentNotifications(ctx context.Context, limit int) ([]RecentNot
 		WHERE n.outbox_id IS NOT NULL OR n.deferred_until IS NOT NULL
 		ORDER BY n.created_at DESC, n.id DESC LIMIT ?`, limit)
 	if err != nil {
-		return nil, fmt.Errorf("чтение журнала уведомлений: %w", err)
+		return nil, fmt.Errorf("reading the notification log: %w", err)
 	}
 	var out []RecentNotification
 	if err := scanAll(rows, func() error {
@@ -66,7 +66,7 @@ func (s *Store) RecentNotifications(ctx context.Context, limit int) ([]RecentNot
 		out = append(out, r)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение журнала уведомлений: %w", err)
+		return nil, fmt.Errorf("reading the notification log: %w", err)
 	}
 	return out, nil
 }
@@ -114,7 +114,7 @@ func (s *Store) CountOlder(ctx context.Context, c Cutoffs) (n Counts, err error)
 			continue
 		}
 		if err := s.r.QueryRowContext(ctx, q.query, q.before.Unix()).Scan(q.n); err != nil {
-			return Counts{}, fmt.Errorf("подсчёт старых данных: %w", err)
+			return Counts{}, fmt.Errorf("counting old data: %w", err)
 		}
 	}
 	return n, nil
@@ -139,29 +139,29 @@ func (s *Store) Purge(ctx context.Context, c Cutoffs) (n Counts, err error) {
 	// Ключ таблиц начинается с probe_id, поэтому удаляем по пробам: так запрос идёт по ключу.
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
-		return n, fmt.Errorf("очистка: %w", err)
+		return n, fmt.Errorf("cleanup: %w", err)
 	}
 	for _, id := range ids {
 		if !c.Results.IsZero() {
 			if err := del(&n.Results, `DELETE FROM results WHERE probe_id = ? AND ts IN
 				(SELECT ts FROM results WHERE probe_id = ? AND ts < ? ORDER BY ts LIMIT ?)`, id, id, c.Results.Unix()); err != nil {
-				return n, fmt.Errorf("очистка проверок: %w", err)
+				return n, fmt.Errorf("cleaning up checks: %w", err)
 			}
 		}
 		if !c.Hourly.IsZero() {
 			if err := del(&n.Hourly, `DELETE FROM results_hourly WHERE probe_id = ? AND hour IN
 				(SELECT hour FROM results_hourly WHERE probe_id = ? AND hour < ? ORDER BY hour LIMIT ?)`, id, id, c.Hourly.Unix()); err != nil {
-				return n, fmt.Errorf("очистка сводок: %w", err)
+				return n, fmt.Errorf("cleaning up summaries: %w", err)
 			}
 		}
 	}
 	if !c.Incidents.IsZero() {
 		if err := del(&n.Incidents, "DELETE FROM incidents WHERE id IN (SELECT id FROM incidents WHERE ended_at < ? LIMIT ?)", c.Incidents.Unix()); err != nil {
-			return n, fmt.Errorf("очистка инцидентов: %w", err)
+			return n, fmt.Errorf("cleaning up incidents: %w", err)
 		}
 	}
 	if err := s.vacuum(ctx); err != nil {
-		return n, fmt.Errorf("освобождение места: %w", err)
+		return n, fmt.Errorf("freeing space: %w", err)
 	}
 	return n, nil
 }
@@ -205,11 +205,11 @@ func BackupFile(ctx context.Context, src, dst string) error {
 	// копирование заняло бы надолго.
 	db, err := sql.Open("sqlite", dsn(src, false))
 	if err != nil {
-		return fmt.Errorf("копия базы: %w", err)
+		return fmt.Errorf("database copy: %w", err)
 	}
 	defer func() { _ = db.Close() }()
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
-		return fmt.Errorf("копия базы: %w", err)
+		return fmt.Errorf("database copy: %w", err)
 	}
 	return nil
 }

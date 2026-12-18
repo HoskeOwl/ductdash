@@ -112,7 +112,7 @@ type Duration time.Duration
 // UnmarshalYAML разбирает строку длительности или число секунд.
 func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.ScalarNode {
-		return fmt.Errorf("строка %d: ожидалась длительность", n.Line)
+		return fmt.Errorf("line %d: expected a duration", n.Line)
 	}
 	if sec, err := strconv.Atoi(n.Value); err == nil {
 		*d = Duration(time.Duration(sec) * time.Second)
@@ -120,7 +120,7 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	}
 	v, err := time.ParseDuration(n.Value)
 	if err != nil {
-		return fmt.Errorf("строка %d: длительность %q: ожидается вид 60s, 1500ms или 1h", n.Line, n.Value)
+		return fmt.Errorf("line %d: duration %q: expected a value like 60s, 1500ms, or 1h", n.Line, n.Value)
 	}
 	*d = Duration(v)
 	return nil
@@ -162,12 +162,12 @@ func (c *Codes) UnmarshalYAML(n *yaml.Node) error {
 		c.Values = nil
 		for _, item := range n.Content {
 			if item.Kind != yaml.ScalarNode {
-				return fmt.Errorf("строка %d: код успеха должен быть строкой", item.Line)
+				return fmt.Errorf("line %d: a success code must be a string", item.Line)
 			}
 			c.Values = append(c.Values, item.Value)
 		}
 	default:
-		return fmt.Errorf("строка %d: коды успеха — строка или список", n.Line)
+		return fmt.Errorf("line %d: success codes must be a string or a list", n.Line)
 	}
 	return nil
 }
@@ -194,12 +194,12 @@ func Decode(r io.Reader) (*Document, error) {
 	var doc Document
 	if err := dec.Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, errors.New("файл пуст")
+			return nil, errors.New("the file is empty")
 		}
-		return nil, fmt.Errorf("разбор YAML: %w", err)
+		return nil, fmt.Errorf("parsing YAML: %w", err)
 	}
 	if doc.Version != Version {
-		return nil, fmt.Errorf("версия файла %d, поддерживается %d", doc.Version, Version)
+		return nil, fmt.Errorf("file version %d, supported version is %d", doc.Version, Version)
 	}
 	return &doc, nil
 }
@@ -210,13 +210,13 @@ func Encode(w io.Writer, doc *Document) error {
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
-		return fmt.Errorf("запись YAML: %w", err)
+		return fmt.Errorf("writing YAML: %w", err)
 	}
 	if err := enc.Close(); err != nil {
-		return fmt.Errorf("запись YAML: %w", err)
+		return fmt.Errorf("writing YAML: %w", err)
 	}
 	if _, err := w.Write(buf.Bytes()); err != nil {
-		return fmt.Errorf("запись YAML: %w", err)
+		return fmt.Errorf("writing YAML: %w", err)
 	}
 	return nil
 }

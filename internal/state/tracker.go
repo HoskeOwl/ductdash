@@ -185,7 +185,7 @@ func (t *Tracker) Record(r probe.Result) *Transition {
 		persist.Save(Update{State: snap, Result: &res, Transition: tr})
 	}
 	if tr != nil {
-		t.log.Info("смена состояния пробы", "probe", name, "id", r.ProbeID, "from", tr.From, "to", tr.To, "code", r.Code, "err", r.Err)
+		t.log.Info("probe status changed", "probe", name, "id", r.ProbeID, "from", tr.From, "to", tr.To, "code", r.Code, "err", r.Err)
 	}
 	// Даже без смены статуса меняются аптайм и список последних проверок.
 	t.notify(r.ProbeID, tr != nil)

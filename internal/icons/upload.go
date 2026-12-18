@@ -19,10 +19,10 @@ func (e UploadError) Error() string { return string(e) }
 
 // Причины отказа.
 const (
-	ErrTooBig  = UploadError("Файл больше 512 КБ. Уменьшите его и выберите снова")
-	ErrFormat  = UploadError("Подходят только PNG, SVG, WebP и ICO")
-	ErrContent = UploadError("Содержимое файла не совпадает с расширением")
-	ErrEmpty   = UploadError("Файл пуст")
+	ErrTooBig  = UploadError("The file is larger than 512 KB. Make it smaller and choose it again")
+	ErrFormat  = UploadError("Only PNG, SVG, WebP, and ICO are supported")
+	ErrContent = UploadError("The file contents do not match its extension")
+	ErrEmpty   = UploadError("The file is empty")
 )
 
 // Prepare проверяет загруженный файл и возвращает расширение и данные для записи.
@@ -72,17 +72,17 @@ type Pending struct {
 // своей иконки, поэтому /icons/* его не отдаёт.
 func (d Dir) WriteTemp(data []byte) (*Pending, error) {
 	if err := os.MkdirAll(string(d), 0o750); err != nil {
-		return nil, fmt.Errorf("каталог иконок: %w", err)
+		return nil, fmt.Errorf("icon directory: %w", err)
 	}
 	f, err := os.CreateTemp(string(d), ".upload-*")
 	if err != nil {
-		return nil, fmt.Errorf("запись иконки: %w", err)
+		return nil, fmt.Errorf("writing icon: %w", err)
 	}
 	p := &Pending{tmp: f.Name(), dir: d}
 	_, werr := f.Write(data)
 	if err := errors.Join(werr, f.Sync(), f.Close()); err != nil {
 		p.Discard()
-		return nil, fmt.Errorf("запись иконки: %w", err)
+		return nil, fmt.Errorf("writing icon: %w", err)
 	}
 	return p, nil
 }
@@ -91,10 +91,10 @@ func (d Dir) WriteTemp(data []byte) (*Pending, error) {
 func (p *Pending) Commit(name string) error {
 	dst, ok := p.dir.Path(name)
 	if !ok {
-		return fmt.Errorf("недопустимое имя иконки %q", name)
+		return fmt.Errorf("invalid icon name %q", name)
 	}
 	if err := os.Rename(p.tmp, dst); err != nil {
-		return fmt.Errorf("запись иконки: %w", err)
+		return fmt.Errorf("writing icon: %w", err)
 	}
 	p.tmp = ""
 	return nil
@@ -114,7 +114,7 @@ func (d Dir) Remove(name string) error {
 		return nil
 	}
 	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("удаление иконки: %w", err)
+		return fmt.Errorf("deleting icon: %w", err)
 	}
 	return nil
 }
@@ -126,7 +126,7 @@ func (d Dir) Files() ([]string, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("список иконок: %w", err)
+		return nil, fmt.Errorf("listing icons: %w", err)
 	}
 	var out []string
 	for _, e := range entries {

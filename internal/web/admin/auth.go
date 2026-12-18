@@ -34,7 +34,7 @@ func HashPassword(password string) (string, error) {
 	_, _ = rand.Read(salt)
 	key, err := pbkdf2.Key(sha256.New, password, salt, hashIter, keyLen)
 	if err != nil {
-		return "", fmt.Errorf("хеш пароля: %w", err)
+		return "", fmt.Errorf("password hash: %w", err)
 	}
 	enc := base64.RawStdEncoding.EncodeToString
 	return fmt.Sprintf("%s$%d$%s$%s", hashScheme, hashIter, enc(salt), enc(key)), nil
@@ -121,8 +121,8 @@ func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
-			h.Log.WarnContext(r.Context(), "запрос с чужого сайта отклонён", "path", r.URL.Path, "origin", r.Header.Get("Origin"))
-			http.Error(w, "Запрос пришёл с другого сайта", http.StatusForbidden)
+			h.Log.WarnContext(r.Context(), "cross-site request rejected", "path", r.URL.Path, "origin", r.Header.Get("Origin"))
+			http.Error(w, "The request came from another site", http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -178,7 +178,7 @@ func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if err := r.ParseForm(); err != nil {
-		h.fail(w, r, badRequest("Неверный запрос"))
+		h.fail(w, r, badRequest("Invalid request"))
 		return
 	}
 	back := adminBack(r.PostForm.Get("back"))
@@ -187,9 +187,9 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	ok := hash == "" || CheckPassword(hash, r.PostForm.Get("password"))
 	h.sessions.check.Unlock()
 	if !ok {
-		h.Log.WarnContext(r.Context(), "неверный пароль админки", "from", r.RemoteAddr)
+		h.Log.WarnContext(r.Context(), "wrong admin password", "from", r.RemoteAddr)
 		f := newForm()
-		f.Fail("password", "пароль", "Неверный пароль. Попробуйте ещё раз.")
+		f.Fail("password", "password", "Wrong password. Try again.")
 		h.Render.Render(w, r, http.StatusUnprocessableEntity, "admin/login", "admin", LoginView{Form: f, Back: back})
 		return
 	}

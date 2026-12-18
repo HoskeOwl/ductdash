@@ -19,35 +19,35 @@ func cause(r probe.Result) string {
 		return r.Err
 	}
 	if r.Code != "" {
-		return "код " + r.Code
+		return "code " + r.Code
 	}
 	return ""
 }
 
-func stamp(t time.Time, loc *time.Location) string { return t.In(loc).Format("02.01 15:04") }
+func stamp(t time.Time, loc *time.Location) string { return t.In(loc).Format("2 Jan 15:04") }
 
-// span — «с 17.12 14:29 до 14:41», дата второй границы нужна только в другой день.
+// span — «17 Dec 14:29 to 14:41», дата второй границы нужна только в другой день.
 func span(from, to time.Time, loc *time.Location) string {
 	end := stamp(to, loc)
-	if from.In(loc).Format("02.01") == to.In(loc).Format("02.01") {
+	if from.In(loc).Format("2 Jan") == to.In(loc).Format("2 Jan") {
 		end = to.In(loc).Format("15:04")
 	}
-	return "с " + stamp(from, loc) + " до " + end
+	return stamp(from, loc) + " to " + end
 }
 
-// HumanDuration — «меньше минуты», «12 мин», «3 ч 20 мин», «2 дн 4 ч».
+// HumanDuration — «less than a minute», «12 min», «3 h 20 min», «2 d 4 h».
 func HumanDuration(d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
-		return "меньше минуты"
+		return "less than a minute"
 	case m < 60:
-		return fmt.Sprintf("%d мин", m)
+		return fmt.Sprintf("%d min", m)
 	case m < 24*60:
-		return join(m/60, "ч", m%60, "мин")
+		return join(m/60, "h", m%60, "min")
 	}
 	h := m / 60
-	return join(h/24, "дн", h%24, "ч")
+	return join(h/24, "d", h%24, "h")
 }
 
 func join(a int, au string, b int, bu string) string {
@@ -61,17 +61,17 @@ func reason(c string) string {
 	if c == "" {
 		return ""
 	}
-	return " Причина: " + c + "."
+	return " Cause: " + c + "."
 }
 
 func downText(name string, in store.Incident, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindDown, Title: name + " не отвечает",
-		Text: "С " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
+	return notify.Message{Kind: notify.KindDown, Title: name + " is down",
+		Text: "Since " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
 }
 
 func degradedText(name string, in store.Incident, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindDegraded, Title: name + " отвечает медленно",
-		Text: "С " + stamp(in.StartedAt, loc) + ". " + in.Cause + "."}
+	return notify.Message{Kind: notify.KindDegraded, Title: name + " is responding slowly",
+		Text: "Since " + stamp(in.StartedAt, loc) + ". " + in.Cause + "."}
 }
 
 // upText — восстановление. slow: проба поднялась, но отвечает медленно.
@@ -79,21 +79,21 @@ func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.L
 	m := notify.Message{Kind: notify.KindUp}
 	d := HumanDuration(at.Sub(in.StartedAt))
 	if in.Kind == store.IncidentDegraded {
-		m.Title = name + " снова отвечает быстро"
-		m.Text = "Медленно отвечал " + d + ": " + span(in.StartedAt, at, loc) + "."
+		m.Title = name + " is responding normally again"
+		m.Text = "Was slow for " + d + ": " + span(in.StartedAt, at, loc) + "."
 		return m
 	}
-	m.Title = name + " снова работает"
+	m.Title = name + " is up again"
 	if slow {
-		m.Title += ", но отвечает медленно"
+		m.Title += ", but responding slowly"
 	}
-	m.Text = "Простой " + d + ": " + span(in.StartedAt, at, loc) + "."
+	m.Text = "Downtime " + d + ": " + span(in.StartedAt, at, loc) + "."
 	return m
 }
 
 func reminderText(name string, in store.Incident, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindReminder, Title: name + " всё ещё лежит, " + HumanDuration(now.Sub(in.StartedAt)),
-		Text: "С " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
+	return notify.Message{Kind: notify.KindReminder, Title: name + " is still down, " + HumanDuration(now.Sub(in.StartedAt)),
+		Text: "Since " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
 }
 
 // digestText — сводка за тихие часы: по строке на инцидент, сначала те, что ещё продолжаются.
@@ -109,13 +109,13 @@ func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location)
 		slow := in.Kind == store.IncidentDegraded
 		switch {
 		case in.EndedAt == nil && slow:
-			open = append(open, fmt.Sprintf("%s отвечает медленно %s, с %s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
+			open = append(open, fmt.Sprintf("%s has been slow for %s, since %s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
 		case in.EndedAt == nil:
-			open = append(open, fmt.Sprintf("%s не отвечает %s, с %s.%s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
+			open = append(open, fmt.Sprintf("%s has been down for %s, since %s.%s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
 		default:
-			what := "простой"
+			what := "downtime"
 			if slow {
-				what = "медленные ответы"
+				what = "slow responses"
 			}
 			closed = append(closed, fmt.Sprintf("%s: %s %s, %s", e.ProbeName, what,
 				HumanDuration(in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
@@ -123,7 +123,7 @@ func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location)
 	}
 	lines := append(open, closed...)
 	if n := len(lines) - maxDigestLines; n > 0 {
-		lines = append(lines[:maxDigestLines], fmt.Sprintf("и ещё %d", n))
+		lines = append(lines[:maxDigestLines], fmt.Sprintf("and %d more", n))
 	}
-	return notify.Message{Kind: notify.KindDigest, Title: "Сводка за тихие часы", Text: strings.Join(lines, "\n")}
+	return notify.Message{Kind: notify.KindDigest, Title: "Quiet hours digest", Text: strings.Join(lines, "\n")}
 }

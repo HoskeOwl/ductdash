@@ -18,7 +18,7 @@ func (s *Store) Heads(ctx context.Context) ([]notify.Item, error) {
 		FROM outbox o JOIN notify_channels c ON c.id = o.channel_id
 		WHERE o.id IN (SELECT min(id) FROM outbox GROUP BY channel_id) ORDER BY o.id`)
 	if err != nil {
-		return nil, fmt.Errorf("чтение outbox: %w", err)
+		return nil, fmt.Errorf("reading outbox: %w", err)
 	}
 	var out []notify.Item
 	if err := scanAll(rows, func() error {
@@ -32,13 +32,13 @@ func (s *Store) Heads(ctx context.Context) ([]notify.Item, error) {
 			return err
 		}
 		if err := json.Unmarshal([]byte(payload), &it.Message); err != nil {
-			return fmt.Errorf("сообщение %d: %w", it.ID, err)
+			return fmt.Errorf("message %d: %w", it.ID, err)
 		}
 		it.GroupID, it.CreatedAt, it.NextAt = group.Int64, unix(created), unix(next)
 		out = append(out, it)
 		return nil
 	}); err != nil {
-		return nil, fmt.Errorf("чтение outbox: %w", err)
+		return nil, fmt.Errorf("reading outbox: %w", err)
 	}
 	return out, nil
 }
@@ -90,14 +90,14 @@ func markFailure(ctx context.Context, tx *sql.Tx, channelID int64, at time.Time,
 func (s *Store) outboxTx(ctx context.Context, fn func(*sql.Tx) error) error {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
-		return fmt.Errorf("outbox: начало транзакции: %w", err)
+		return fmt.Errorf("outbox: starting transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := fn(tx); err != nil {
 		return fmt.Errorf("outbox: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("outbox: фиксация: %w", err)
+		return fmt.Errorf("outbox: commit: %w", err)
 	}
 	return nil
 }

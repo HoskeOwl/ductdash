@@ -30,15 +30,15 @@ func TestSummary(t *testing.T) {
 		in   []state.Status
 		want string
 	}{
-		{mockup, "13 проб: 9 работают, 2 требуют внимания, 1 на паузе, 1 ещё не проверена"},
-		{nil, "Проб пока нет"},
-		{[]state.Status{state.Up}, "1 проба: 1 работает"},
-		{repeat(state.Up, 2), "2 пробы: 2 работают"},
-		{repeat(state.Unknown, 3), "3 пробы: 3 ещё не проверены"},
-		{repeat(state.Up, 21), "21 проба: 21 работает"},
-		{repeat(state.Down, 11), "11 проб: 11 требуют внимания"},
-		{append(repeat(state.Up, 22), state.Down), "23 пробы: 22 работают, 1 требует внимания"},
-		{repeat(state.Paused, 5), "5 проб: 5 на паузе"},
+		{mockup, "13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet"},
+		{nil, "No probes yet"},
+		{[]state.Status{state.Up}, "1 probe: 1 up"},
+		{repeat(state.Up, 2), "2 probes: 2 up"},
+		{repeat(state.Unknown, 3), "3 probes: 3 not checked yet"},
+		{repeat(state.Up, 21), "21 probes: 21 up"},
+		{repeat(state.Down, 11), "11 probes: 11 need attention"},
+		{append(repeat(state.Up, 22), state.Down), "23 probes: 22 up, 1 needs attention"},
+		{repeat(state.Paused, 5), "5 probes: 5 paused"},
 	}
 	for _, tt := range tests {
 		if got := Summary(views(tt.in...)); got != tt.want {
@@ -52,13 +52,13 @@ func TestFormatLatency(t *testing.T) {
 		d    time.Duration
 		want string
 	}{
-		{0, "0 мс"},
-		{5 * time.Millisecond, "5 мс"},
-		{999 * time.Millisecond, "999 мс"},
-		{time.Second, "1 с"},
-		{1900 * time.Millisecond, "1,9 с"},
-		{9940 * time.Millisecond, "9,9 с"},
-		{12400 * time.Millisecond, "12 с"},
+		{0, "0 ms"},
+		{5 * time.Millisecond, "5 ms"},
+		{999 * time.Millisecond, "999 ms"},
+		{time.Second, "1 s"},
+		{1900 * time.Millisecond, "1.9 s"},
+		{9940 * time.Millisecond, "9.9 s"},
+		{12400 * time.Millisecond, "12 s"},
 	}
 	for _, tt := range tests {
 		if got := FormatLatency(tt.d); got != tt.want {
@@ -91,7 +91,7 @@ func TestPercent(t *testing.T) {
 		ok, total int64
 		want      string
 	}{
-		{0, 0, "—"}, {10, 10, "100%"}, {0, 10, "0%"}, {1437, 1440, "99,79%"}, {99999, 100000, "99,99%"}, {1, 20, "5,00%"}, {999, 1000, "99,90%"},
+		{0, 0, "—"}, {10, 10, "100%"}, {0, 10, "0%"}, {1437, 1440, "99.79%"}, {99999, 100000, "99.99%"}, {1, 20, "5.00%"}, {999, 1000, "99.90%"},
 	}
 	for _, tt := range tests {
 		if got := Percent(store.Ratio{OK: tt.ok, Total: tt.total}); got != tt.want {
@@ -106,8 +106,8 @@ func TestTerms(t *testing.T) {
 		left time.Duration
 		want Term
 	}{
-		{61 * 24 * time.Hour, Term{"61 день", false}}, {14*24*time.Hour + time.Second, Term{"15 дней", false}},
-		{14 * 24 * time.Hour, Term{"14 дней", true}}, {time.Hour, Term{"1 день", true}}, {-time.Hour, Term{"истёк", true}},
+		{61 * 24 * time.Hour, Term{"61 days", false}}, {14*24*time.Hour + time.Second, Term{"15 days", false}},
+		{14 * 24 * time.Hour, Term{"14 days", true}}, {time.Hour, Term{"1 day", true}}, {-time.Hour, Term{"expired", true}},
 	}
 	for _, tt := range tests {
 		if got := newTerm(now.Add(tt.left), now, 14); got != tt.want {
@@ -117,8 +117,8 @@ func TestTerms(t *testing.T) {
 }
 
 func TestLasted(t *testing.T) {
-	for d, want := range map[time.Duration]string{30 * time.Second: "меньше минуты", 17 * time.Minute: "17 минут", time.Hour: "1 час",
-		125 * time.Minute: "2 часа 5 минут", 49 * time.Hour: "2 дня 1 час"} {
+	for d, want := range map[time.Duration]string{30 * time.Second: "less than a minute", 17 * time.Minute: "17 minutes", time.Hour: "1 hour",
+		125 * time.Minute: "2 hours 5 minutes", 49 * time.Hour: "2 days 1 hour"} {
 		if got := lasted(d); got != want {
 			t.Errorf("%v: %q, нужно %q", d, got, want)
 		}

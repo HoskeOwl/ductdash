@@ -56,7 +56,7 @@ func (h *Handler) statsData(ctx context.Context) statsData {
 	}
 	if err != nil {
 		if ctx.Err() == nil {
-			h.Log.LogAttrs(ctx, slog.LevelError, "статистика мониторинга", slog.Any("err", err))
+			h.Log.LogAttrs(ctx, slog.LevelError, "monitoring statistics", slog.Any("err", err))
 		}
 		return h.cache.data
 	}
@@ -102,8 +102,8 @@ func (h *Handler) row(ctx context.Context, p state.ProbeView) Row {
 
 // Metrics — аптайм и время отклика для строки мониторинга и страницы пробы.
 type Metrics struct {
-	Day, Week, Month string // «99,79%»
-	Avg, P95         string // «38 мс»
+	Day, Week, Month string // «99.79%»
+	Avg, P95         string // «38 ms»
 }
 
 func newMetrics(in ProbeInfo) Metrics {
@@ -117,7 +117,7 @@ func newMetrics(in ProbeInfo) Metrics {
 	return Metrics{Day: Percent(s.Day), Week: Percent(s.Week), Month: Percent(s.Month), Avg: lat(s.Avg), P95: lat(s.P95)}
 }
 
-// Percent — «99,79%». Округляет вниз: 100% бывает, только если неудач не было.
+// Percent — «99.79%». Округляет вниз: 100% бывает, только если неудач не было.
 func Percent(r store.Ratio) string {
 	switch {
 	case r.Total == 0:
@@ -128,7 +128,7 @@ func Percent(r store.Ratio) string {
 		return "0%"
 	}
 	n := r.OK * 10000 / r.Total
-	return fmt.Sprintf("%d,%02d%%", n/100, n%100)
+	return fmt.Sprintf("%d.%02d%%", n/100, n%100)
 }
 
 // hasIncidents — инциденты за 30 дней можно показать: проба проверялась и срок хранения не короче.
@@ -149,16 +149,16 @@ func incidentsCell(in ProbeInfo) string {
 
 // Term — сколько осталось до окончания срока.
 type Term struct {
-	Text string // «12 дней», «истёк», «неизвестно» или «—»
+	Text string // «12 days», «expired», «unknown» или «—»
 	Warn bool   // пора продлевать
 }
 
 func newTerm(until, now time.Time, warnDays int) Term {
 	n := alert.DaysLeft(until, now)
 	if n == 0 {
-		return Term{Text: "истёк", Warn: true}
+		return Term{Text: "expired", Warn: true}
 	}
-	return Term{Text: fmt.Sprintf("%d %s", n, Plural(n, "день", "дня", "дней")), Warn: n <= warnDays}
+	return Term{Text: fmt.Sprintf("%d %s", n, Plural(n, "day", "days")), Warn: n <= warnDays}
 }
 
 func certTerm(p state.ProbeView, in ProbeInfo, now time.Time) Term {
@@ -173,7 +173,7 @@ func domainTerm(in ProbeInfo, now time.Time) Term {
 	case in.DomainName == "" || (in.Domain.CheckedAt == nil && in.Domain.ExpiresAt == nil):
 		return Term{Text: dash}
 	case in.Domain.ExpiresAt == nil:
-		return Term{Text: "неизвестно"}
+		return Term{Text: "unknown"}
 	}
 	return newTerm(*in.Domain.ExpiresAt, now, domains.WarnDays(in.Probe, in.Settings))
 }

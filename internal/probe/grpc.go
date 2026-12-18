@@ -45,7 +45,7 @@ func NewGRPC(o GRPCOptions, now func() time.Time) (*GRPC, error) {
 	}
 	conn, err := grpc.NewClient(o.Target, grpc.WithTransportCredentials(creds))
 	if err != nil {
-		return nil, fmt.Errorf("клиент gRPC: %w", err)
+		return nil, fmt.Errorf("gRPC client: %w", err)
 	}
 	return &GRPC{o: o, conn: conn, health: healthpb.NewHealthClient(conn), now: now}, nil
 }
@@ -72,9 +72,9 @@ func (p *GRPC) Check(ctx context.Context) Result {
 	case err != nil && clientSide(ctx, err, &pr):
 		r.Err = describeGRPC(ctx, st)
 	case !p.o.Codes.Match(st.Code()):
-		r.Err = "код " + r.Code + " не входит в коды успеха"
+		r.Err = "code " + r.Code + " is not a success code"
 	case st.Code() == codes.OK && resp.GetStatus() != healthpb.HealthCheckResponse_SERVING:
-		r.Err = "сервис отвечает " + resp.GetStatus().String()
+		r.Err = "the service reports " + resp.GetStatus().String()
 	default:
 		r.OK = true
 	}
@@ -92,10 +92,10 @@ func clientSide(ctx context.Context, err error, pr *peer.Peer) bool {
 
 func describeGRPC(ctx context.Context, st *status.Status) string {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || st.Code() == codes.DeadlineExceeded {
-		return "таймаут"
+		return "timeout"
 	}
 	if st.Code() == codes.Unavailable {
-		return "нет соединения с сервером"
+		return "cannot connect to the server"
 	}
-	return "ошибка вызова: " + GRPCCodeName(st.Code())
+	return "call failed: " + GRPCCodeName(st.Code())
 }

@@ -39,7 +39,7 @@ func (m *Maintainer) Wake() {
 func (m *Maintainer) Run(ctx context.Context) {
 	for {
 		if err := m.Do(ctx); err != nil && ctx.Err() == nil {
-			m.log.Error("сводки и очистка", "err", err)
+			m.log.Error("summaries and cleanup", "err", err)
 		}
 		now := m.clk.Now()
 		next := now.Truncate(time.Hour).Add(time.Hour + maintainLag)
@@ -64,7 +64,7 @@ func (m *Maintainer) Do(ctx context.Context) error {
 	}
 	n, err := m.s.Purge(ctx, CutoffsFor(st, now))
 	if n != (Counts{}) {
-		m.log.Info("старые данные удалены", "results", n.Results, "hourly", n.Hourly, "incidents", n.Incidents)
+		m.log.Info("old data deleted", "results", n.Results, "hourly", n.Hourly, "incidents", n.Incidents)
 	}
 	return err
 }

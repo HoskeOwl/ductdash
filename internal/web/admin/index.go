@@ -35,8 +35,8 @@ type RecentRow struct {
 }
 
 var deliveryWords = map[string][2]string{
-	store.DeliverySent: {"up", "Доставлено"}, store.DeliveryQueued: {"degraded", "В очереди"},
-	store.DeliveryDeferred: {"unknown", "Ждёт сводки"}, store.DeliveryFailed: {"down", "Не доставлено"},
+	store.DeliverySent: {"up", "Delivered"}, store.DeliveryQueued: {"degraded", "Queued"},
+	store.DeliveryDeferred: {"unknown", "Waiting for digest"}, store.DeliveryFailed: {"down", "Not delivered"},
 }
 
 func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
@@ -53,8 +53,8 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := IndexView{Metrics: []Metric{
-		{"/admin/cards", "Карточки", s.CardCount()}, {"/admin/probes", "Пробы", len(s.Probes)},
-		{"/admin/notify/groups", "Группы уведомлений", len(s.Groups)}, {"/admin/notify/channels", "Каналы", len(s.Channels)},
+		{"/admin/cards", "Cards", s.CardCount()}, {"/admin/probes", "Probes", len(s.Probes)},
+		{"/admin/notify/groups", "Notification groups", len(s.Groups)}, {"/admin/notify/channels", "Channels", len(s.Channels)},
 	}}
 	for _, c := range failed {
 		v.Notices = append(v.Notices, channelNotice(c, now, loc))
@@ -68,25 +68,25 @@ func (h *Handler) index(w http.ResponseWriter, r *http.Request) {
 
 func channelNotice(c store.ChannelAlert, now time.Time, loc *time.Location) Notice {
 	n := c.Queued + c.Dropped
-	out := Notice{Kind: "degraded", Link: fmt.Sprintf("/admin/notify/channels/%d", c.ID), Label: "Открыть канал"}
+	out := Notice{Kind: "degraded", Link: fmt.Sprintf("/admin/notify/channels/%d", c.ID), Label: "Open channel"}
 	switch n {
 	case 0:
-		out.Title = "Канал «" + c.Channel + "» не работает."
+		out.Title = "Channel “" + c.Channel + "” is not working."
 	case 1:
-		out.Title = "Одно сообщение не доставлено."
+		out.Title = "One message was not delivered."
 	default:
-		out.Title = fmt.Sprintf("%d %s.", n, public.Plural(n, "сообщение не доставлено", "сообщения не доставлены", "сообщений не доставлено"))
+		out.Title = fmt.Sprintf("%d messages were not delivered.", n)
 	}
 	if c.Error != "" {
 		out.Text = upperFirst(c.Error) + "."
 	}
 	if c.Queued > 0 && c.NextAt != nil {
-		out.Text += " Следующая попытка " + public.At(*c.NextAt, now, loc) + "."
+		out.Text += " Next attempt " + public.At(*c.NextAt, now, loc) + "."
 	}
 	return out
 }
 
-// when — «14:31», а для другого дня «2 декабря, 03:26».
+// when — «14:31», а для другого дня «2 December, 03:26».
 func when(t, now time.Time, loc *time.Location) string {
 	t, now = t.In(loc), now.In(loc)
 	if t.Format(time.DateOnly) == now.Format(time.DateOnly) {
@@ -95,13 +95,13 @@ func when(t, now time.Time, loc *time.Location) string {
 	return dashboard.FormatDay(t) + ", " + t.Format("15:04")
 }
 
-// eventText — «Vaultwarden поднялся, лежал 14 мин».
+// eventText — «Vaultwarden is up again, was down for 14 min».
 func eventText(n store.RecentNotification) string {
 	switch n.Kind {
 	case notify.KindDown:
-		return n.Probe + " упал"
+		return n.Probe + " went down"
 	case notify.KindDegraded:
-		return n.Probe + " отвечает медленно"
+		return n.Probe + " is responding slowly"
 	}
 	end := n.At
 	if n.Incident.EndedAt != nil {
@@ -109,7 +109,7 @@ func eventText(n store.RecentNotification) string {
 	}
 	d := alert.HumanDuration(end.Sub(n.Incident.StartedAt))
 	if n.Incident.Kind == store.IncidentDegraded {
-		return n.Probe + " снова отвечает быстро, медлил " + d
+		return n.Probe + " is responding normally again, was slow for " + d
 	}
-	return n.Probe + " поднялся, лежал " + d
+	return n.Probe + " is up again, was down for " + d
 }

@@ -31,7 +31,7 @@ func TestValidate(t *testing.T) {
 		{"часовой пояс", func(s *Snapshot) { s.Settings.Timezone = "Mars/Base" }, "dashboard.timezone"},
 		{"тема", func(s *Snapshot) { s.Settings.Theme = "pink" }, "dashboard.theme"},
 		{"пустой раздел", func(s *Snapshot) { s.Sections[0].Name = " " }, ".name"},
-		{"повтор раздела", func(s *Snapshot) { s.Sections = append(s.Sections, Section{Name: "Медиа"}) }, "уже есть"},
+		{"повтор раздела", func(s *Snapshot) { s.Sections = append(s.Sections, Section{Name: "Медиа"}) }, "already exists"},
 		{"ссылка карточки", func(s *Snapshot) { s.Sections[0].Cards[0].URL = "javascript:alert(1)" }, ".url"},
 		{"цвет", func(s *Snapshot) { s.Sections[0].Cards[0].Color = "red" }, ".color"},
 		{"иконка", func(s *Snapshot) { s.Sections[0].Cards[0].Icon = "../../etc/passwd" }, ".icon"},

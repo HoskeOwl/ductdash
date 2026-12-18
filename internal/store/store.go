@@ -35,11 +35,11 @@ type Store struct {
 // Open открывает (или создаёт) базу и применяет миграции.
 func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return nil, fmt.Errorf("каталог базы: %w", err)
+		return nil, fmt.Errorf("database directory: %w", err)
 	}
 	w, err := sql.Open("sqlite", dsn(path, false))
 	if err != nil {
-		return nil, fmt.Errorf("открытие базы: %w", err)
+		return nil, fmt.Errorf("opening the database: %w", err)
 	}
 	w.SetMaxOpenConns(1)
 	s := &Store{path: path, w: w}
@@ -50,7 +50,7 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	r, err := sql.Open("sqlite", dsn(path, true))
 	if err != nil {
 		_ = w.Close()
-		return nil, fmt.Errorf("открытие базы на чтение: %w", err)
+		return nil, fmt.Errorf("opening the database for reading: %w", err)
 	}
 	r.SetMaxOpenConns(readPool)
 	r.SetMaxIdleConns(readPool)
@@ -86,7 +86,7 @@ func (s *Store) Close() error {
 func (s *Store) Ping(ctx context.Context) error {
 	var one int
 	if err := s.r.QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
-		return fmt.Errorf("база недоступна: %w", err)
+		return fmt.Errorf("database unavailable: %w", err)
 	}
 	return nil
 }
@@ -95,40 +95,40 @@ func (s *Store) Ping(ctx context.Context) error {
 func (s *Store) migrate(ctx context.Context) error {
 	var version int
 	if err := s.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
-		return fmt.Errorf("версия схемы: %w", err)
+		return fmt.Errorf("schema version: %w", err)
 	}
 	files, err := fs.Glob(migrations.FS, "*.sql")
 	if err != nil {
-		return fmt.Errorf("список миграций: %w", err)
+		return fmt.Errorf("listing migrations: %w", err)
 	}
 	slices.Sort(files)
 	for _, f := range files {
 		num, _, _ := strings.Cut(f, "_")
 		n, err := strconv.Atoi(num)
 		if err != nil {
-			return fmt.Errorf("номер миграции %s: %w", f, err)
+			return fmt.Errorf("migration number %s: %w", f, err)
 		}
 		if n <= version {
 			continue
 		}
 		body, err := migrations.FS.ReadFile(f)
 		if err != nil {
-			return fmt.Errorf("миграция %s: %w", f, err)
+			return fmt.Errorf("migration %s: %w", f, err)
 		}
 		tx, err := s.w.BeginTx(ctx, nil)
 		if err != nil {
-			return fmt.Errorf("миграция %s: %w", f, err)
+			return fmt.Errorf("migration %s: %w", f, err)
 		}
 		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
 			_ = tx.Rollback()
-			return fmt.Errorf("миграция %s: %w", f, err)
+			return fmt.Errorf("migration %s: %w", f, err)
 		}
 		if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", n)); err != nil {
 			_ = tx.Rollback()
-			return fmt.Errorf("миграция %s: %w", f, err)
+			return fmt.Errorf("migration %s: %w", f, err)
 		}
 		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("миграция %s: %w", f, err)
+			return fmt.Errorf("migration %s: %w", f, err)
 		}
 		version = n
 	}
