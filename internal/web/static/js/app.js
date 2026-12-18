@@ -55,35 +55,49 @@
   document.addEventListener('htmx:afterSettle', function () { syncToggles(root.dataset.theme); });
 
   // 3. Окна: подтверждение удаления и «Найти chatId». Без скрипта те же блоки открываются страницами.
-  var dialog = document.getElementById('dialog');
-  if (dialog) {
-    document.body.addEventListener('htmx:afterSwap', function (e) {
-      var t = e.detail.target;
-      if (t === dialog) {
-        if (dialog.childElementCount && !dialog.open) dialog.showModal();
-      } else if (t && t.id === 'content' && dialog.open) {
-        dialog.close();
-      }
-    });
-    // Содержимое убираем, чтобы опрос чатов остановился вместе с окном.
-    dialog.addEventListener('close', function () { dialog.replaceChildren(); });
-    dialog.addEventListener('click', function (e) {
-      if (e.target === dialog || e.target.closest('[data-close]')) {
-        e.preventDefault();
-        e.stopPropagation(); // «Отмена» — ссылка: без скрипта она возвращает на прошлую страницу
-        dialog.close();
-        return;
-      }
-      var pick = e.target.closest('[data-chat]');
-      var field = document.getElementById('f-chats');
-      if (!pick || !field) return;
-      var chats = field.value.split(/[\s,;]+/).filter(Boolean);
-      if (chats.indexOf(pick.dataset.chat) < 0) chats.push(pick.dataset.chat);
-      field.value = chats.join(', ');
+  //    Окно каждый раз ищем заново: при возврате «Назад» htmx заменяет всё содержимое body,
+  //    и ссылка на прежний элемент вела бы в никуда.
+  function getDialog() { return document.getElementById('dialog'); }
+
+  document.addEventListener('htmx:afterSwap', function (e) {
+    var t = e.detail.target;
+    var dialog = getDialog();
+    if (!dialog || !t) return;
+    if (t === dialog) {
+      if (dialog.childElementCount && !dialog.open) dialog.showModal();
+    } else if (t.id === 'content' && dialog.open) {
       dialog.close();
-      field.focus();
-    }, true);
-  }
+    }
+  });
+  // В сохранённой странице окно могло остаться открытым, уже без затемнения и со старым содержимым.
+  document.addEventListener('htmx:historyRestore', function () {
+    var dialog = getDialog();
+    if (!dialog) return;
+    dialog.removeAttribute('open');
+    dialog.replaceChildren();
+  });
+  // Содержимое убираем, чтобы опрос чатов остановился вместе с окном. Событие close не всплывает.
+  document.addEventListener('close', function (e) {
+    if (e.target === getDialog()) e.target.replaceChildren();
+  }, true);
+  document.addEventListener('click', function (e) {
+    var dialog = getDialog();
+    if (!dialog || !dialog.contains(e.target)) return;
+    if (e.target === dialog || e.target.closest('[data-close]')) {
+      e.preventDefault();
+      e.stopPropagation(); // «Отмена» — ссылка: без скрипта она возвращает на прошлую страницу
+      dialog.close();
+      return;
+    }
+    var pick = e.target.closest('[data-chat]');
+    var field = document.getElementById('f-chats');
+    if (!pick || !field) return;
+    var chats = field.value.split(/[\s,;]+/).filter(Boolean);
+    if (chats.indexOf(pick.dataset.chat) < 0) chats.push(pick.dataset.chat);
+    field.value = chats.join(', ');
+    dialog.close();
+    field.focus();
+  }, true);
 
   // 4. Имя выбранного файла: само поле прозрачное.
   document.addEventListener('change', function (e) {

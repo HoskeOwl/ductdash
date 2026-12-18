@@ -45,7 +45,7 @@ type Chat struct {
 	Title    string // пусто, если Telegram не прислал названия
 	Username string
 	Type     string // private, group, supergroup, channel
-	Messages int
+	Messages int    // сколько сообщений пришло после начала поиска
 }
 
 // ChatList — состояние поиска. Version растёт, когда меняется то, что видит пользователь.
@@ -61,6 +61,7 @@ type ChatList struct {
 //
 // Полученные обновления не подтверждаются (offset не передаётся), поэтому поиск не забирает
 // сообщения у других программ, а открытый заново сразу видит чаты за последние сутки.
+// Сообщения, которые пришли до начала поиска, показывают чат, но в счёт не идут.
 // Исключение — полная порция из 100 обновлений: без подтверждения Telegram не отдаст следующие.
 type ChatFinder struct {
 	base   string
@@ -81,6 +82,7 @@ type search struct {
 	nextAt time.Time // раньше этого времени к Telegram не ходим
 	offset int64
 	lastID int64
+	ready  bool // накопленное до начала поиска прочитано, дальше считаем сообщения
 }
 
 // NewChatFinder создаёт поиск чатов.
@@ -195,6 +197,10 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 	if err != nil {
 		return s.snapshot()
 	}
+	count := 0
+	if s.ready {
+		count = 1
+	}
 	changed := false
 	for _, u := range updates {
 		if u.ID <= s.lastID {
@@ -203,9 +209,9 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 		s.lastID = u.ID
 		switch {
 		case u.Message != nil:
-			s.add(u.Message.Chat, 1)
+			s.add(u.Message.Chat, count)
 		case u.ChannelPost != nil:
-			s.add(u.ChannelPost.Chat, 1)
+			s.add(u.ChannelPost.Chat, count)
 		case u.Member != nil && u.Member.New.Status != "left" && u.Member.New.Status != "kicked":
 			s.add(u.Member.Chat, 0)
 		default:
@@ -218,6 +224,8 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 	}
 	if len(updates) >= finderBatch {
 		s.offset = s.lastID + 1
+	} else {
+		s.ready = true
 	}
 	return s.snapshot()
 }

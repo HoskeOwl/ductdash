@@ -474,7 +474,7 @@ func TestFindChats(t *testing.T) {
 	// Пустое поле у сохранённого канала: токен берётся из настроек.
 	resp, body = e.post(t, "/admin/notify/chats", url.Values{"id": {fmt.Sprint(ch[0].ID)}}, dialog...)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "@test_bot", "Получено сообщений: <strong>0</strong>", `hx-trigger="every 1s"`)
+	wantText(t, body, "@test_bot", "Получено сообщений с начала поиска: <strong>0</strong>", `hx-trigger="every 1s"`)
 	if e.chats.token != testToken || strings.Contains(body, testToken) {
 		t.Error("токен не тот или попал в окно")
 	}
@@ -484,7 +484,7 @@ func TestFindChats(t *testing.T) {
 	poll := map[string]string{"HX-Request": "true", "HX-Target": "chats"}
 	resp, body = get(t, e.srv.URL+"/admin/notify/chats/s1?v=1", poll)
 	wantStatus(t, resp, body, http.StatusOK)
-	wantText(t, body, "-100123", "Семья &lt;b&gt;", "сообщений: 3", "Без названия", "Получено сообщений: <strong>4</strong>", "?v=2")
+	wantText(t, body, "-100123", "Семья &lt;b&gt;", "сообщений: 3", "Без названия", "Получено сообщений с начала поиска: <strong>4</strong>", "?v=2")
 	resp, body = get(t, e.srv.URL+"/admin/notify/chats/s1?v=2", poll)
 	wantStatus(t, resp, body, http.StatusNoContent)
 	_, body = get(t, e.srv.URL+"/admin/notify/chats/old?v=2", poll)

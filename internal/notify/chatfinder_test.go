@@ -62,7 +62,7 @@ func TestChatFinder(t *testing.T) {
 	if err != nil || l.Bot != "home_bot" || len(l.Chats) != 1 {
 		t.Fatalf("первый запрос: %+v, %v", l, err)
 	}
-	if c := l.Chats[0]; c != (Chat{ID: 42, Title: "Анна К", Username: "anna", Type: "private", Messages: 1}) {
+	if c := l.Chats[0]; c != (Chat{ID: 42, Title: "Анна К", Username: "anna", Type: "private", Messages: 0}) {
 		t.Errorf("чат %+v", c)
 	}
 
@@ -75,16 +75,16 @@ func TestChatFinder(t *testing.T) {
 		want  string // id:сообщений
 		bump  bool   // версия выросла
 	}{
-		{"рано: к Telegram не ходим", []string{msg(11, group)}, 500 * time.Millisecond, "42:1", false},
-		{"новая группа", nil, time.Second, "42:1 -1001:1", true},
-		{"те же обновления второй раз не считаются", nil, time.Second, "42:1 -1001:1", false},
-		{"ещё сообщения и чат без имени", []string{msg(12, group), msg(13, nameless), msg(14, group)}, time.Second, "42:1 -1001:3 7:1", true},
+		{"рано: к Telegram не ходим", []string{msg(11, group)}, 500 * time.Millisecond, "42:0", false},
+		{"новая группа", nil, time.Second, "42:0 -1001:1", true},
+		{"те же обновления второй раз не считаются", nil, time.Second, "42:0 -1001:1", false},
+		{"ещё сообщения и чат без имени", []string{msg(12, group), msg(13, nameless), msg(14, group)}, time.Second, "42:0 -1001:3 7:1", true},
 		{"бота добавили в канал, потом пост", []string{
 			`{"update_id":15,"my_chat_member":{"chat":{"id":-5,"type":"channel","title":"К"},"new_chat_member":{"status":"administrator"}}}`,
 			`{"update_id":16,"my_chat_member":{"chat":{"id":-6,"type":"group","title":"Ушёл"},"new_chat_member":{"status":"left"}}}`,
 			`{"update_id":17,"edited_message":{"chat":{"id":42}}}`,
-		}, time.Second, "42:1 -1001:3 7:1 -5:0", true},
-		{"пост в канале", []string{`{"update_id":18,"channel_post":{"chat":{"id":-5,"type":"channel","title":"К"}}}`}, time.Second, "42:1 -1001:3 7:1 -5:1", true},
+		}, time.Second, "42:0 -1001:3 7:1 -5:0", true},
+		{"пост в канале", []string{`{"update_id":18,"channel_post":{"chat":{"id":-5,"type":"channel","title":"К"}}}`}, time.Second, "42:0 -1001:3 7:1 -5:1", true},
 	}
 	for _, st := range steps {
 		bot.updates = append(bot.updates, st.add...)
@@ -169,5 +169,36 @@ func TestChatFinderHidesToken(t *testing.T) {
 	}
 	if len(f.searches) != finderMax {
 		t.Errorf("открыто поисков: %d", len(f.searches))
+	}
+}
+
+// TestChatFinderBacklog — накопленное до начала поиска не считается, даже если пришло несколькими порциями.
+func TestChatFinderBacklog(t *testing.T) {
+	const chat = `{"id":42,"type":"private"}`
+	bot := &fakeBot{}
+	for i := range finderBatch {
+		bot.updates = append(bot.updates, msg(1+i, chat))
+	}
+	srv := httptest.NewServer(bot)
+	defer srv.Close()
+	now := time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)
+	f := newChatFinder(srv.URL, func() time.Time { return now })
+	l, err := f.Start(context.Background(), testToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, st := range []struct {
+		updates []string
+		want    int
+	}{
+		{[]string{msg(101, chat)}, 0},
+		{[]string{msg(101, chat), msg(102, chat)}, 1},
+	} {
+		bot.updates = st.updates
+		now = now.Add(time.Second)
+		l, _ = f.Poll(context.Background(), l.ID)
+		if len(l.Chats) != 1 || l.Chats[0].Messages != st.want {
+			t.Errorf("шаг %d: %+v, ожидалось сообщений %d", i, l.Chats, st.want)
+		}
 	}
 }

@@ -3,7 +3,7 @@
 {{/* Список чатов. В окне раз в секунду запрашивает новые сообщения; без изменений сервер отвечает 204. */}}
 {{define "chat-list"}}<div class="chats" id="chats"{{if and .Dialog .ID (not .Ended)}} hx-get="/admin/notify/chats/{{.ID}}?v={{.Version}}" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML" hx-push-url="false"{{end}}>
 {{- with .Error}}<p class="field-error no-margin" role="alert">{{.}}.</p>{{end}}
-{{- if .ID}}<p class="no-margin" role="status">Получено сообщений: <strong>{{.Total}}</strong></p>{{end}}
+{{- if .ID}}<p class="no-margin" role="status">Получено сообщений с начала поиска: <strong>{{.Total}}</strong></p>{{end}}
 {{- if .Chats}}<ul class="rows">{{$dialog := .Dialog}}{{range .Chats}}<li class="chat"><span class="channel-text"><strong>{{if .Title}}{{.Title}}{{else}}Без названия{{end}}</strong><span class="address">{{with .Type}}{{.}}, {{end}}сообщений: {{.Messages}}</span></span><code class="chat-id">{{.ID}}</code>{{if $dialog}}<button type="button" class="btn btn-secondary" id="pick-{{.ID}}" data-chat="{{.ID}}" aria-label="Выбрать {{if .Title}}{{.Title}}{{else}}{{.ID}}{{end}}">Выбрать</button>{{end}}</li>{{end}}</ul>
 {{- else if and .ID (not .Error)}}<p class="muted no-margin">Жду первое сообщение…</p>{{end}}</div>{{end}}
 
@@ -12,7 +12,7 @@
 {{template "chat-list" .}}
 <div class="actions"><button type="button" class="btn btn-secondary" data-close>Закрыть</button></div></div>{{end}}
 
-{{define "chats-help"}}{{if .ID}}<p class="muted no-margin" id="dialog-text">Отправьте любое сообщение боту {{if .Bot}}<a href="https://t.me/{{.Bot}}" target="_blank" rel="noopener">@{{.Bot}}</a>{{end}}. Для группы добавьте в неё бота и напишите там /start. Чат появится в списке.</p>{{end}}{{end}}
+{{define "chats-help"}}{{if .ID}}<p class="muted no-margin" id="dialog-text">Отправьте любое сообщение боту {{if .Bot}}<a href="https://t.me/{{.Bot}}" target="_blank" rel="noopener">@{{.Bot}}</a>{{end}}. Для группы добавьте в неё бота и напишите там /start. Чат появится в списке. Чаты, которые писали боту раньше, видны сразу, счёт у них с нуля.</p>{{end}}{{end}}
 
 {{define "admin"}}{{with .Data}}<header class="page-head"><div><h1 class="page-title">Найти chatId</h1><p class="page-sub">Скопируйте номер чата в форму канала</p></div>{{if .ID}}<div class="actions"><a class="btn btn-primary" href="/admin/notify/chats/{{.ID}}">Обновить</a></div>{{end}}</header>
 <section class="panel">{{template "chats-help" .}}
