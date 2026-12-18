@@ -223,7 +223,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	attachment(w, "application/yaml; charset=utf-8", "homewatch.yaml")
+	attachment(w, "application/yaml; charset=utf-8", "ductdash.yaml")
 	_, _ = w.Write(buf.Bytes())
 }
 
@@ -235,7 +235,7 @@ func attachment(w http.ResponseWriter, contentType, name string) {
 
 // backup отдаёт zip: копию базы и каталог icons/. Копия базы сначала пишется во временный файл.
 func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
-	dir, err := os.MkdirTemp(h.TempDir, "homewatch-backup-")
+	dir, err := os.MkdirTemp(h.TempDir, "ductdash-backup-")
 	if err != nil {
 		h.fail(w, r, fmt.Errorf("бэкап: %w", err))
 		return
@@ -253,7 +253,7 @@ func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.Clock.Now().In(h.Config.Get().Settings.Location())
-	attachment(w, "application/zip", "homewatch-"+now.Format("2006-01-02-1504")+".zip")
+	attachment(w, "application/zip", "ductdash-"+now.Format("2006-01-02-1504")+".zip")
 	if err := backup.WriteZip(w, db, h.Icons, now); err != nil && r.Context().Err() == nil {
 		// Заголовки уже отправлены: обрываем соединение, чтобы браузер не принял неполный архив.
 		h.Log.ErrorContext(r.Context(), "бэкап", "err", err)

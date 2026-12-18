@@ -33,6 +33,7 @@ go.work.sum
 # .idea/
 # .vscode/
 
-# Homewatch
+# Ductdash
+/ductdash
 /homewatch
 /data/

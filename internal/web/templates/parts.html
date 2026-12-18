@@ -14,7 +14,7 @@
 {{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">Добавьте первую карточку</h2><p>Укажите название и ссылку, выберите иконку. Карточка появится здесь и будет открывать ссылку по нажатию.</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Добавить карточку</a><a class="btn btn-secondary" href="/admin/import">Загрузить YAML</a></div></section>{{end}}
 
 {{/* Шапка страниц на телефоне, кроме главной: название и переключатель темы. */}}
-{{define "top-m"}}<header class="top-m"><a class="brand-m" href="/">Homewatch</a>{{template "theme-toggle" .}}</header>{{end}}
+{{define "top-m"}}<header class="top-m"><a class="brand-m" href="/">Ductdash</a>{{template "theme-toggle" .}}</header>{{end}}
 
 {{/* Плашка статуса: значок и слово, только цвета мало. */}}
 {{define "chip"}}<span class="chip chip-{{statusClass .}}">{{ui (statusIcon .) 11}}{{statusWord .}}</span>{{end}}

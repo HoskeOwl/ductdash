@@ -110,7 +110,7 @@ func (p *HTTP) Check(ctx context.Context) Result {
 		r.Err = "неверный адрес"
 		return finish(r, start, p.now(), 0)
 	}
-	req.Header.Set("User-Agent", "Homewatch")
+	req.Header.Set("User-Agent", "Ductdash")
 	for k, v := range p.o.Headers {
 		if http.CanonicalHeaderKey(k) == "Host" {
 			req.Host = v

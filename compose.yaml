@@ -1,7 +1,7 @@
 services:
-  homewatch:
+  ductdash:
     build: .
-    image: homewatch:latest
+    image: ductdash:latest
     restart: unless-stopped
     ports: ["8080:8080"]
     # Каталог должен быть доступен на запись nonroot: sudo chown -R 65532:65532 data
@@ -11,5 +11,5 @@ services:
       GOMEMLIMIT: 40MiB
     mem_limit: 64m
     healthcheck:
-      test: ["CMD", "/homewatch", "healthcheck"]
+      test: ["CMD", "/ductdash", "healthcheck"]
       interval: 30s

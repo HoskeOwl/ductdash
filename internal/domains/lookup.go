@@ -99,7 +99,7 @@ func (c *Client) getJSON(ctx context.Context, addr string, limit int64, v any) (
 		return 0, err
 	}
 	req.Header.Set("Accept", "application/rdap+json, application/json")
-	req.Header.Set("User-Agent", "Homewatch")
+	req.Header.Set("User-Agent", "Ductdash")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return 0, err

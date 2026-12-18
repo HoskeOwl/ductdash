@@ -583,7 +583,7 @@ func (h *Handler) channelTest(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	n := &Notice{Kind: "up", Title: "Тест отправлен.", Text: "Канал «" + c.Name + "» принял сообщение."}
 	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: "Проверка канала «" + c.Name + "»",
-		Text: "Homewatch может писать сюда."}); err != nil {
+		Text: "Ductdash может писать сюда."}); err != nil {
 		// Ошибка канала уже без токена: его убирает notify.
 		n = &Notice{Kind: "down", Title: "Тест не отправлен.", Text: "Канал «" + c.Name + "»: " + err.Error() + "."}
 	} else {

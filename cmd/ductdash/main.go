@@ -1,4 +1,4 @@
-// Команда homewatch: стартовая страница и мониторинг для домашнего сервера.
+// Команда ductdash: стартовая страница и мониторинг для домашнего сервера.
 package main
 
 import (
@@ -40,11 +40,11 @@ import (
 const healthTimeout = 5 * time.Second
 
 const usage = `Использование:
-  homewatch serve [-dev]                      запустить сервер
-  homewatch import [--mode=merge|replace] FILE  загрузить настройки из YAML (FILE или - для stdin)
-  homewatch export                            выгрузить настройки в YAML на stdout
-  homewatch backup FILE                       копия без остановки сервера: FILE.zip — база и иконки, иначе только база
-  homewatch healthcheck                       проверить /healthz запущенного сервера, код выхода 0 или 1
+  ductdash serve [-dev]                      запустить сервер
+  ductdash import [--mode=merge|replace] FILE  загрузить настройки из YAML (FILE или - для stdin)
+  ductdash export                            выгрузить настройки в YAML на stdout
+  ductdash backup FILE                       копия без остановки сервера: FILE.zip — база и иконки, иначе только база
+  ductdash healthcheck                       проверить /healthz запущенного сервера, код выхода 0 или 1
 
 Переменные окружения:
   HOMEWATCH_ADDR    адрес HTTP-сервера (по умолчанию :8080)
@@ -62,7 +62,7 @@ func main() {
 		if errors.Is(err, flag.ErrHelp) {
 			os.Exit(2)
 		}
-		fmt.Fprintln(os.Stderr, "homewatch:", err)
+		fmt.Fprintln(os.Stderr, "ductdash:", err)
 		os.Exit(1)
 	}
 }

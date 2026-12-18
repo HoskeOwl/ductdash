@@ -4,11 +4,11 @@ small self hosted homepage + monitoring
 ## Запуск
 
 ```sh
-CGO_ENABLED=0 go build ./cmd/homewatch
+CGO_ENABLED=0 go build ./cmd/ductdash
 export HOMEWATCH_DATA=./data            # база homewatch.db и свои иконки
-./homewatch import backup.yaml          # --mode=merge (по умолчанию) или replace
-./homewatch serve                       # http://localhost:8080, -dev читает шаблоны с диска
-./homewatch export > backup.yaml
+./ductdash import backup.yaml          # --mode=merge (по умолчанию) или replace
+./ductdash serve                       # http://localhost:8080, -dev читает шаблоны с диска
+./ductdash export > backup.yaml
 ```
 
 Пример файла настроек: `internal/web/testdata/mockup.yaml` (карточки) и `internal/web/testdata/status.yaml` (пробы).
@@ -28,27 +28,27 @@ mkdir -p data && sudo chown -R 65532:65532 data   # контейнер рабо�
 docker compose up -d --build                      # http://localhost:8080
 ```
 
-Токен для канала `env:HOMEWATCH_TG_URL` положите в файл `.env` рядом с `compose.yaml`. Состояние контейнера видно в `docker compose ps`: раз в 30 секунд его проверяет `homewatch healthcheck`.
+Токен для канала `env:HOMEWATCH_TG_URL` положите в файл `.env` рядом с `compose.yaml`. Состояние контейнера видно в `docker compose ps`: раз в 30 секунд его проверяет `ductdash healthcheck`.
 
 ### systemd
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o homewatch ./cmd/homewatch
-sudo install -m 755 homewatch /usr/local/bin/
-sudo install -m 644 deploy/homewatch.service /etc/systemd/system/
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ductdash ./cmd/ductdash
+sudo install -m 755 ductdash /usr/local/bin/
+sudo install -m 644 deploy/ductdash.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now homewatch
+sudo systemctl enable --now ductdash
 ```
 
-База лежит в `/var/lib/homewatch`. Переменные окружения, в том числе `HOMEWATCH_TG_URL=...`, можно записать в `/etc/homewatch/env`.
+База лежит в `/var/lib/ductdash`. Переменные окружения, в том числе `HOMEWATCH_TG_URL=...`, можно записать в `/etc/ductdash/env`.
 
 ### Бэкап и восстановление
 
 Копия снимается на ходу. `.zip` — база вместе со своими иконками, любое другое имя — только база. То же скачивается в админке, «Импорт и бэкап». В копии бывают токены каналов, храните её как пароль.
 
 ```sh
-docker compose exec homewatch /homewatch backup /data/backup.zip                    # Docker, файл появится в ./data
-sudo HOMEWATCH_DATA=/var/lib/homewatch homewatch backup /root/homewatch-backup.zip   # systemd
+docker compose exec ductdash /ductdash backup /data/backup.zip                    # Docker, файл появится в ./data
+sudo HOMEWATCH_DATA=/var/lib/ductdash ductdash backup /root/ductdash-backup.zip   # systemd
 ```
 
 Чтобы развернуть копию на новом сервере, распакуйте архив в пустой каталог данных до первого запуска: `unzip backup.zip -d data`. Для Docker затем повторите `chown` из начала раздела.

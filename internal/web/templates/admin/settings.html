@@ -1,6 +1,6 @@
 {{define "title"}}Настройки{{end}}
 
-{{define "admin"}}{{with .Data}}{{$f := .Form}}{{$p := .Password}}<header class="page-head"><div><h1 class="page-title">Настройки</h1><p class="page-sub">Действуют на весь Homewatch</p></div><div class="actions"><button type="submit" form="settings-form" class="btn btn-primary">Сохранить</button></div></header>
+{{define "admin"}}{{with .Data}}{{$f := .Form}}{{$p := .Password}}<header class="page-head"><div><h1 class="page-title">Настройки</h1><p class="page-sub">Действуют на весь Ductdash</p></div><div class="actions"><button type="submit" form="settings-form" class="btn btn-primary">Сохранить</button></div></header>
 {{with .Notice}}{{template "notice" .}}
 {{end}}{{template "form-errors" $f}}{{template "form-errors" $p}}
 <div class="form-cols"><form class="form-main" id="settings-form" method="post" action="/admin/settings"><section class="panel panel-form"><h2 class="section-title">Вид</h2>

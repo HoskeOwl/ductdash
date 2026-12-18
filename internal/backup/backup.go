@@ -78,7 +78,7 @@ func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error)
 		return store.BackupFile(ctx, src, out)
 	}
 	// Временная копия лежит рядом с архивом: там точно можно писать и ждут файл такого размера.
-	tmp, err := os.MkdirTemp(filepath.Dir(out), "homewatch-backup-")
+	tmp, err := os.MkdirTemp(filepath.Dir(out), "ductdash-backup-")
 	if err != nil {
 		return fmt.Errorf("временный каталог: %w", err)
 	}

@@ -1,15 +1,15 @@
 [Unit]
-Description=Homewatch dashboard and monitoring
+Description=Ductdash dashboard and monitoring
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/homewatch serve
-Environment=HOMEWATCH_DATA=/var/lib/homewatch
+ExecStart=/usr/local/bin/ductdash serve
+Environment=HOMEWATCH_DATA=/var/lib/ductdash
 Environment=GOMEMLIMIT=40MiB
-EnvironmentFile=-/etc/homewatch/env
+EnvironmentFile=-/etc/ductdash/env
 DynamicUser=yes
-StateDirectory=homewatch
+StateDirectory=ductdash
 Restart=on-failure
 MemoryMax=64M
 NoNewPrivileges=yes

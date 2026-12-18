@@ -3,13 +3,13 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /homewatch ./cmd/homewatch
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ductdash ./cmd/ductdash
 # Пустой каталог для тома: без него том Docker достался бы root, и nonroot не смог бы писать.
 RUN mkdir /data
 
 FROM gcr.io/distroless/static:nonroot
-COPY --from=build /homewatch /homewatch
+COPY --from=build /ductdash /ductdash
 COPY --from=build --chown=nonroot:nonroot /data /data
 VOLUME /data
 EXPOSE 8080
-ENTRYPOINT ["/homewatch", "serve"]
+ENTRYPOINT ["/ductdash", "serve"]
