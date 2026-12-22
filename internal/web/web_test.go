@@ -97,7 +97,8 @@ func newEnv(t *testing.T, fixture, theme string) *env {
 	e := &env{icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st, cfg: cfg, sent: &sentMessages{}, chats: &fakeChats{}}
 	cfg.OnChange(func(s *config.Snapshot) { tr.Sync(s.Probes, clk.Now()) })
 	h, err := NewHandler(Options{
-		DB: st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st, Stats: st,
+		Version: "v9.8.7-test",
+		DB:      st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st, Stats: st,
 		Admin: AdminOptions{Store: st, Notifier: e.sent, Chats: e.chats, TempDir: dir, WakeOutbox: func() {}, Cleanup: func() { e.cleanups++ },
 			Getenv:    func(string) string { return "" },
 			NewProber: func(config.Probe) (probe.Prober, error) { return fixedProber{}, nil },

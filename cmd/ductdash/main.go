@@ -45,6 +45,7 @@ const usage = `Usage:
   ductdash export                               write settings as YAML to stdout
   ductdash backup FILE                          copy without stopping the server: FILE.zip has the database and icons, any other name the database only
   ductdash healthcheck                          check /healthz of a running server, exit code 0 or 1
+  ductdash version                              print the version
 
 Environment variables:
   DUCTDASH_ADDR             HTTP server address (default :8080)
@@ -86,6 +87,9 @@ func run(args []string, log *slog.Logger) error {
 		return backupCmd(ctx, args[1:])
 	case "healthcheck":
 		return healthcheckCmd(ctx, args[1:])
+	case "version", "-version", "--version":
+		fmt.Fprintln(os.Stdout, appVersion())
+		return nil
 	case "-h", "--help", "help":
 		fmt.Fprint(os.Stdout, usage)
 		return nil
@@ -215,7 +219,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		alerts.Wait()
 	}()
 
-	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk,
+	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk, Version: appVersion(),
 		Tracker: tracker, Scheduler: sched, Alerts: st, Stats: st,
 		Admin: web.AdminOptions{Store: st, NewProber: newProber, Notifier: notifier, Chats: notify.NewChatFinder(clk.Now),
 			Getenv: os.Getenv, WakeOutbox: disp.Wake, Cleanup: maintainer.Wake, TempDir: dataDir(),
@@ -239,7 +243,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() {
-		log.Info("server started", "addr", srv.Addr, "data", dataDir(), "dev", *dev)
+		log.Info("server started", "version", appVersion(), "addr", srv.Addr, "data", dataDir(), "dev", *dev)
 		errc <- srv.ListenAndServe()
 	}()
 	select {

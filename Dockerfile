@@ -3,7 +3,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /ductdash ./cmd/ductdash
+# .git в образ не попадает, поэтому версию передаёт тот, кто собирает.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /ductdash ./cmd/ductdash
 # Пустой каталог для тома: без него том Docker достался бы root, и nonroot не смог бы писать.
 RUN mkdir /data
 

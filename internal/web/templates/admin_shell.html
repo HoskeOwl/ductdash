@@ -8,6 +8,11 @@
 {{- template "admin-link" (link . "/admin/settings" "settings" "Settings")}}</nav>
 <main class="main-m page-m">
 {{template "admin" .}}
-</main>{{else}}{{template "admin" .}}{{end}}{{end}}
+{{template "app-version" .}}
+</main>{{else}}{{template "admin" .}}
+{{template "app-version" .}}{{end}}{{end}}
+
+{{/* Версия видна только после входа: у страницы входа раздела нет. */}}
+{{define "app-version"}}{{if and .Sub version}}<footer class="hint app-version">Ductdash {{version}}</footer>{{end}}{{end}}
 
 {{define "notice"}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "up"}}{{ui "status-up" 18}}{{else if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{end}}</div>{{end}}

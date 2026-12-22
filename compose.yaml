@@ -1,6 +1,10 @@
 services:
   ductdash:
-    build: .
+    build:
+      context: .
+      args:
+        # VERSION=$(git describe --tags --always --dirty) docker compose up -d --build
+        VERSION: ${VERSION:-dev}
     image: ductdash:latest
     restart: unless-stopped
     ports: ["8080:8080"]

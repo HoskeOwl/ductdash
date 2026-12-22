@@ -61,6 +61,8 @@ type Options struct {
 	Alerts    public.AlertSource // инциденты и сбои доставки для баннеров
 	Stats     public.StatsSource // статистика, инциденты и сроки доменов
 	Admin     AdminOptions
+	// Version — версия приложения внизу админки.
+	Version string
 	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
 	DevDir string
 }
@@ -92,7 +94,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	}
 	dev := o.DevDir != ""
 	static := newStaticFiles(staticFS, dev)
-	rnd, err := newRenderer(tmplFS, static, dev, o.Log, o.Tracker.Attention)
+	rnd, err := newRenderer(tmplFS, static, dev, o.Log, o.Version, o.Tracker.Attention)
 	if err != nil {
 		return nil, err
 	}

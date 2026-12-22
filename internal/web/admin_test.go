@@ -693,3 +693,31 @@ func TestImportOnlyAdds(t *testing.T) {
 		t.Error("проба не добавлена")
 	}
 }
+
+// TestAdminVersion — версия видна внизу админки, но не на открытых страницах и не на странице входа.
+func TestAdminVersion(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	for _, tt := range []struct {
+		path string
+		want int
+	}{{"/admin", 1}, {"/admin/settings", 1}, {"/", 0}, {"/status", 0}} {
+		for _, view := range []string{"desktop", "mobile"} {
+			for _, hx := range []string{"", "true"} {
+				_, body := get(t, e.srv.URL+tt.path, map[string]string{"Cookie": "hw_view=" + view, "HX-Request": hx})
+				if got := strings.Count(body, "Ductdash v9.8.7-test"); got != tt.want {
+					t.Errorf("%s (%s, htmx %q): версия встречается %d раз, нужно %d", tt.path, view, hx, got, tt.want)
+				}
+			}
+		}
+	}
+	resp, body := e.post(t, "/admin/settings/password", url.Values{"password": {"test-password"}, "password2": {"test-password"}})
+	wantStatus(t, resp, body, http.StatusSeeOther)
+	for _, hx := range []string{"", "true"} {
+		resp, body = get(t, e.srv.URL+"/admin/login", map[string]string{"HX-Request": hx})
+		wantStatus(t, resp, body, http.StatusOK)
+		wantText(t, body, "Admin sign-in")
+		if strings.Contains(body, "v9.8.7-test") {
+			t.Errorf("страница входа (htmx %q) показывает версию", hx)
+		}
+	}
+}

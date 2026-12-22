@@ -61,17 +61,18 @@ type renderer struct {
 	static    *staticFiles
 	dev       bool
 	log       *slog.Logger
+	version   string // версия приложения внизу админки
 	attention func() int
 
 	mu    sync.Mutex
 	cache map[string]*template.Template // ключ: страница.вариант
 }
 
-func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, attention func() int) (*renderer, error) {
+func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, version string, attention func() int) (*renderer, error) {
 	if attention == nil {
 		attention = func() int { return 0 }
 	}
-	r := &renderer{templates: templates, static: static, dev: dev, log: log, attention: attention, cache: map[string]*template.Template{}}
+	r := &renderer{templates: templates, static: static, dev: dev, log: log, version: version, attention: attention, cache: map[string]*template.Template{}}
 	if dev {
 		return r, nil
 	}
@@ -157,8 +158,9 @@ func (r *renderer) variantFile(name, view string) string {
 
 func (r *renderer) funcs() template.FuncMap {
 	return template.FuncMap{
-		"static": r.static.URL,
-		"ui":     r.uiIcon,
+		"static":  r.static.URL,
+		"ui":      r.uiIcon,
+		"version": func() string { return r.version },
 		// tile передаёт в шаблон плитки карточку и вариант разметки.
 		"tile": func(c dashboard.Card, mobile bool) map[string]any {
 			return map[string]any{"Card": c, "Mobile": mobile}

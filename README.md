@@ -33,7 +33,7 @@ Domain expiry checks are turned on in the probe form, under "Advanced". Once a d
 
 ```sh
 mkdir -p data && sudo chown -R 65532:65532 data   # the container runs as nonroot (uid 65532)
-docker compose up -d --build                      # http://localhost:8080
+VERSION=$(git describe --tags --always --dirty) docker compose up -d --build   # http://localhost:8080
 ```
 
 If a channel uses `env:DUCTDASH_TG_URL`, put that variable in an `.env` file next to `compose.yaml`. `docker compose ps` shows the container's health, which `ductdash healthcheck` checks every 30 seconds.
@@ -41,7 +41,7 @@ If a channel uses `env:DUCTDASH_TG_URL`, put that variable in an `.env` file nex
 ### systemd
 
 ```sh
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ductdash ./cmd/ductdash
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(git describe --tags --always --dirty)" -o ductdash ./cmd/ductdash
 sudo install -m 755 ductdash /usr/local/bin/
 sudo install -m 644 deploy/ductdash.service /etc/systemd/system/
 sudo systemctl daemon-reload
@@ -57,6 +57,17 @@ On Linux, a menu entry with the Ductdash icon runs the server in a terminal wind
 ```sh
 install -Dm 644 deploy/ductdash.desktop ~/.local/share/applications/ductdash.desktop
 install -Dm 644 internal/web/static/favicon.svg ~/.local/share/icons/hicolor/scalable/apps/ductdash.svg
+```
+
+### Version
+
+The version comes from the git tag and is set at build time by the commands above. `ductdash version` prints it, and it also appears in the startup log and at the bottom of the admin panel. A build between tags shows the last tag plus the commit, and a Docker build without `VERSION` shows `dev`.
+
+To release a new version, tag the commit and rebuild:
+
+```sh
+git tag -a vX.Y.Z -m "vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
 ### Backup and restore

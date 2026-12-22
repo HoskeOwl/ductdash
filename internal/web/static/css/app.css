@@ -194,6 +194,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .no-margin { margin: 0; }
 .grow { flex-grow: 1; min-width: 0; }
 .hint { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); }
+.app-version { margin-top: auto; overflow-wrap: anywhere; }
 .banner-up { background: var(--up); }
 .banner-list { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
 .banner-list ul { margin: var(--space-1) 0 0; padding-left: 18px; }
