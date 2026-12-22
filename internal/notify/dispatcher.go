@@ -3,6 +3,7 @@ package notify
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -94,6 +95,11 @@ func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.D
 	if ctx.Err() != nil {
 		return 0, true
 	}
+	// Занятые каналы запоминаются до чтения очереди. Если отправка закончится, пока очередь читается,
+	// в списке останется уже отправленное сообщение, и оно ушло бы второй раз.
+	d.mu.Lock()
+	busy := maps.Clone(d.busy)
+	d.mu.Unlock()
 	items, err := d.o.Queue.Heads(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -104,18 +110,16 @@ func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.D
 	now := d.o.Clock.Now()
 	idle = true
 	for _, it := range items {
-		d.mu.Lock()
-		if d.busy[it.ChannelID] {
-			d.mu.Unlock()
+		if busy[it.ChannelID] {
 			continue // по завершении отправки придёт Wake
 		}
 		if w := it.NextAt.Sub(now); w > 0 {
-			d.mu.Unlock()
 			if idle || w < wait {
 				wait, idle = w, false
 			}
 			continue
 		}
+		d.mu.Lock()
 		d.busy[it.ChannelID] = true
 		d.mu.Unlock()
 		wg.Go(func() { d.deliver(ctx, it) })

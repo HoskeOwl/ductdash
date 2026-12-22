@@ -6,8 +6,11 @@ import (
 	"errors"
 	"log/slog"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -247,5 +250,82 @@ func TestSilentAtSendTime(t *testing.T) {
 	r.clk.Advance(5 * time.Second)
 	if c := r.next(); !c.m.Silent {
 		t.Error("ночью со звуком")
+	}
+}
+
+// staleQueue отдаёт список, прочитанный до конца отправки, только после её конца.
+type staleQueue struct {
+	mu     sync.Mutex
+	items  []notify.Item
+	reads  int
+	inSend chan struct{} // отправка началась
+	resume chan struct{} // список прочитан, отправку можно закончить
+	done   chan struct{} // результат отправки записан и канал свободен
+}
+
+func (q *staleQueue) Heads(context.Context) ([]notify.Item, error) {
+	q.mu.Lock()
+	q.reads++
+	n, items := q.reads, slices.Clone(q.items)
+	q.mu.Unlock()
+	if n == 2 {
+		close(q.resume)
+		<-q.done
+	}
+	return items, nil
+}
+
+func (q *staleQueue) Delivered(context.Context, notify.Item, time.Time) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.items = nil
+	return nil
+}
+
+func (q *staleQueue) Failed(context.Context, notify.Item, time.Time, time.Time, string) error {
+	return nil
+}
+func (q *staleQueue) Expired(context.Context, notify.Item, time.Time, string) error { return nil }
+
+type countingNotifier struct {
+	q     *staleQueue
+	calls atomic.Int32
+}
+
+func (n *countingNotifier) Send(context.Context, string, notify.Message) error {
+	if n.calls.Add(1) == 1 {
+		close(n.q.inSend)
+		<-n.q.resume
+	}
+	return nil
+}
+
+// Очередь прочитана, пока сообщение ещё отправлялось: второй раз оно уйти не должно.
+func TestStaleQueueDoesNotResend(t *testing.T) {
+	q := &staleQueue{items: []notify.Item{{ID: 1, ChannelID: 1}}, inSend: make(chan struct{}), resume: make(chan struct{}), done: make(chan struct{})}
+	n := &countingNotifier{q: q}
+	var once sync.Once
+	d := notify.NewDispatcher(notify.DispatcherOptions{Queue: q, Notifier: n, Clock: clock.NewFake(t0), Log: slog.New(slog.DiscardHandler),
+		Changed: func() { once.Do(func() { close(q.done) }) }})
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() { defer close(stopped); d.Run(ctx) }()
+	<-q.inSend
+	d.Wake()
+	<-q.done
+	// Третье чтение значит, что устаревший список уже разобран.
+	for {
+		q.mu.Lock()
+		reads := q.reads
+		q.mu.Unlock()
+		if reads >= 3 {
+			break
+		}
+		runtime.Gosched()
+	}
+	cancel()
+	<-stopped // Run ждёт начатые отправки
+	if c := n.calls.Load(); c != 1 {
+		t.Errorf("сообщение отправлено %d раз", c)
 	}
 }
