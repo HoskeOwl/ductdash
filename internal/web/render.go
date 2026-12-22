@@ -26,51 +26,51 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-// Варианты разметки.
+// Markup variants.
 const (
 	ViewDesktop = "desktop"
 	ViewMobile  = "mobile"
 )
 
-// partials — файлы с общими блоками, которые входят в каждую страницу.
+// partials are the files with shared blocks included in every page.
 var partials = []string{"layout.html", "nav.html", "parts.html", "probe_parts.html"}
 
-// fragments — фрагменты в двух вариантах разметки (<имя>.desktop.html, <имя>.mobile.html).
-// Входят в каждую страницу в варианте запроса и рисуются отдельно для SSE.
+// fragments are the fragments in two markup variants (<name>.desktop.html, <name>.mobile.html).
+// They are included in every page in the variant of the request and rendered separately for SSE.
 var fragments = []string{"probe_row", "nav_badge"}
 
-// adminPartials — общие блоки админки. Входят только в страницы admin/*.
+// adminPartials are the shared blocks of the admin panel. They are included only in admin/* pages.
 var adminPartials = []string{"admin_shell.html", "admin_fields.html"}
 
-// Page — данные, общие для всех страниц, и данные самой страницы.
+// Page holds the data shared by all pages and the data of the page itself.
 type Page struct {
 	Theme     string // dark, light, auto
 	View      string // desktop, mobile
 	Mobile    bool
-	ViewGuess bool   // вариант угадан сервером, скрипт может его поправить
-	Active    string // пункт меню: dashboard, status, admin
-	Sub       string // раздел админки: index, cards, probes, notify, import, settings
-	Path      string // путь текущей страницы для возврата после POST /prefs
-	OOB       bool   // меню заменяется вне основной цели htmx
-	Attention int    // проб в DOWN и DEGRADED: счётчик у пункта «Мониторинг»
-	Lang      string // код языка для <html lang>
+	ViewGuess bool   // the variant was guessed by the server, the script may correct it
+	Active    string // menu item: dashboard, status, admin
+	Sub       string // admin section: index, cards, probes, notify, import, settings
+	Path      string // path of the current page, to return to after POST /prefs
+	OOB       bool   // the menu is replaced outside the main htmx target
+	Attention int    // probes in DOWN and DEGRADED: the badge next to "Monitoring"
+	Lang      string // language code for <html lang>
 	Dir       string // ltr, rtl
 	Data      any
 }
 
-// renderer разбирает шаблоны один раз при старте, а в режиме -dev — на каждый запрос с диска.
+// renderer parses templates once at startup, and in -dev mode on every request from disk.
 type renderer struct {
 	templates fs.FS
 	static    *staticFiles
 	dev       bool
 	log       *slog.Logger
-	version   string // версия приложения внизу админки
+	version   string // application version at the bottom of the admin panel
 	attention func() int
-	locale    func() *i18n.Locale // язык сайта сейчас
+	locale    func() *i18n.Locale // current site language
 
 	mu    sync.Mutex
-	cache map[string]*template.Template // ключ: страница.вариант
-	lang  *i18n.Locale                  // на каком языке шаблоны в cache
+	cache map[string]*template.Template // key: page.variant
+	lang  *i18n.Locale                  // the language of the templates in cache
 }
 
 func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, version string, attention func() int, locale func() *i18n.Locale) (*renderer, error) {
@@ -81,7 +81,7 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 	if dev {
 		return r, nil
 	}
-	// Разбираем все страницы сразу, чтобы ошибка в шаблоне остановила запуск, а не запрос.
+	// We parse all pages at once so that a template error stops the startup, not a request.
 	pages, err := fs.Glob(templates, "*.html")
 	if err != nil {
 		return nil, fmt.Errorf("listing templates: %w", err)
@@ -102,8 +102,8 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 			}
 		}
 	}
-	// Разобранные страницы занимают около 5 МБ, а открывают из них обычно одну-две в одном варианте.
-	// Поэтому проверка не оставляет их в памяти: страница разберётся заново при первом запросе.
+	// The parsed pages take about 5 MB, while usually only one or two of them are opened, in a single variant.
+	// So the check does not keep them in memory: a page is parsed again on the first request.
 	clear(r.cache)
 	return r, nil
 }
@@ -112,9 +112,9 @@ func isPartial(name string) bool {
 	return slices.Contains(partials, name) || slices.Contains(adminPartials, name)
 }
 
-// lookup возвращает набор шаблонов страницы для варианта. Если файла варианта нет,
-// берётся десктопный, затем общий <page>.html. Переводы подставляются функциями шаблона, поэтому
-// набор принадлежит одному языку: после смены языка разобранные шаблоны не нужны.
+// lookup returns the template set of a page for a variant. If there is no file for the variant,
+// the desktop one is used, then the shared <page>.html. Translations are inserted by template functions, so
+// a set belongs to one language: after a language change the parsed templates are not needed.
 func (r *renderer) lookup(l *i18n.Locale, page, view string) (*template.Template, error) {
 	key := page + "." + view
 	if !r.dev {
@@ -150,7 +150,7 @@ func (r *renderer) lookup(l *i18n.Locale, page, view string) (*template.Template
 	}
 	if !r.dev {
 		r.mu.Lock()
-		if r.lang == l { // язык могли сменить, пока шаблон разбирался
+		if r.lang == l { // the language may have changed while the template was being parsed
 			r.cache[key] = t
 		}
 		r.mu.Unlock()
@@ -158,7 +158,7 @@ func (r *renderer) lookup(l *i18n.Locale, page, view string) (*template.Template
 	return t, nil
 }
 
-// variantFile ищет файл варианта: <name>.<view>.html, затем десктопный, затем общий.
+// variantFile finds the variant file: <name>.<view>.html, then the desktop one, then the shared one.
 func (r *renderer) variantFile(name, view string) string {
 	for _, f := range []string{name + "." + view + ".html", name + "." + ViewDesktop + ".html", name + ".html"} {
 		if _, err := fs.Stat(r.templates, f); err == nil {
@@ -170,13 +170,13 @@ func (r *renderer) variantFile(name, view string) string {
 
 func (r *renderer) funcs(l *i18n.Locale) template.FuncMap {
 	return template.FuncMap{
-		// t переводит строку, tsplit — строку, внутри которой стоит разметка.
+		// t translates a string, tsplit a string with markup inside it.
 		"t":       l.T,
 		"tsplit":  l.Split,
 		"static":  r.static.URL,
 		"ui":      r.uiIcon,
 		"version": func() string { return r.version },
-		// tile передаёт в шаблон плитки карточку и вариант разметки.
+		// tile passes the card and the markup variant to the tile template.
 		"tile": func(c dashboard.Card, mobile bool) map[string]any {
 			return map[string]any{"Card": c, "Mobile": mobile}
 		},
@@ -186,7 +186,7 @@ func (r *renderer) funcs(l *i18n.Locale) template.FuncMap {
 		"types": func() []admin.GroupChoice {
 			return []admin.GroupChoice{{Value: config.ProbeHTTP, Name: "HTTP"}, {Value: config.ProbeGRPC, Name: "gRPC", Checked: true}}
 		},
-		// link — пункт меню админки, move — пара стрелок порядка.
+		// link is an admin menu item, move is a pair of order arrows.
 		"link": func(p Page, href, sub, text string) map[string]any {
 			return map[string]any{"Href": href, "Text": text, "Active": p.Sub == sub}
 		},
@@ -199,7 +199,7 @@ func (r *renderer) funcs(l *i18n.Locale) template.FuncMap {
 	}
 }
 
-// uiIcon вставляет значок интерфейса из static/ui. Файлы вшиты и доверены.
+// uiIcon inserts an interface icon from static/ui. The files are embedded and trusted.
 func (r *renderer) uiIcon(name string, size int) (template.HTML, error) {
 	b, err := fs.ReadFile(r.static.fs, path.Join("ui", name+".svg"))
 	if err != nil {
@@ -209,7 +209,8 @@ func (r *renderer) uiIcon(name string, size int) (template.HTML, error) {
 	return template.HTML(strings.Replace(strings.TrimSpace(string(b)), "<svg ", attrs, 1)), nil //nolint:gosec
 }
 
-// Render пишет страницу. active — пункт меню, для админки с разделом: admin/cards. Для запроса htmx (кроме восстановления истории) отдаётся только содержимое.
+// Render writes a page. active is the menu item, with the section for the admin panel: admin/cards.
+// For an htmx request (except history restoration) only the contents are returned.
 func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, page, active string, data any) {
 	pr := prefsFrom(req.Context())
 	active, sub, _ := strings.Cut(active, "/")
@@ -243,14 +244,14 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Language", l.Code) // по нему скрипт замечает смену языка
+	h.Set("Content-Language", l.Code) // the script uses it to notice a language change
 	h.Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
 }
 
-// Fragment рисует один блок шаблона страницы в варианте разметки запроса.
-// Нужен для SSE и /fragments: тот же фрагмент, что и при первой отрисовке.
+// Fragment renders a single block of the page template in the markup variant of the request.
+// It is needed for SSE and /fragments: the same fragment as in the first render.
 func (r *renderer) Fragment(req *http.Request, page, block string, data any) (string, error) {
 	t, err := r.lookup(r.locale(), page, prefsFrom(req.Context()).view)
 	if err != nil {
@@ -263,7 +264,7 @@ func (r *renderer) Fragment(req *http.Request, page, block string, data any) (st
 	return buf.String(), nil
 }
 
-// statusClass — суффикс CSS-класса и значка состояния.
+// statusClass is the suffix of the CSS class and the status icon.
 func statusClass(s state.Status) string {
 	switch s {
 	case state.Up:
@@ -278,7 +279,7 @@ func statusClass(s state.Status) string {
 	return "unknown"
 }
 
-// statusWord — слово на плашке из design.md.
+// statusWord is the word on the badge from design.md.
 func statusWord(l *i18n.Locale, s state.Status) string {
 	switch s {
 	case state.Up:
@@ -298,7 +299,7 @@ func (r *renderer) fail(w http.ResponseWriter, req *http.Request, err error) {
 	http.Error(w, r.locale().T("Internal error"), http.StatusInternalServerError)
 }
 
-// staticFiles отдаёт вшитую статику с ETag и версией в URL.
+// staticFiles serves embedded static files with an ETag and a version in the URL.
 type staticFiles struct {
 	fs  fs.FS
 	dev bool
@@ -311,7 +312,7 @@ func newStaticFiles(fsys fs.FS, dev bool) *staticFiles {
 	return &staticFiles{fs: fsys, dev: dev, hashes: map[string]string{}}
 }
 
-// hash возвращает первые 12 символов sha256 файла. В режиме -dev не кэшируется.
+// hash returns the first 12 characters of the file's sha256. In -dev mode it is not cached.
 func (s *staticFiles) hash(name string) (string, error) {
 	if !s.dev {
 		s.mu.Lock()
@@ -335,7 +336,7 @@ func (s *staticFiles) hash(name string) (string, error) {
 	return h, nil
 }
 
-// URL возвращает адрес файла статики с версией по содержимому.
+// URL returns the address of a static file with a content-based version.
 func (s *staticFiles) URL(name string) (string, error) {
 	h, err := s.hash(name)
 	if err != nil {
@@ -344,7 +345,7 @@ func (s *staticFiles) URL(name string) (string, error) {
 	return "/static/" + name + "?v=" + h, nil
 }
 
-// ServeHTTP отдаёт файл статики. Каталоги не листаются.
+// ServeHTTP serves a static file. Directories are not listed.
 func (s *staticFiles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(r.URL.Path, "/static/")), "/")
 	st, err := fs.Stat(s.fs, name)
@@ -375,7 +376,7 @@ func (s *staticFiles) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Query().Get("v") == h:
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	default:
-		// Шрифты подключаются из fonts.css без версии: кэш на сутки с проверкой по ETag.
+		// Fonts are referenced from fonts.css without a version: cached for a day with an ETag check.
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
 	http.ServeContent(w, r, name, st.ModTime(), rs)

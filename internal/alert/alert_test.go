@@ -18,7 +18,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// day — 12:00 UTC, вне тихих часов 23:00–08:00.
+// day is 12:00 UTC, outside the quiet hours 23:00–08:00.
 var day = time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 
 type rig struct {
@@ -43,7 +43,7 @@ func quiet(mode string) func(*config.Group) {
 	return func(g *config.Group) { g.QuietFrom, g.QuietTo, g.QuietMode = "23:00", "08:00", mode }
 }
 
-// newRig создаёт базу с пробой nas (пороги 3/1) и каналами tg и mail.
+// newRig creates a database with the probe nas (thresholds 3/1) and the channels tg and mail.
 func newRig(t *testing.T, now time.Time, groups ...config.Group) *rig {
 	t.Helper()
 	r := &rig{t: t, path: filepath.Join(t.TempDir(), store.FileName), clk: clock.NewFake(now)}
@@ -75,7 +75,7 @@ func (r *rig) open() {
 	r.t.Cleanup(func() { _ = st.Close() })
 }
 
-// restart закрывает базу и собирает всё заново, как при перезапуске процесса.
+// restart closes the database and assembles everything again, as when the process restarts.
 func (r *rig) restart() {
 	r.t.Helper()
 	_ = r.st.Close()
@@ -100,8 +100,8 @@ type collect struct{ u []state.Update }
 
 func (c *collect) Save(u state.Update) { c.u = append(c.u, u) }
 
-// feed прогоняет проверки раз в минуту: o — быстро, s — медленно, f — неудача.
-// Изменения пишет настоящий ResultWriter.
+// feed runs checks once a minute: o is fast, s is slow, f is a failure.
+// Changes are written by a real ResultWriter.
 func (r *rig) feed(seq string) {
 	r.t.Helper()
 	for _, c := range seq {
@@ -119,7 +119,7 @@ func (r *rig) feed(seq string) {
 	}
 }
 
-// write выполняет fn и записывает все изменения трекера в базу.
+// write runs fn and writes all tracker changes to the database.
 func (r *rig) write(fn func()) {
 	c := &collect{}
 	r.tr.SetPersister(c)
@@ -144,7 +144,7 @@ func (r *rig) tick(d time.Duration) {
 	}
 }
 
-// drain «доставляет» всю очередь и возвращает сообщения вида «канал|вид|заголовок».
+// drain "delivers" the whole queue and returns messages of the form "channel|kind|title".
 func (r *rig) drain() (short []string, msgs []notify.Message) {
 	r.t.Helper()
 	for {
@@ -182,7 +182,7 @@ const (
 	fast   = "tg|up|nas is responding normally again"
 )
 
-// TestMessages — таблица «Состояния пробы»: какие сообщения приходят на серию проверок.
+// TestMessages covers the "Probe states" table: which messages come for a series of checks.
 func TestMessages(t *testing.T) {
 	only := func(ev ...string) func(*config.Group) { return func(g *config.Group) { g.Events = ev } }
 	tests := []struct {
@@ -238,17 +238,17 @@ func TestMessageText(t *testing.T) {
 	}
 }
 
-// TestRestart — рестарт в любой точке не добавляет и не теряет сообщений.
+// TestRestart checks that a restart at any point neither adds nor loses messages.
 func TestRestart(t *testing.T) {
 	const seq = "offffoffffo"
 	for cut := range len(seq) + 1 {
 		r := newRig(t, day, group("a"))
 		r.feed(seq[:cut])
-		r.restart() // сообщения из outbox ещё не отправлены
+		r.restart() // messages from the outbox have not been sent yet
 		r.feed(seq[cut:])
 		r.want("рестарт после "+seq[:cut], down, up, down, up)
 	}
-	// Рестарт после каждой проверки.
+	// A restart after every check.
 	r := newRig(t, day, group("a"))
 	for _, c := range seq {
 		r.feed(string(c))
@@ -323,7 +323,7 @@ func TestQuietHours(t *testing.T) {
 	t.Run("defer: сводка раньше нового события", func(t *testing.T) {
 		r := newRig(t, night, group("a", quiet("defer")))
 		r.feed("offf")
-		r.clk.Advance(6 * time.Hour) // Tick ещё не сработал
+		r.clk.Advance(6 * time.Hour) // Tick has not fired yet
 		r.feed("o")
 		r.want("порядок", digest, up)
 	})
@@ -353,7 +353,7 @@ func TestReminders(t *testing.T) {
 	reminder := func(d string) string { return "tg|reminder|nas is still down, " + d }
 
 	t.Run("раз в интервал, пока лежит", func(t *testing.T) {
-		r := newRig(t, day, group("a", hourly), group("b", hourly)) // общий канал: напоминание одно
+		r := newRig(t, day, group("a", hourly), group("b", hourly)) // shared channel: a single reminder
 		r.feed("offf")
 		r.want("упал", down)
 		r.tick(59 * time.Minute)

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	// Источники даты.
+	// Date sources.
 	SourceRDAP  = "rdap"
 	SourceWHOIS = "whois"
 
@@ -28,7 +28,7 @@ const (
 	maxWhois      = 64 << 10
 )
 
-// ErrOffline — не удалось связаться с IANA: до реестра запрос не дошёл, его можно повторить раньше.
+// ErrOffline means IANA could not be reached: the request never got to the registry, so it can be retried sooner.
 var ErrOffline = errors.New("no internet connection")
 
 var (
@@ -36,16 +36,16 @@ var (
 	errNotFound = errors.New("the domain was not found in the registry")
 )
 
-// Client узнаёт дату окончания регистрации. Нулевое значение полей — настоящие адреса IANA.
+// Client finds the registration expiry date. Zero field values mean the real IANA addresses.
 type Client struct {
 	HTTP         *http.Client
 	BootstrapURL string
-	WhoisRoot    string // сервер, который знает WHOIS-серверы зон
-	// Dial соединяется с портом 43 сервера WHOIS.
+	WhoisRoot    string // the server that knows the WHOIS servers of zones
+	// Dial connects to port 43 of a WHOIS server.
 	Dial func(ctx context.Context, server string) (net.Conn, error)
 }
 
-// NewClient создаёт клиента для настоящих реестров.
+// NewClient creates a client for the real registries.
 func NewClient() *Client {
 	return &Client{
 		HTTP:         &http.Client{Timeout: lookupTimeout},
@@ -58,10 +58,10 @@ func NewClient() *Client {
 	}
 }
 
-// Bootstrap — серверы RDAP по зонам.
+// Bootstrap maps zones to RDAP servers.
 type Bootstrap map[string]string
 
-// Bootstrap загружает список серверов RDAP у IANA.
+// Bootstrap loads the list of RDAP servers from IANA.
 func (c *Client) Bootstrap(ctx context.Context) (Bootstrap, error) {
 	var doc struct {
 		Services [][][]string `json:"services"`
@@ -92,7 +92,7 @@ func (c *Client) Bootstrap(ctx context.Context) (Bootstrap, error) {
 	return b, nil
 }
 
-// getJSON разбирает ответ 200; для других кодов возвращает только код.
+// getJSON parses a 200 response; for other codes it returns only the code.
 func (c *Client) getJSON(ctx context.Context, addr string, limit int64, v any) (int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr, nil)
 	if err != nil {
@@ -114,8 +114,8 @@ func (c *Client) getJSON(ctx context.Context, addr string, limit int64, v any) (
 	return resp.StatusCode, nil
 }
 
-// Expires возвращает дату окончания регистрации и её источник. Если RDAP у зоны нет
-// или он не назвал дату, спрашивает WHOIS.
+// Expires returns the registration expiry date and its source. If the zone has no RDAP
+// or RDAP gave no date, it queries WHOIS.
 func (c *Client) Expires(ctx context.Context, b Bootstrap, domain string) (time.Time, string, error) {
 	zone := domain[strings.LastIndexByte(domain, '.')+1:]
 	var rdapErr error
@@ -181,7 +181,7 @@ func (c *Client) whois(ctx context.Context, zone, domain string) (time.Time, err
 	return time.Time{}, errNoDate
 }
 
-// ask отправляет один запрос WHOIS и читает ответ до закрытия соединения.
+// ask sends a single WHOIS request and reads the response until the connection is closed.
 func (c *Client) ask(ctx context.Context, server, query string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
@@ -190,7 +190,7 @@ func (c *Client) ask(ctx context.Context, server, query string) (string, error) 
 		return "", err
 	}
 	defer conn.Close()
-	// Отмена контекста прерывает и уже начатое чтение.
+	// Canceling the context also interrupts a read already in progress.
 	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
 	if _, err := io.WriteString(conn, query+"\r\n"); err != nil {
 		return "", err
@@ -202,7 +202,7 @@ func (c *Client) ask(ctx context.Context, server, query string) (string, error) 
 	return string(b), nil
 }
 
-// whoisFields перебирает строки «поле: значение». Имя поля — в нижнем регистре, без отточий.
+// whoisFields iterates over "field: value" lines. The field name is in lower case, without dot leaders.
 func whoisFields(text string, fn func(key, value string) (stop bool)) {
 	sc := bufio.NewScanner(strings.NewReader(text))
 	for sc.Scan() {
@@ -217,11 +217,11 @@ func whoisFields(text string, fn func(key, value string) (stop bool)) {
 	}
 }
 
-// whoisServer ищет сервер зоны в ответе IANA.
+// whoisServer finds the zone server in the IANA response.
 func whoisServer(text string) (server string) {
 	whoisFields(text, func(key, value string) bool {
 		if key == "whois" || key == "refer" {
-			// Имя пришло открытым текстом: соединяемся только с публичным узлом.
+			// The name came in plain text: connect only to a public host.
 			if _, ok := Registered(value); ok {
 				server = strings.ToLower(value)
 			}
@@ -231,7 +231,7 @@ func whoisServer(text string) (server string) {
 	return server
 }
 
-// expiryKeys — как реестры называют дату окончания.
+// expiryKeys are the names registries use for the expiry date.
 var expiryKeys = map[string]bool{
 	"registry expiry date": true, "registrar registration expiration date": true, "paid-till": true,
 	"expiry date": true, "expiration date": true, "expiration time": true, "expire date": true, "expire": true,
@@ -256,7 +256,7 @@ var dateLayouts = []string{
 	"Mon Jan 2 15:04:05 2006", "Mon Jan 2 2006", "20060102",
 }
 
-// parseDate разбирает дату реестра. Без пояса считается UTC: для срока в днях этого хватает.
+// parseDate parses a registry date. Without a time zone it is treated as UTC: that is enough for a term in days.
 func parseDate(s string) (time.Time, bool) {
 	s, _, _ = strings.Cut(s, " (")
 	s = strings.TrimSuffix(strings.TrimSpace(s), " UTC")

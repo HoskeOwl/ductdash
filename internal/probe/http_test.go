@@ -32,7 +32,7 @@ func testMux() *http.ServeMux {
 	return m
 }
 
-// steppingNow — часы, которые при каждом вызове уходят вперёд на step.
+// steppingNow is a clock that moves forward by step on every call.
 func steppingNow(step time.Duration) func() time.Time {
 	t := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 	return func() time.Time {
@@ -71,8 +71,8 @@ func TestHTTPCheck(t *testing.T) {
 	tests := []struct {
 		name     string
 		o        HTTPOptions
-		expired  bool          // контекст уже истёк: таймаут
-		step     time.Duration // шаг подставных часов: время отклика
+		expired  bool          // the context has already expired: timeout
+		step     time.Duration // step of the fake clock: the latency
 		ok       bool
 		degraded bool
 		code     string

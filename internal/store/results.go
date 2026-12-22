@@ -12,10 +12,10 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// FlushInterval — как часто результаты проверок пишутся пачкой.
+// FlushInterval is how often check results are written in a batch.
 const FlushInterval = 5 * time.Second
 
-// LoadProbeStates читает сохранённое состояние проб.
+// LoadProbeStates reads the saved probe states.
 func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT probe_id, status, since, fail_streak, ok_streak, slow_streak,
 		last_latency_ms, cert_until FROM probe_state ORDER BY probe_id`)
@@ -52,24 +52,24 @@ func (s *Store) LoadProbeStates(ctx context.Context) ([]state.Snapshot, error) {
 	return out, nil
 }
 
-// Alerter обрабатывает смены состояний: инциденты и уведомления.
+// Alerter handles state changes: incidents and notifications.
 type Alerter interface {
-	// HandleTransition вызывается в той же транзакции, в которой пишется состояние пробы:
-	// после рестарта состояние, инцидент и очередь сообщений всегда согласованы.
+	// HandleTransition is called in the same transaction that writes the probe state:
+	// after a restart the state, the incident and the message queue are always consistent.
 	HandleTransition(ctx context.Context, tx *AlertTx, tr state.Transition) error
-	// Committed вызывается после фиксации транзакции, в которой были смены состояний.
+	// Committed is called after committing a transaction that contained state changes.
 	Committed()
 }
 
 const (
-	// maxFlushTries — после стольких неудачных записей подряд смены состояний отбрасываются.
+	// maxFlushTries: after this many failed writes in a row, state changes are dropped.
 	maxFlushTries = 10
-	// maxPending — сколько результатов держать в памяти, пока база не принимает запись.
+	// maxPending is how many results to keep in memory while the database does not accept writes.
 	maxPending = 5000
 )
 
-// ResultWriter копит результаты и пишет их пачкой раз в FlushInterval.
-// Смена состояния пишется сразу вместе со всем накопленным.
+// ResultWriter accumulates results and writes them in a batch once per FlushInterval.
+// A state change is written immediately together with everything accumulated.
 type ResultWriter struct {
 	s    *Store
 	al   Alerter
@@ -79,15 +79,15 @@ type ResultWriter struct {
 	done chan struct{}
 }
 
-// NewResultWriter создаёт писателя. Запись начинается после Run.
+// NewResultWriter creates a writer. Writing starts after Run.
 func (s *Store) NewResultWriter(clk clock.Clock, log *slog.Logger) *ResultWriter {
 	return &ResultWriter{s: s, clk: clk, log: log, in: make(chan state.Update, 256), done: make(chan struct{})}
 }
 
-// SetAlerter задаёт обработчик смен состояний. Вызывается до Run.
+// SetAlerter sets the state change handler. It is called before Run.
 func (w *ResultWriter) SetAlerter(a Alerter) { w.al = a }
 
-// Save ставит изменение в очередь. После остановки писателя изменения отбрасываются.
+// Save puts a change in the queue. After the writer stops, changes are dropped.
 func (w *ResultWriter) Save(u state.Update) {
 	select {
 	case w.in <- u:
@@ -95,7 +95,7 @@ func (w *ResultWriter) Save(u state.Update) {
 	}
 }
 
-// Run пишет очередь в базу до отмены ctx, затем дописывает остаток и возвращается.
+// Run writes the queue to the database until ctx is canceled, then writes the rest and returns.
 func (w *ResultWriter) Run(ctx context.Context) {
 	defer close(w.done)
 	var b batch
@@ -130,7 +130,7 @@ func (w *ResultWriter) Run(ctx context.Context) {
 type batch struct {
 	results []probe.Result
 	states  map[int64]state.Snapshot
-	// transitions — смены состояний в порядке появления.
+	// transitions are the state changes in order of appearance.
 	transitions []state.Transition
 	tries       int
 }
@@ -152,13 +152,13 @@ func (w *ResultWriter) flush(b *batch) {
 	if len(b.results) == 0 && len(b.states) == 0 {
 		return
 	}
-	// Отдельный контекст: остаток дописывается и после отмены основного.
+	// A separate context: the rest is written even after the main one is canceled.
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := w.s.writeBatch(ctx, b.results, b.states, b.transitions, w.al); err != nil {
 		b.tries++
 		w.log.Error("saving check results", "results", len(b.results), "transitions", len(b.transitions), "try", b.tries, "err", err)
-		// Пачка остаётся до следующей попытки: потерянная смена состояния — это потерянный алерт.
+		// The batch stays until the next attempt: a lost state change is a lost alert.
 		if n := len(b.results) - maxPending; n > 0 {
 			b.results = append(b.results[:0], b.results[n:]...)
 		}
@@ -182,7 +182,7 @@ func (s *Store) writeBatch(ctx context.Context, results []probe.Result, states m
 		return fmt.Errorf("starting transaction: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	// Проба могла исчезнуть из настроек, пока результат ждал записи: такие строки пропускаем.
+	// The probe may have disappeared from the settings while the result was waiting to be written: we skip such rows.
 	insRes, err := tx.PrepareContext(ctx, `INSERT OR REPLACE INTO results (probe_id, ts, ok, degraded, latency_ms, code, err)
 		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM probes WHERE id = ?)`)
 	if err != nil {

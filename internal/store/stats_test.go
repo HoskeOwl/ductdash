@@ -17,7 +17,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// openWith открывает временную базу с пробами и возвращает их id.
+// openWith opens a temporary database with probes and returns their ids.
 func openWith(t *testing.T, names ...string) (*Store, []int64) {
 	t.Helper()
 	ctx := context.Background()
@@ -69,24 +69,24 @@ func ms(p *time.Duration) int64 {
 	return p.Milliseconds()
 }
 
-// TestRollup — сводка часа сверена с посчитанной вручную.
+// TestRollup compares an hourly rollup with one computed by hand.
 func TestRollup(t *testing.T) {
 	ctx := context.Background()
 	st, ids := openWith(t, "a")
 	h := t0.Add(-2 * time.Hour)
-	// 20 успешных: 10, 20, … 200 мс (вперемешку), из них одна медленная, и две неудачи по 5000 мс.
+	// 20 successes: 10, 20, … 200 ms (shuffled), one of them slow, and two failures of 5000 ms each.
 	var cs []check
 	for i := range 20 {
 		cs = append(cs, check{h.Add(time.Duration(i) * time.Minute), true, i == 3, (i*7%20 + 1) * 10})
 	}
 	cs = append(cs, check{h.Add(30 * time.Minute), false, false, 5000}, check{h.Add(59*time.Minute + 59*time.Second), false, false, 5000})
-	// В следующем часе успешных нет, текущий час ещё идёт.
+	// The next hour has no successes, the current hour is still going.
 	cs = append(cs, check{h.Add(time.Hour), false, false, 5000}, check{t0.Add(time.Minute), true, false, 1})
 	st.insert(t, ids[0], cs...)
 
 	type row struct{ hour, total, ok, slow, avg, p95, max int64 }
 	want := []row{
-		{h.Unix(), 22, 20, 1, 105, 190, 200}, // среднее 2100/20; p95 — 19-е из 20
+		{h.Unix(), 22, 20, 1, 105, 190, 200}, // the average is 2100/20; p95 is the 19th of 20
 		{h.Add(time.Hour).Unix(), 1, 0, 0, -1, -1, -1},
 	}
 	read := func() (out []row) {
@@ -107,7 +107,7 @@ func TestRollup(t *testing.T) {
 		return out
 	}
 	now := t0.Add(5 * time.Minute)
-	for i := range 2 { // повторный запуск ничего не меняет
+	for i := range 2 { // running it again changes nothing
 		if err := st.Rollup(ctx, now); err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func TestRollup(t *testing.T) {
 		}
 	}
 
-	// Опоздавший результат попадает в сводку, а частично удалённый час её не портит.
+	// A late result gets into the rollup, and a partially deleted hour does not spoil it.
 	st.insert(t, ids[0], check{h.Add(70 * time.Minute), true, false, 40})
 	if _, err := st.Purge(ctx, Cutoffs{Results: h.Add(10 * time.Minute)}); err != nil {
 		t.Fatal(err)
@@ -130,7 +130,7 @@ func TestRollup(t *testing.T) {
 	}
 }
 
-// TestProbeStats — аптайм и p95 сверены с посчитанными вручную.
+// TestProbeStats compares uptime and p95 with values computed by hand.
 func TestProbeStats(t *testing.T) {
 	ctx := context.Background()
 	now := t0.Add(30 * time.Minute)
@@ -150,24 +150,24 @@ func TestProbeStats(t *testing.T) {
 	}{
 		{name: "нет данных", avg: -1, p95: -1},
 		{
-			// 1440 проверок за сутки, 3 неудачи: 99,79%.
+			// 1440 checks per day, 3 failures: 99.79%.
 			name: "сутки", checks: series(now.Add(-1439*time.Minute), 1440, time.Minute, func(i int) bool { return i < 1437 }),
 			day: Ratio{1437, 1440}, week: Ratio{1437, 1440}, month: Ratio{1437, 1440}, avg: 50, p95: 50,
 		},
 		{
-			// DEGRADED — успех. Отклик неудачи в среднее и p95 не входит: (100+200+1900)/3.
+			// DEGRADED is a success. The latency of a failure is not included in the average and p95: (100+200+1900)/3.
 			name: "медленные", checks: []check{{now.Add(-3 * time.Minute), true, false, 100}, {now.Add(-2 * time.Minute), true, true, 1900},
 				{now.Add(-time.Minute), true, false, 200}, {now, false, false, 5000}},
 			day: Ratio{3, 4}, week: Ratio{3, 4}, month: Ratio{3, 4}, avg: 733, p95: 1900,
 		},
 		{
-			// Пауза: два дня без проверок в середине — не простой.
+			// Pause: two days without checks in the middle are not downtime.
 			name:   "пауза",
 			checks: append(series(now.Add(-4*day), 10, time.Minute, always), series(now.Add(-time.Hour), 10, time.Minute, always)...),
 			day:    Ratio{10, 10}, week: Ratio{20, 20}, month: Ratio{20, 20}, avg: 50, p95: 50,
 		},
 		{
-			// По 10 проверок 40, 20, 5 дней назад и сегодня; 20 дней назад всё упало, 5 дней назад половина.
+			// 10 checks each 40, 20 and 5 days ago and today; 20 days ago everything failed, 5 days ago half did.
 			name: "периоды", checks: append(append(append(series(now.Add(-40*day), 10, time.Minute, always),
 				series(now.Add(-20*day), 10, time.Minute, func(int) bool { return false })...),
 				series(now.Add(-5*day), 10, time.Minute, func(i int) bool { return i%2 == 0 })...),
@@ -179,8 +179,8 @@ func TestProbeStats(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			st, ids := openWith(t, "a", "b")
 			st.insert(t, ids[0], tt.checks...)
-			st.insert(t, ids[1], check{now, false, false, 9}) // чужие данные не смешиваются
-			// До и после свёртки числа одинаковые: остаток досчитывается по сырым данным.
+			st.insert(t, ids[1], check{now, false, false, 9}) // data of other probes is not mixed in
+			// The numbers are the same before and after the rollup: the rest is counted from raw data.
 			for _, stage := range []string{"до свёртки", "после свёртки", "без сырых данных"} {
 				switch stage {
 				case "после свёртки":
@@ -219,11 +219,11 @@ func TestIncidentStats(t *testing.T) {
 		}
 	}
 	day := 24 * time.Hour
-	add("down", -40*day, -39*day)                          // раньше периода
-	add("down", -30*day-time.Hour, -30*day+10*time.Minute) // внутри только 10 минут
-	add("degraded", -3*day, -2*day)                        // медленные ответы — не простой
+	add("down", -40*day, -39*day)                          // before the period
+	add("down", -30*day-time.Hour, -30*day+10*time.Minute) // only 10 minutes inside
+	add("degraded", -3*day, -2*day)                        // slow responses are not downtime
 	add("down", -day, -day+14*time.Minute)
-	add("down", -3*time.Minute, nil) // ещё идёт
+	add("down", -3*time.Minute, nil) // still going
 	all, err := st.ProbeStats(ctx, t0)
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestIncidentStats(t *testing.T) {
 	}
 }
 
-// TestPurgeChunks — очистка больше одной порции не останавливает запись результатов и уменьшает файл.
+// TestPurgeChunks checks that a cleanup larger than one chunk does not stop writing results and shrinks the file.
 func TestPurgeChunks(t *testing.T) {
 	ctx := context.Background()
 	st, ids := openWith(t, "a")
@@ -284,7 +284,7 @@ func TestPurgeChunks(t *testing.T) {
 	}
 }
 
-// TestAutoVacuumUpgrade — база, созданная без auto_vacuum, перестраивается при открытии.
+// TestAutoVacuumUpgrade checks that a database created without auto_vacuum is rebuilt when opened.
 func TestAutoVacuumUpgrade(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), FileName)
@@ -307,7 +307,7 @@ func TestAutoVacuumUpgrade(t *testing.T) {
 	}
 }
 
-// TestRecentResults — после рестарта последние проверки читаются из базы, старые сначала.
+// TestRecentResults checks that after a restart the recent checks are read from the database, oldest first.
 func TestRecentResults(t *testing.T) {
 	st, ids := openWith(t, "a")
 	for i := range 7 {

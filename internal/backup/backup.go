@@ -1,4 +1,4 @@
-// Package backup собирает копию данных сервиса: базу и свои иконки карточек.
+// Package backup makes a copy of the service data: the database and custom card icons.
 package backup
 
 import (
@@ -16,8 +16,8 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// WriteZip пишет архив из готовой копии базы и каталога icons/.
-// Архив распаковывается прямо в пустой каталог данных.
+// WriteZip writes an archive from a ready database copy and the icons/ directory.
+// The archive unpacks straight into an empty data directory.
 func WriteZip(w io.Writer, dbCopy string, dir icons.Dir, now time.Time) error {
 	names, err := dir.Files()
 	if err != nil {
@@ -45,7 +45,7 @@ func WriteZip(w io.Writer, dbCopy string, dir icons.Dir, now time.Time) error {
 		if !ok {
 			continue
 		}
-		// Иконку могли удалить, пока копировалась база.
+		// The icon may have been deleted while the database was being copied.
 		if err := add("icons/"+n, p); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -53,9 +53,9 @@ func WriteZip(w io.Writer, dbCopy string, dir icons.Dir, now time.Time) error {
 	return zw.Close()
 }
 
-// ToFile снимает копию с каталога данных работающего или остановленного сервиса в новый файл out:
-// *.zip — база вместе с иконками, любое другое имя — только база. Готовый файл не перезаписывается,
-// недописанный удаляется. В базе бывают токены каналов, поэтому читать файл может только владелец.
+// ToFile copies the data directory of a running or stopped service to a new file out:
+// *.zip is the database with the icons, any other name is the database only. An existing file is not
+// overwritten, an unfinished one is deleted. The database may contain channel tokens, so only the owner can read the file.
 func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error) {
 	src := filepath.Join(dataDir, store.FileName)
 	if _, err := os.Stat(src); err != nil {
@@ -74,10 +74,10 @@ func ToFile(ctx context.Context, dataDir, out string, now time.Time) (err error)
 		}
 	}()
 	if !strings.EqualFold(filepath.Ext(out), ".zip") {
-		// VACUUM INTO принимает существующий файл, если он пуст.
+		// VACUUM INTO accepts an existing file if it is empty.
 		return store.BackupFile(ctx, src, out)
 	}
-	// Временная копия лежит рядом с архивом: там точно можно писать и ждут файл такого размера.
+	// The temporary copy sits next to the archive: that place is writable and a file of this size is expected there.
 	tmp, err := os.MkdirTemp(filepath.Dir(out), "ductdash-backup-")
 	if err != nil {
 		return fmt.Errorf("temporary directory: %w", err)

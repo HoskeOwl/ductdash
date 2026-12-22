@@ -11,15 +11,15 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
-// CodeClass — класс кодов HTTP в форме: галочка на весь класс и на отдельные коды.
+// CodeClass is a class of HTTP codes in the form: a checkbox for the whole class and for individual codes.
 type CodeClass struct {
 	Value   string // 200-299
-	Name    string // «Все 2xx»
+	Name    string // "All 2xx"
 	Checked bool
 	Codes   []GroupChoice
 }
 
-// httpClasses — классы кодов и частые коды внутри них. Остальные вписываются в «Другие коды».
+// httpClasses are the code classes and the common codes within them. The rest are typed into "Other codes".
 var httpClasses = []struct {
 	value, name string
 	codes       []int
@@ -30,7 +30,7 @@ var httpClasses = []struct {
 	{"500-599", i18n.K("All 5xx"), []int{500, 501, 502, 503, 504}},
 }
 
-// splitCodes раскладывает строку кодов на галочки и остаток для поля «Другие коды».
+// splitCodes splits a code string into checkboxes and the remainder for the "Other codes" field.
 func splitCodes(s string) (boxes []string, other string) {
 	var rest []string
 	for part := range strings.SplitSeq(s, ",") {
@@ -52,8 +52,8 @@ func splitCodes(s string) (boxes []string, other string) {
 	return boxes, strings.Join(rest, ",")
 }
 
-// joinCodes собирает строку кодов из галочек и поля «Другие коды». Отдельные коды
-// отмеченного класса лишние: их покрывает диапазон.
+// joinCodes builds a code string from the checkboxes and the "Other codes" field. Individual codes
+// of a checked class are redundant: the range covers them.
 func joinCodes(f *Form) string {
 	var parts []string
 	for _, c := range httpClasses {
@@ -89,7 +89,7 @@ func codeClasses(l *i18n.Locale, f *Form) []CodeClass {
 	return out
 }
 
-// codesNow — что выбрано: видно, пока блок с кодами свёрнут.
+// codesNow is what is selected: visible while the codes section is collapsed.
 func codesNow(l *i18n.Locale, f *Form) string {
 	if f.Get("type") == config.ProbeGRPC {
 		if f.On("any_grpc") {
@@ -103,7 +103,7 @@ func codesNow(l *i18n.Locale, f *Form) string {
 	return l.List(strings.Split(joinCodes(f), ","))
 }
 
-// Режимы проверки срока домена.
+// Domain expiry check modes.
 const (
 	domainOff    = "off"
 	domainAuto   = "auto"

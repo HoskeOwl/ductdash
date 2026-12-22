@@ -35,7 +35,7 @@ func TestTrackerInit(t *testing.T) {
 		{ProbeID: 2, Status: Down, Since: since, FailStreak: 5},
 		{ProbeID: 3, Status: Up, Since: since},
 		{ProbeID: 4, Status: Paused, Since: since},
-		{ProbeID: 99, Status: Down, Since: since}, // пробы уже нет в настройках
+		{ProbeID: 99, Status: Down, Since: since}, // the probe is no longer in the settings
 	}
 	tr, p := newTestTracker(probes, saved)
 	tests := []struct {
@@ -44,7 +44,7 @@ func TestTrackerInit(t *testing.T) {
 		since time.Time
 	}{
 		{1, Unknown, t0},
-		{2, Down, since}, // восстановлено из базы
+		{2, Down, since}, // restored from the database
 		{3, Paused, t0},
 		{4, Unknown, t0},
 	}
@@ -60,7 +60,7 @@ func TestTrackerInit(t *testing.T) {
 	if got := tr.Attention(); got != 1 {
 		t.Errorf("Attention = %d", got)
 	}
-	// Сохраняются новые пробы и смены паузы, восстановленная DOWN не переписывается.
+	// New probes and pause changes are saved, a restored DOWN is not rewritten.
 	var ids []int64
 	for _, u := range p.updates {
 		ids = append(ids, u.State.ProbeID)
@@ -85,7 +85,7 @@ func TestTrackerRecordNotifies(t *testing.T) {
 	if !slices.Equal(ids, []int64{1}) || !changed {
 		t.Errorf("после перехода: %v %v", ids, changed)
 	}
-	tr.Record(seq[1]) // неудача ниже порога: строка меняется (отклик «—»), статус нет
+	tr.Record(seq[1]) // a failure below the threshold: the row changes (latency "—"), the status does not
 	ids, changed = sub.Take()
 	if !slices.Equal(ids, []int64{1}) || changed {
 		t.Errorf("без перехода: %v %v", ids, changed)
@@ -104,7 +104,7 @@ func TestTrackerRecordNotifies(t *testing.T) {
 	}
 }
 
-// TestTrackerSync — состояние нетронутой пробы сохраняется, новая цель сбрасывает его, страницы получают reload.
+// TestTrackerSync checks that the state of an untouched probe is kept, a new target resets it, and pages get a reload.
 func TestTrackerSync(t *testing.T) {
 	a := config.Probe{ID: 1, Name: "a", Target: "x", FailThreshold: 1, OKThreshold: 1}
 	b := config.Probe{ID: 2, Name: "b", Target: "x", FailThreshold: 1, OKThreshold: 1}

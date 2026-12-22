@@ -1,4 +1,4 @@
-// Package dashboard строит view-model главной страницы: разделы и карточки-ссылки.
+// Package dashboard builds the home page view model: sections and link cards.
 package dashboard
 
 import (
@@ -11,42 +11,42 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
-// DefaultTitle — заголовок главной, если в настройках он пуст.
+// DefaultTitle is the home page title used when it is empty in the settings.
 var DefaultTitle = i18n.K("Homepage")
 
-// defaultColor — цвет плитки, если у карточки он не задан.
+// defaultColor is the tile color used when the card does not set one.
 const defaultColor = "#d3d1e4"
 
-// mobileOpenSections — сколько первых разделов раскрыто в мобильном варианте.
+// mobileOpenSections is how many first sections are expanded in the mobile variant.
 const mobileOpenSections = 2
 
-// View — данные шаблона главной.
+// View is the home page template data.
 type View struct {
 	Title    string
-	Date     string // «Thursday, 17 December» в поясе из настроек
+	Date     string // "Thursday, 17 December" in the time zone from the settings
 	Sections []Section
-	Empty    bool // карточек нет совсем
+	Empty    bool // there are no cards at all
 }
 
-// Section — раздел с карточками.
+// Section is a section with cards.
 type Section struct {
 	Name  string
-	Open  bool // раскрыт в мобильном варианте
+	Open  bool // expanded in the mobile variant
 	Cards []Card
 }
 
-// Card — карточка-ссылка.
+// Card is a link card.
 type Card struct {
 	Name        string
 	URL         string
 	Description string
-	Color       string        // фон плитки, #rrggbb
-	Foreground  string        // цвет встроенной иконки на плитке
-	SVG         template.HTML // встроенная иконка, если своей нет
-	ImageURL    string        // своя иконка
+	Color       string        // tile background, #rrggbb
+	Foreground  string        // color of the built-in icon on the tile
+	SVG         template.HTML // built-in icon, if there is no custom one
+	ImageURL    string        // custom icon
 }
 
-// Build собирает главную из снапшота. Своя иконка, которой нет на диске, заменяется на builtin:globe.
+// Build builds the home page from a snapshot. A custom icon missing on disk is replaced with builtin:globe.
 func Build(l *i18n.Locale, s *config.Snapshot, dir icons.Dir, now time.Time) View {
 	v := View{Title: s.Settings.Title, Date: l.LongDate(now.In(s.Settings.Location()))}
 	if v.Title == "" {
@@ -66,7 +66,7 @@ func Build(l *i18n.Locale, s *config.Snapshot, dir icons.Dir, now time.Time) Vie
 	return v
 }
 
-// NewCard собирает карточку: плитку с цветом, встроенную или свою иконку.
+// NewCard builds a card: a colored tile with a built-in or custom icon.
 func NewCard(c config.Card, dir icons.Dir) Card {
 	vc := Card{Name: c.Name, URL: c.URL, Description: c.Description, Color: c.Color}
 	if vc.Color == "" {
@@ -87,7 +87,7 @@ func NewCard(c config.Card, dir icons.Dir) Card {
 	if !ok {
 		svg, _ = icons.BuiltinSVG(icons.Fallback)
 	}
-	// Иконки вшиты в бинарник и доверены, поэтому вставляются в HTML как есть.
+	// The icons are embedded in the binary and trusted, so they are inserted into HTML as is.
 	vc.SVG = template.HTML(strings.Replace(svg, "<svg ", `<svg aria-hidden="true" focusable="false" `, 1)) //nolint:gosec
 	return vc
 }

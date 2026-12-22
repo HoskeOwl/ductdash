@@ -12,26 +12,26 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/web/public"
 )
 
-// recentLimit — сколько последних уведомлений показывать.
+// recentLimit is how many recent notifications to show.
 const recentLimit = 10
 
-// IndexView — обзор админки.
+// IndexView is the admin panel overview.
 type IndexView struct {
 	Notices []Notice
 	Metrics []Metric
 	Recent  []RecentRow
 }
 
-// Metric — показатель со ссылкой на раздел.
+// Metric is a figure with a link to a section.
 type Metric struct {
 	Link, Label string
 	Value       int
 }
 
-// RecentRow — строка журнала уведомлений.
+// RecentRow is a row of the notification log.
 type RecentRow struct {
 	Time, Event, Channel string
-	Kind, Word           string // плашка результата
+	Kind, Word           string // result badge
 }
 
 var deliveryWords = map[string][2]string{
@@ -83,12 +83,12 @@ func channelNotice(l *i18n.Locale, c store.ChannelAlert, now time.Time, loc *tim
 	return out
 }
 
-// sendErrors — ошибки отправки от package notify. Ответ самого сервиса показывается как есть.
+// sendErrors are the send errors from package notify. The response of the service itself is shown as is.
 var sendErrors = []string{i18n.K("environment variable {name} is not set"), i18n.K("the channel did not respond in time")}
 
 func sendError(l *i18n.Locale, s string) string { return l.Match(s, sendErrors) }
 
-// when — «14:31», а для другого дня «2 December, 03:26».
+// when formats a time as "14:31", or "2 December, 03:26" for another day.
 func when(l *i18n.Locale, t, now time.Time, loc *time.Location) string {
 	t, now = t.In(loc), now.In(loc)
 	if t.Format(time.DateOnly) == now.Format(time.DateOnly) {

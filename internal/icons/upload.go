@@ -9,15 +9,15 @@ import (
 	"strings"
 )
 
-// MaxUpload — предел размера своей иконки.
+// MaxUpload is the size limit of a custom icon.
 const MaxUpload = 512 << 10
 
-// UploadError — ключ перевода: причина отказа, которую можно показать пользователю.
+// UploadError is a translation key: a rejection reason that can be shown to the user.
 type UploadError string
 
 func (e UploadError) Error() string { return string(e) }
 
-// Причины отказа.
+// Rejection reasons.
 const (
 	ErrTooBig  = UploadError("The file is larger than 512 KB. Make it smaller and choose it again")
 	ErrFormat  = UploadError("Only PNG, SVG, WebP, and ICO are supported")
@@ -25,8 +25,8 @@ const (
 	ErrEmpty   = UploadError("The file is empty")
 )
 
-// Prepare проверяет загруженный файл и возвращает расширение и данные для записи.
-// От имени пользователя берётся только расширение. SVG возвращается очищенным.
+// Prepare checks an uploaded file and returns the extension and the data to write.
+// Only the extension is taken from the user's file name. SVG is returned sanitized.
 func Prepare(filename string, data []byte) (ext string, out []byte, err error) {
 	ext = strings.ToLower(filepath.Ext(filename))
 	switch ext {
@@ -59,17 +59,17 @@ func Prepare(filename string, data []byte) (ext string, out []byte, err error) {
 	return ext, data, nil
 }
 
-// OwnName составляет имя своей иконки карточки.
+// OwnName composes the name of a custom card icon.
 func OwnName(cardID int64, ext string) string { return fmt.Sprintf("card-%d%s", cardID, ext) }
 
-// Pending — записанный на диск, но ещё не подставленный файл иконки.
+// Pending is an icon file written to disk but not put in place yet.
 type Pending struct {
 	tmp string
 	dir Dir
 }
 
-// WriteTemp пишет иконку во временный файл рядом с остальными. Его имя не подходит под имя
-// своей иконки, поэтому /icons/* его не отдаёт.
+// WriteTemp writes an icon to a temporary file next to the others. Its name does not match the name
+// of a custom icon, so /icons/* does not serve it.
 func (d Dir) WriteTemp(data []byte) (*Pending, error) {
 	if err := os.MkdirAll(string(d), 0o750); err != nil {
 		return nil, fmt.Errorf("icon directory: %w", err)
@@ -87,7 +87,7 @@ func (d Dir) WriteTemp(data []byte) (*Pending, error) {
 	return p, nil
 }
 
-// Commit атомарно ставит файл на место иконки name.
+// Commit atomically puts the file in place of the icon name.
 func (p *Pending) Commit(name string) error {
 	dst, ok := p.dir.Path(name)
 	if !ok {
@@ -100,14 +100,14 @@ func (p *Pending) Commit(name string) error {
 	return nil
 }
 
-// Discard удаляет временный файл, если он не понадобился.
+// Discard deletes the temporary file if it was not needed.
 func (p *Pending) Discard() {
 	if p.tmp != "" {
 		_ = os.Remove(p.tmp)
 	}
 }
 
-// Remove удаляет свою иконку. Отсутствие файла — не ошибка.
+// Remove deletes a custom icon. A missing file is not an error.
 func (d Dir) Remove(name string) error {
 	p, ok := d.Path(name)
 	if !ok {
@@ -119,7 +119,7 @@ func (d Dir) Remove(name string) error {
 	return nil
 }
 
-// Files возвращает имена своих иконок на диске. Нужен для бэкапа.
+// Files returns the names of the custom icons on disk. The backup needs it.
 func (d Dir) Files() ([]string, error) {
 	entries, err := os.ReadDir(string(d))
 	if errors.Is(err, os.ErrNotExist) {
@@ -137,7 +137,7 @@ func (d Dir) Files() ([]string, error) {
 	return out, nil
 }
 
-// Size возвращает размер своей иконки или false, если файла нет.
+// Size returns the size of a custom icon, or false if there is no file.
 func (d Dir) Size(name string) (int64, bool) {
 	p, ok := d.Path(name)
 	if !ok {

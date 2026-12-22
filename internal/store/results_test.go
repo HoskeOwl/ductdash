@@ -26,7 +26,7 @@ func probeFixture(names ...string) []config.Probe {
 	return out
 }
 
-// runWriter прогоняет обновления через ResultWriter и дожидается записи остатка при остановке.
+// runWriter passes updates through ResultWriter and waits until the rest is written on stop.
 func runWriter(t *testing.T, st *Store, updates []state.Update) {
 	t.Helper()
 	w := st.NewResultWriter(clock.NewFake(t0), slog.New(slog.NewTextHandler(testWriter{t}, nil)))
@@ -38,11 +38,11 @@ func runWriter(t *testing.T, st *Store, updates []state.Update) {
 	}
 	cancel()
 	<-done
-	w.Save(state.Update{}) // после остановки Save не блокируется
+	w.Save(state.Update{}) // after the stop Save does not block
 }
 
-// TestStatesSurviveRestart — состояние, записанное писателем, читается после переоткрытия базы,
-// а трекер восстанавливает из него статусы.
+// TestStatesSurviveRestart checks that a state recorded by the writer is read after the database is reopened,
+// and the tracker restores the statuses from it.
 func TestStatesSurviveRestart(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), FileName)
@@ -56,7 +56,7 @@ func TestStatesSurviveRestart(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	snap, err := st.LoadSnapshot(ctx) // id новых проб назначает база
+	snap, err := st.LoadSnapshot(ctx) // the database assigns the ids of new probes
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestStatesSurviveRestart(t *testing.T) {
 		{State: upState, Result: &ok},
 	})
 
-	// Проба удалена из настроек, пока результат ждал записи: пачка всё равно пишется.
+	// The probe was deleted from the settings while the result was waiting to be written: the batch is still written.
 	if _, err := st.ApplySettings(ctx, func(cur *config.Snapshot) (*config.Snapshot, error) {
 		cur.Probes = slices.DeleteFunc(cur.Probes, func(p config.Probe) bool { return p.Name == "removed" })
 		return cur, nil
@@ -137,7 +137,7 @@ func TestStatesSurviveRestart(t *testing.T) {
 	}
 }
 
-// testWriter выводит лог писателя в лог теста.
+// testWriter sends the writer's log to the test log.
 type testWriter struct{ t *testing.T }
 
 func (w testWriter) Write(p []byte) (int, error) {

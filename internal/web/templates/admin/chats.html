@@ -1,6 +1,6 @@
 {{define "title"}}{{t "Find chatId"}}{{end}}
 
-{{/* Список чатов. В окне раз в секунду запрашивает новые сообщения; без изменений сервер отвечает 204. */}}
+{{/* List of chats. In the dialog it requests new messages once a second; without changes the server responds with 204. */}}
 {{define "chat-list"}}<div class="chats" id="chats"{{if and .Dialog .ID (not .Ended)}} hx-get="/admin/notify/chats/{{.ID}}?v={{.Version}}" hx-trigger="every 1s" hx-target="this" hx-swap="outerHTML" hx-push-url="false"{{end}}>
 {{- with .Error}}<p class="field-error no-margin" role="alert">{{.}}.</p>{{end}}
 {{- if .ID}}<p class="no-margin" role="status">{{$m := tsplit "Messages received since the search started: {n}" "n"}}{{index $m 0}}<strong>{{.Total}}</strong>{{index $m 1}}</p>{{end}}

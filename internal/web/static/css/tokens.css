@@ -1,5 +1,5 @@
-/* Ductdash: все цвета и размеры. Других значений цветов в CSS и шаблонах быть не должно,
-   кроме цвета плитки, который выбрал пользователь. */
+/* Ductdash: all colors and sizes. CSS and templates must not contain any other color values,
+   except the tile color chosen by the user. */
 :root {
   --font-display: 'M PLUS Rounded 1c', 'Arial Rounded MT Bold', sans-serif;
   --font-body: 'Golos Text', system-ui, sans-serif;
@@ -13,7 +13,7 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  /* Цветовой круг: одинаков в обеих темах */
+  /* Color wheel: the same in both themes */
   --hues: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
   --wheel-white: #ffffff;
   --wheel-edge: #17172b;
@@ -68,7 +68,7 @@
   --error-text: #98101f;
 }
 
-/* «Как в системе»: те же светлые значения, менять вместе с блоком выше */
+/* "Same as system": the same light values, change them together with the block above */
 @media (prefers-color-scheme: light) {
   [data-theme="auto"] {
     color-scheme: light;

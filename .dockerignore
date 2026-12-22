@@ -1,4 +1,4 @@
-# В образ идёт только то, из чего собирается бинарник. В data/ лежит база с токенами.
+# Only what the binary is built from goes into the image. data/ holds the database with tokens.
 *
 !go.mod
 !go.sum

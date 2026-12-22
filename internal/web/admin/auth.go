@@ -19,7 +19,7 @@ const (
 	cookieSession = "hw_admin"
 	sessionTTL    = 30 * 24 * time.Hour
 	maxSessions   = 100
-	// MinPassword — наименьшая длина пароля админки.
+	// MinPassword is the minimum length of the admin password.
 	MinPassword = 8
 
 	hashScheme = "pbkdf2-sha256"
@@ -28,7 +28,7 @@ const (
 	keyLen     = 32
 )
 
-// HashPassword считает хеш пароля: pbkdf2-sha256$итерации$соль$ключ.
+// HashPassword computes a password hash: pbkdf2-sha256$iterations$salt$key.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, saltLen)
 	_, _ = rand.Read(salt)
@@ -40,7 +40,7 @@ func HashPassword(password string) (string, error) {
 	return fmt.Sprintf("%s$%d$%s$%s", hashScheme, hashIter, enc(salt), enc(key)), nil
 }
 
-// CheckPassword сравнивает пароль с хешем. Повреждённый хеш не подходит ни к какому паролю.
+// CheckPassword compares a password with a hash. A corrupted hash matches no password.
 func CheckPassword(hash, password string) bool {
 	p := strings.Split(hash, "$")
 	if len(p) != 4 || p[0] != hashScheme {
@@ -56,15 +56,15 @@ func CheckPassword(hash, password string) bool {
 	return err == nil && subtle.ConstantTimeCompare(got, want) == 1
 }
 
-// sessions — открытые входы. Живут в памяти: после перезапуска нужно войти снова.
+// sessions are the active logins. They live in memory: after a restart you have to log in again.
 type sessions struct {
 	now func() time.Time
 
-	// check пропускает по одной проверке пароля: перебор не займёт все ядра.
+	// check lets through one password check at a time: brute force will not occupy all cores.
 	check sync.Mutex
 
 	mu sync.Mutex
-	m  map[[32]byte]time.Time // хеш токена → срок
+	m  map[[32]byte]time.Time // token hash → expiry
 }
 
 func (s *sessions) create() string {
@@ -116,8 +116,8 @@ func (h *Handler) startSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// checkOrigin отклоняет POST с чужих сайтов. Браузеры всегда присылают Origin в POST,
-// поэтому запрос и без Origin, и без Sec-Fetch-Site тоже не проходит.
+// checkOrigin rejects POST requests from other sites. Browsers always send Origin with POST,
+// so a request with neither Origin nor Sec-Fetch-Site is rejected too.
 func (h *Handler) checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
@@ -130,8 +130,8 @@ func (h *Handler) checkOrigin(next http.Handler) http.Handler {
 }
 
 func sameOrigin(r *http.Request) bool {
-	// Sec-Fetch-Site надёжнее: он не зависит от того, меняет ли прокси заголовок Host.
-	// По http его присылают не все браузеры.
+	// Sec-Fetch-Site is more reliable: it does not depend on whether a proxy changes the Host header.
+	// Not all browsers send it over http.
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
 		return site == "same-origin"
 	}
@@ -139,7 +139,7 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host != "" && strings.EqualFold(u.Host, r.Host)
 }
 
-// requireLogin пропускает в админку, если пароль не задан или вход выполнен.
+// requireLogin lets a request into the admin panel if no password is set or the user is logged in.
 func (h *Handler) requireLogin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.Config.Get().Settings.PasswordHash == "" || r.URL.Path == "/admin/login" || h.sessions.valid(r) {
@@ -151,7 +151,7 @@ func (h *Handler) requireLogin(next http.Handler) http.Handler {
 			to += "?back=" + url.QueryEscape(r.URL.Path)
 		}
 		if isHTMX(r) {
-			// Страница входа без меню: её нужно открыть целиком, а не вставить внутрь текущей.
+			// The login page has no menu: it must be opened as a whole, not inserted into the current one.
 			w.Header().Set("HX-Redirect", to)
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -160,7 +160,7 @@ func (h *Handler) requireLogin(next http.Handler) http.Handler {
 	})
 }
 
-// LoginView — данные страницы входа.
+// LoginView is the login page data.
 type LoginView struct {
 	Form *Form
 	Back string
@@ -199,7 +199,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, back)
 }
 
-// adminBack пропускает только путь внутри админки.
+// adminBack accepts only a path inside the admin panel.
 func adminBack(s string) string {
 	if (s != "/admin" && !strings.HasPrefix(s, "/admin/")) || strings.HasPrefix(s, "/admin/login") || strings.ContainsAny(s, "\\\r\n") || strings.Contains(s, "..") {
 		return "/admin"

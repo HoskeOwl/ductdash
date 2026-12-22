@@ -1,10 +1,10 @@
-// Package i18n переводит интерфейс сайта.
+// Package i18n translates the site interface.
 //
-// Ключ перевода — английский текст из шаблона или кода, поэтому без перевода строка остаётся
-// английской. Язык — это один файл locales/<код>.json. Файлы вшиты в бинарник, а ещё свои файлы
-// читаются из каталога данных: новый язык не требует ни правки кода, ни пересборки.
+// A translation key is the English text from a template or code, so a string without a translation stays
+// in English. A language is a single file, locales/<code>.json. The files are embedded in the binary, and custom
+// files are read from the data directory: a new language needs neither code changes nor a rebuild.
 //
-// Нулевой *Locale рабочий и означает английский.
+// A nil *Locale works and means English.
 package i18n
 
 import (
@@ -26,34 +26,34 @@ import (
 //go:embed locales/*.json
 var builtinFS embed.FS
 
-// Default — язык, на котором написаны ключи.
+// Default is the language the keys are written in.
 const Default = "en"
 
-// Locale — один язык интерфейса. После загрузки не меняется.
+// Locale is a single interface language. It does not change after loading.
 type Locale struct {
-	Code string // en, pt, zh: имя файла без расширения
+	Code string // en, pt, zh: file name without the extension
 	tag  language.Tag
 	file
 }
 
-// file — содержимое locales/<код>.json.
+// file is the contents of locales/<code>.json.
 type file struct {
-	Name      string `json:"name"` // название языка на нём самом
-	Dir       string `json:"dir"`  // ltr или rtl
+	Name      string `json:"name"` // language name in the language itself
+	Dir       string `json:"dir"`  // ltr or rtl
 	Decimal   string `json:"decimal"`
 	Thousands string `json:"thousands"`
 	ListSep   string `json:"list_separator"`
 	SentSep   string `json:"sentence_separator"`
-	// Months стоят в той форме, в которой пишутся рядом с числом: «17 декабря».
+	// Months are in the form used next to a number, such as the genitive in Russian.
 	Months      []string `json:"months"`
 	MonthsShort []string `json:"months_short"`
-	Weekdays    []string `json:"weekdays"` // с воскресенья
-	// Numbers — слова для чисел от одного; пусто — цифры.
+	Weekdays    []string `json:"weekdays"` // starting from Sunday
+	// Numbers are the words for numbers starting from one; empty means digits.
 	Numbers  []string        `json:"numbers"`
 	Messages map[string]text `json:"messages"`
 }
 
-// text — перевод: одна строка или формы числа по правилам CLDR (one, few, many, other…).
+// text is a translation: a single string or plural forms by the CLDR rules (one, few, many, other…).
 type text struct {
 	one   string
 	forms map[string]string
@@ -72,7 +72,7 @@ func (t *text) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// english собирается один раз: им пишутся CLI и всё, что ещё не переведено.
+// english is built once: it is used for the CLI and everything not translated yet.
 var english = sync.OnceValue(func() *Locale {
 	b, err := builtinFS.ReadFile("locales/" + Default + ".json")
 	if err != nil {
@@ -85,7 +85,7 @@ var english = sync.OnceValue(func() *Locale {
 	return l
 })
 
-// English возвращает английский язык.
+// English returns the English language.
 func English() *Locale { return english() }
 
 func parse(code string, b []byte) (*Locale, error) {
@@ -133,23 +133,23 @@ func (l *Locale) orEnglish() *Locale {
 	return l
 }
 
-// Msg — сообщение, которое ещё не переведено: ошибка проверки настроек и подобное.
-// Как error и String даёт английский текст.
+// Msg is a message that is not translated yet: a settings validation error and the like.
+// As an error and as a String it gives the English text.
 type Msg struct {
 	Key  string
-	Args []any // имя, значение, имя, значение…
+	Args []any // name, value, name, value…
 }
 
-// M создаёт сообщение.
+// M creates a message.
 func M(key string, kv ...any) Msg { return Msg{Key: key, Args: kv} }
 
 func (m Msg) String() string { return English().Msg(m) }
 func (m Msg) Error() string  { return m.String() }
 
-// K отмечает ключ, который переводится позже. По этой отметке тест находит непереведённые строки.
+// K marks a key that is translated later. The test uses this mark to find untranslated strings.
 func K(key string) string { return key }
 
-// source убирает из ключа пояснение: «status|Down» — слово Down в значении состояния.
+// source removes the hint from a key: "status|Down" is the word Down in the sense of a state.
 func source(key string) string {
 	if ctx, s, ok := strings.Cut(key, "|"); ok && ctx != "" && !strings.Contains(ctx, " ") {
 		return s
@@ -157,7 +157,7 @@ func source(key string) string {
 	return key
 }
 
-// T переводит строку и подставляет значения вместо {имя}. Ключа нет в файле — остаётся английский.
+// T translates a string and substitutes values for {name}. If the key is not in the file, the text stays in English.
 func (l *Locale) T(key string, kv ...any) string {
 	l = l.orEnglish()
 	s := source(key)
@@ -167,8 +167,8 @@ func (l *Locale) T(key string, kv ...any) string {
 	return l.fill(s, kv)
 }
 
-// N переводит строку с числом. Ключ — форма many. {n} — само число, его запись можно
-// заменить, передав значение n.
+// N translates a string with a number. The key is the many form. {n} is the number itself, its notation can be
+// replaced by passing a value for n.
 func (l *Locale) N(one, many string, n int, kv ...any) string {
 	l = l.orEnglish()
 	s := source(many)
@@ -195,10 +195,10 @@ func pluralForm(tag language.Tag, n int) string {
 	return formNames[plural.Cardinal.MatchPlural(tag, n, 0, 0, 0, 0)]
 }
 
-// Msg переводит отложенное сообщение.
+// Msg translates a deferred message.
 func (l *Locale) Msg(m Msg) string { return l.T(m.Key, m.Args...) }
 
-// Err переводит ошибку, если внутри неё есть Msg, иначе отдаёт её текст как есть.
+// Err translates an error if there is a Msg inside it, otherwise it returns the error text as is.
 func (l *Locale) Err(err error) string {
 	var m Msg
 	if errors.As(err, &m) {
@@ -207,8 +207,8 @@ func (l *Locale) Err(err error) string {
 	return err.Error()
 }
 
-// fill подставляет значения. Повторное имя не заменяет первое. Подставленный текст ещё раз
-// не разбирается: в названии пробы может стоять {n}.
+// fill substitutes the values. A repeated name does not replace the first one. The substituted text is not
+// parsed again: a probe name may contain {n}.
 func (l *Locale) fill(s string, kv []any) string {
 	if len(kv) == 0 || !strings.Contains(s, "{") {
 		return s
@@ -217,7 +217,7 @@ func (l *Locale) fill(s string, kv []any) string {
 	for i := 0; i+1 < len(kv); i += 2 {
 		v := fmt.Sprint(kv[i+1])
 		if l.Dir == "rtl" && v != "" {
-			// Имена и адреса обычно латинские: изоляция не даёт им перемешать порядок слов.
+			// Names and addresses are usually Latin: isolation keeps them from mixing up the word order.
 			v = "\u2068" + v + "\u2069"
 		}
 		pairs = append(pairs, "{"+fmt.Sprint(kv[i])+"}", v)
@@ -225,7 +225,7 @@ func (l *Locale) fill(s string, kv []any) string {
 	return strings.NewReplacer(pairs...).Replace(s)
 }
 
-// Split переводит строку и делит её на части до и после {имя}: между ними шаблон ставит разметку.
+// Split translates a string and splits it into the parts before and after {name}: the template puts markup between them.
 func (l *Locale) Split(key, name string) [2]string {
 	a, b, _ := strings.Cut(l.T(key), "{"+name+"}")
 	return [2]string{a, b}
@@ -233,11 +233,11 @@ func (l *Locale) Split(key, name string) [2]string {
 
 var (
 	placeholderRe = regexp.MustCompile(`\\\{([a-z]+)\\\}`)
-	patterns      sync.Map // ключ → *regexp.Regexp
+	patterns      sync.Map // key → *regexp.Regexp
 )
 
-// Match переводит готовый английский текст, например причину сбоя из базы: ищет среди keys
-// строку, из которой он получен. Незнакомый текст возвращается как есть.
+// Match translates ready English text, such as a failure cause from the database: among keys it looks for
+// the string the text was made from. Unknown text is returned as is.
 func (l *Locale) Match(s string, keys []string) string {
 	l = l.orEnglish()
 	if l.Code == Default {
@@ -266,12 +266,12 @@ func (l *Locale) Match(s string, keys []string) string {
 	return s
 }
 
-// Number ставит в записи дробного числа свой десятичный знак.
+// Number puts the language's own decimal separator into a decimal number.
 func (l *Locale) Number(s string) string {
 	return strings.Replace(s, ".", l.orEnglish().Decimal, 1)
 }
 
-// Count — небольшое число словом, если в языке заданы слова, иначе цифрами.
+// Count writes a small number as a word if the language defines words, otherwise in digits.
 func (l *Locale) Count(n int) string {
 	if w := l.orEnglish().Numbers; n >= 1 && n <= len(w) {
 		return w[n-1]
@@ -279,7 +279,7 @@ func (l *Locale) Count(n int) string {
 	return strconv.Itoa(n)
 }
 
-// Grouped разбивает целое число на разряды.
+// Grouped splits an integer into digit groups.
 func (l *Locale) Grouped(n int64) string {
 	s := strconv.FormatInt(n, 10)
 	for i := len(s) - 3; i > 0; i -= 3 {
@@ -288,10 +288,10 @@ func (l *Locale) Grouped(n int64) string {
 	return s
 }
 
-// List перечисляет через запятую.
+// List joins the items with commas.
 func (l *Locale) List(items []string) string { return strings.Join(items, l.orEnglish().ListSep) }
 
-// Sentences соединяет предложения без точки на конце.
+// Sentences joins sentences that have no final period.
 func (l *Locale) Sentences(items []string) string { return strings.Join(items, l.orEnglish().SentSep) }
 
 // LongDate — «Thursday, 17 December».
@@ -315,13 +315,13 @@ func (l *Locale) ShortDay(t time.Time) string {
 func (l *Locale) date(key string, t time.Time, kv ...any) string {
 	s := l.T(key)
 	kv = append(kv, "day", t.Day())
-	for i := 0; i < len(kv); i += 2 { // без изоляции: части даты стоят в порядке самого языка
+	for i := 0; i < len(kv); i += 2 { // without isolation: the parts of a date follow the order of the language itself
 		s = strings.Replace(s, "{"+kv[i].(string)+"}", fmt.Sprint(kv[i+1]), 1)
 	}
 	return s
 }
 
-// Keys возвращает ключи переводов по алфавиту.
+// Keys returns the translation keys in alphabetical order.
 func (l *Locale) Keys() []string {
 	out := make([]string, 0, len(l.Messages))
 	for k := range l.Messages {

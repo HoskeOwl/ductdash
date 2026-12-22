@@ -49,7 +49,7 @@ func TestBuild(t *testing.T) {
 			{Name: "C", Cards: []config.Card{{Name: "c", URL: "https://c.lan"}}},
 		},
 	}
-	// 23:30 UTC 16 декабря — в Токио уже 17-е.
+	// 23:30 UTC on 16 December is already the 17th in Tokyo.
 	v := Build(nil, snap, dir, time.Date(2026, 12, 16, 23, 30, 0, 0, time.UTC))
 	if v.Title != DefaultTitle || v.Date != "Thursday, 17 December" || v.Empty {
 		t.Fatalf("view = %+v", v)

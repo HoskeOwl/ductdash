@@ -1,4 +1,4 @@
-# Пробы как на макете docs/mockups/status.html. Цели — локальный тестовый сервер.
+# Probes as in the mockup docs/mockups/status.html. The targets are a local test server.
 version: 1
 probes:
   - name: Vaultwarden

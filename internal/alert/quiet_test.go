@@ -29,7 +29,7 @@ func TestQuietUntil(t *testing.T) {
 		from, to string
 		now      time.Time
 		loc      *time.Location
-		want     string // пусто — тихих часов нет
+		want     string // empty means no quiet hours
 	}{
 		{"до начала", "23:00", "08:00", at(msk, "2026-12-17 22:59:59"), msk, ""},
 		{"ровно начало", "23:00", "08:00", at(msk, "2026-12-17 23:00:00"), msk, "2026-12-18 08:00:00"},
@@ -59,8 +59,8 @@ func TestQuietUntil(t *testing.T) {
 			}
 		})
 	}
-	// Повторяющийся час при переводе назад: конец всегда впереди.
-	now := time.Date(2026, 10, 25, 1, 10, 0, 0, time.UTC) // второе 02:10 в Белграде
+	// The hour repeated when clocks go back: the end is always ahead.
+	now := time.Date(2026, 10, 25, 1, 10, 0, 0, time.UTC) // the second 02:10 in Belgrade
 	if until, ok := quietUntil(config.Group{QuietFrom: "23:00", QuietTo: "02:30"}, now, bel); !ok || !until.After(now) {
 		t.Errorf("повторный час: %v %v", until, ok)
 	}

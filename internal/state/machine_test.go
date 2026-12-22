@@ -9,7 +9,7 @@ import (
 
 var t0 = time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 
-// Буквы последовательности проверок: o — быстрый успех, s — медленный успех, f — неудача.
+// Letters of a check sequence: o is a fast success, s is a slow success, f is a failure.
 func results(seq string) []probe.Result {
 	out := make([]probe.Result, len(seq))
 	for i, c := range seq {
@@ -27,23 +27,23 @@ func results(seq string) []probe.Result {
 	return out
 }
 
-// TestStepTable проходит каждую строку таблицы «Состояния пробы» из spec.md
-// и границы порогов: на одну проверку меньше порога переход не происходит.
+// TestStepTable goes through every row of the "Probe states" table from spec.md
+// and the threshold boundaries: with one check fewer than the threshold there is no transition.
 func TestStepTable(t *testing.T) {
 	th := Thresholds{Fail: 3, OK: 2}
 	tests := []struct {
-		row   string // строка таблицы
+		row   string // table row
 		from  Status
 		seq   string
 		want  Status
-		trans []Status // ожидаемые переходы по порядку: куда
+		trans []Status // expected transitions in order: the target state
 	}{
-		// UNKNOWN → UP: первая успешная проверка.
+		// UNKNOWN → UP: the first successful check.
 		{"UNKNOWN→UP", Unknown, "o", Up, []Status{Up}},
 		{"UNKNOWN→UP медленным ответом", Unknown, "s", Up, []Status{Up}},
 		{"UNKNOWN→UP после неудач ниже порога", Unknown, "ffo", Up, []Status{Up}},
 
-		// UNKNOWN, UP, DEGRADED → DOWN: fail_threshold неудач подряд.
+		// UNKNOWN, UP, DEGRADED → DOWN: fail_threshold consecutive failures.
 		{"UNKNOWN→DOWN", Unknown, "fff", Down, []Status{Down}},
 		{"UNKNOWN: неудач меньше порога", Unknown, "ff", Unknown, nil},
 		{"UP→DOWN", Up, "fff", Down, []Status{Down}},
@@ -52,26 +52,26 @@ func TestStepTable(t *testing.T) {
 		{"DEGRADED→DOWN", Degraded, "fff", Down, []Status{Down}},
 		{"DEGRADED: неудач меньше порога", Degraded, "ff", Degraded, nil},
 
-		// UP → DEGRADED: fail_threshold медленных ответов подряд.
+		// UP → DEGRADED: fail_threshold consecutive slow responses.
 		{"UP→DEGRADED", Up, "sss", Degraded, []Status{Degraded}},
 		{"UP: медленных меньше порога", Up, "ss", Up, nil},
 		{"UP: серия медленных прервана быстрым", Up, "ssoss", Up, nil},
 		{"UP: серия медленных прервана неудачей", Up, "ssfss", Up, nil},
 		{"UNKNOWN: первый медленный ответ входит в серию", Unknown, "sss", Degraded, []Status{Up, Degraded}},
 
-		// DEGRADED → UP: ok_threshold быстрых ответов подряд.
+		// DEGRADED → UP: ok_threshold consecutive fast responses.
 		{"DEGRADED→UP", Degraded, "oo", Up, []Status{Up}},
 		{"DEGRADED: быстрых меньше порога", Degraded, "o", Degraded, nil},
 		{"DEGRADED: медленный сбрасывает серию быстрых", Degraded, "osos", Degraded, nil},
 
-		// DOWN → UP или DEGRADED: ok_threshold успехов подряд.
+		// DOWN → UP or DEGRADED: ok_threshold consecutive successes.
 		{"DOWN→UP", Down, "oo", Up, []Status{Up}},
 		{"DOWN→DEGRADED, последний ответ медленный", Down, "os", Degraded, []Status{Degraded}},
 		{"DOWN→UP, медленные тоже успех", Down, "so", Up, []Status{Up}},
 		{"DOWN: успехов меньше порога", Down, "o", Down, nil},
 		{"DOWN: серия успехов прервана неудачей", Down, "ofo", Down, nil},
 
-		// Полный цикл: упал и поднялся.
+		// Full cycle: went down and came back up.
 		{"UP→DOWN→UP", Up, "fffoo", Up, []Status{Down, Up}},
 	}
 	for _, tt := range tests {
@@ -103,7 +103,7 @@ func TestStepTable(t *testing.T) {
 	}
 }
 
-// TestStepDefaultThresholds — пороги по умолчанию: 3 неудачи, 1 успех.
+// TestStepDefaultThresholds covers the default thresholds: 3 failures, 1 success.
 func TestStepDefaultThresholds(t *testing.T) {
 	th := Thresholds{Fail: 3, OK: 1}
 	tests := []struct {
@@ -125,14 +125,14 @@ func TestStepDefaultThresholds(t *testing.T) {
 			t.Errorf("%s + %q = %s, ожидалось %s", tt.from, tt.seq, s.Status, tt.want)
 		}
 	}
-	// Нулевые пороги из повреждённых настроек считаются единицей.
+	// Zero thresholds from corrupted settings count as one.
 	s, tr := Step(Snapshot{Status: Up}, Thresholds{}, results("f")[0])
 	if s.Status != Down || tr == nil {
 		t.Errorf("нулевой порог: %s", s.Status)
 	}
 }
 
-// TestPauseResume — строки «любое → PAUSED» и «PAUSED → UNKNOWN».
+// TestPauseResume covers the rows "any → PAUSED" and "PAUSED → UNKNOWN".
 func TestPauseResume(t *testing.T) {
 	at := t0.Add(time.Hour)
 	for _, from := range []Status{Unknown, Up, Degraded, Down} {
@@ -144,7 +144,7 @@ func TestPauseResume(t *testing.T) {
 		if p.FailStreak != 0 || p.OKStreak != 0 || p.SlowStreak != 0 {
 			t.Errorf("пауза из %s не сбросила серии: %+v", from, p)
 		}
-		// Результаты на паузе не меняют состояние.
+		// Results during a pause do not change the state.
 		for _, r := range results("fffooo") {
 			var tr2 *Transition
 			if p, tr2 = Step(p, Thresholds{Fail: 1, OK: 1}, r); tr2 != nil {
@@ -164,7 +164,7 @@ func TestPauseResume(t *testing.T) {
 	}
 }
 
-// TestStepLatencyAndCert — последний отклик хранится только для успешной проверки.
+// TestStepLatencyAndCert checks that the last latency is kept only for a successful check.
 func TestStepLatencyAndCert(t *testing.T) {
 	cert := t0.Add(30 * 24 * time.Hour)
 	tests := []struct {

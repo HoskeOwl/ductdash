@@ -4,7 +4,7 @@
 
 {{define "login"}}<main class="login"><div><h1 class="login-title">{{t "Admin sign-in"}}</h1><p class="page-sub">{{t "The homepage and monitoring are open without a password"}}</p></div><form class="login-form" method="post" action="/admin/login"><input type="hidden" name="back" value="{{.Back}}">{{template "field" (field .Form "full" "password" "Password" "type=password" "autocomplete=current-password")}}<button type="submit" class="btn btn-primary">{{t "Sign in"}}</button></form><a class="login-back" href="/">{{t "Back to homepage"}}</a></main>{{end}}
 
-{{/* Страница без меню, одна для всех ширин. */}}
+{{/* A page without a menu, the same for all widths. */}}
 {{define "layout"}}<!doctype html>
 <html lang="{{.Lang}}" dir="{{.Dir}}" data-theme="{{.Theme}}" data-view="{{.View}}">
 <head>

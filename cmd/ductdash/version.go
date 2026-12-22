@@ -2,11 +2,11 @@ package main
 
 import "runtime/debug"
 
-// version — версия из git-тега. Её задаёт сборка: -ldflags="-X main.version=$(git describe --tags --always --dirty)".
+// version comes from the git tag. The build sets it: -ldflags="-X main.version=$(git describe --tags --always --dirty)".
 var version string
 
-// appVersion возвращает версию сборки. Без -ldflags берётся та, что Go сам записал в бинарник
-// по данным git, а если и её нет — dev.
+// appVersion returns the build version. Without -ldflags it is the one Go itself recorded in the binary
+// from git data, and if that is missing too, dev.
 func appVersion() string {
 	bi, _ := debug.ReadBuildInfo()
 	return pickVersion(version, bi)

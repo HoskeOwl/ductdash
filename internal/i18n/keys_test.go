@@ -24,7 +24,7 @@ var (
 	tmplOptRe     = regexp.MustCompile(`"(?:hint|example)=([^"]+)"`)
 )
 
-// siteKeys собирает ключи переводов из кода и шаблонов. Значение — true, если ключ меняется по числу.
+// siteKeys collects translation keys from code and templates. The value is true if the key varies with a number.
 func siteKeys(t *testing.T) map[string]bool {
 	t.Helper()
 	keys := map[string]bool{}
@@ -95,7 +95,7 @@ func siteKeys(t *testing.T) map[string]bool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Ключи самого пакета i18n.
+	// Keys of the i18n package itself.
 	for _, k := range []string{"{weekday}, {day} {month}", "{day} {month}", "short|{day} {month}"} {
 		add(k, false)
 	}
@@ -108,10 +108,10 @@ func placeholders(s string) []string {
 	return slices.Compact(out)
 }
 
-// Во всех вшитых языках переведены ровно те строки, что есть на сайте.
+// All embedded languages translate exactly the strings that are on the site.
 func TestLocalesComplete(t *testing.T) {
 	keys := siteKeys(t)
-	if p := os.Getenv("I18N_KEYS_OUT"); p != "" { // список ключей для переводчика нового языка
+	if p := os.Getenv("I18N_KEYS_OUT"); p != "" { // list of keys for the translator of a new language
 		var b strings.Builder
 		for _, k := range slices.Sorted(maps.Keys(keys)) {
 			b.WriteString(strconv.FormatBool(keys[k]) + "\t" + k + "\n")
@@ -156,7 +156,7 @@ func TestLocalesComplete(t *testing.T) {
 				}
 				for form, s := range forms {
 					got, want := placeholders(s), placeholders(k)
-					// Форма для единственного числа может обойтись без цифры: «One message».
+					// The singular form may do without a digit: "One message".
 					if need[form] == 1 {
 						digit := func(p string) bool { return p == "{n}" }
 						got, want = slices.DeleteFunc(got, digit), slices.DeleteFunc(want, digit)
@@ -177,7 +177,7 @@ var (
 	wordRe        = regexp.MustCompile(`[A-Za-z]{2}`)
 )
 
-// В шаблонах не осталось текста, который стоит мимо перевода.
+// The templates have no text left that bypasses translation.
 func TestTemplatesHaveNoBareText(t *testing.T) {
 	err := filepath.WalkDir("../web/templates", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -191,7 +191,7 @@ func TestTemplatesHaveNoBareText(t *testing.T) {
 		for _, m := range tmplTextRe.FindAllStringSubmatch(s, -1) {
 			for part := range strings.SplitSeq(m[1]+m[2], "\x00") {
 				part = strings.TrimSpace(part)
-				if wordRe.MatchString(part) && part != "Ductdash" && part != "Telegram" { // названия не переводятся
+				if wordRe.MatchString(part) && part != "Ductdash" && part != "Telegram" { // names are not translated
 					t.Errorf("%s: %q без перевода", p, part)
 				}
 			}

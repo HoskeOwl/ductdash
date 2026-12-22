@@ -1,4 +1,4 @@
-// Package icons отвечает за иконки карточек: встроенный набор (embed) и свои файлы карточек.
+// Package icons is responsible for card icons: the built-in set (embed) and custom card files.
 package icons
 
 import (
@@ -17,13 +17,13 @@ import (
 //go:embed builtin/*.svg
 var builtinFS embed.FS
 
-// BuiltinPrefix — префикс имени встроенной иконки: builtin:router.
+// BuiltinPrefix is the prefix of a built-in icon name: builtin:router.
 const BuiltinPrefix = "builtin:"
 
-// Fallback — встроенная иконка, которой заменяется отсутствующая своя.
+// Fallback is the built-in icon that replaces a missing custom one.
 const Fallback = "globe"
 
-// ownName — имя своей иконки, которое составляет сервер: card-<id>.<ext>.
+// ownName is the custom icon name composed by the server: card-<id>.<ext>.
 var ownName = regexp.MustCompile(`^card-[1-9][0-9]*\.(svg|png|webp|ico)$`)
 
 var builtin = loadBuiltin()
@@ -44,7 +44,7 @@ func loadBuiltin() map[string]string {
 	return m
 }
 
-// BuiltinNames возвращает имена встроенных иконок по алфавиту.
+// BuiltinNames returns the names of the built-in icons in alphabetical order.
 func BuiltinNames() []string {
 	names := make([]string, 0, len(builtin))
 	for n := range builtin {
@@ -54,16 +54,16 @@ func BuiltinNames() []string {
 	return names
 }
 
-// BuiltinSVG возвращает разметку встроенной иконки без префикса builtin:.
+// BuiltinSVG returns the markup of a built-in icon, the name is given without the builtin: prefix.
 func BuiltinSVG(name string) (string, bool) {
 	s, ok := builtin[name]
 	return s, ok
 }
 
-// IsOwnName сообщает, похоже ли имя на свою иконку карточки.
+// IsOwnName reports whether the name looks like a custom card icon.
 func IsOwnName(name string) bool { return ownName.MatchString(name) }
 
-// Valid проверяет имя иконки из настроек: пусто, builtin:<имя> или card-<id>.<ext>.
+// Valid checks an icon name from the settings: empty, builtin:<name> or card-<id>.<ext>.
 func Valid(name string) bool {
 	if name == "" || IsOwnName(name) {
 		return true
@@ -76,14 +76,14 @@ func Valid(name string) bool {
 	return ok
 }
 
-// Dir — каталог своих иконок внутри каталога данных.
+// Dir is the directory of custom icons inside the data directory.
 type Dir string
 
-// NewDir возвращает каталог $DUCTDASH_DATA/icons.
+// NewDir returns the $DUCTDASH_DATA/icons directory.
 func NewDir(dataDir string) Dir { return Dir(filepath.Join(dataDir, "icons")) }
 
-// Path возвращает путь к своей иконке или false, если имя не из тех, что составляет сервер.
-// Имя проверяется регуляркой, поэтому выйти за пределы каталога нельзя.
+// Path returns the path to a custom icon, or false if the name is not one the server composes.
+// The name is checked with a regular expression, so it cannot escape the directory.
 func (d Dir) Path(name string) (string, bool) {
 	if !IsOwnName(name) {
 		return "", false
@@ -91,8 +91,8 @@ func (d Dir) Path(name string) (string, bool) {
 	return filepath.Join(string(d), name), true
 }
 
-// Version возвращает метку версии своей иконки для URL (меняется при замене файла)
-// или false, если файла нет.
+// Version returns the version tag of a custom icon for the URL (it changes when the file is replaced)
+// or false if there is no file.
 func (d Dir) Version(name string) (string, bool) {
 	p, ok := d.Path(name)
 	if !ok {
@@ -105,8 +105,8 @@ func (d Dir) Version(name string) (string, bool) {
 	return strconv.FormatInt(st.ModTime().UnixNano(), 36) + "-" + strconv.FormatInt(st.Size(), 36), true
 }
 
-// TileForeground подбирает цвет встроенной иконки на плитке цвета bg (#rrggbb):
-// тёмный #17172b или белый — тот, у которого контраст с фоном выше.
+// TileForeground picks the color of a built-in icon on a tile of color bg (#rrggbb):
+// dark #17172b or white, whichever has the higher contrast with the background.
 func TileForeground(bg string) string {
 	const dark, light = "#17172b", "#ffffff"
 	l, ok := luminance(bg)
@@ -122,7 +122,7 @@ func TileForeground(bg string) string {
 	return dark
 }
 
-// luminance считает относительную яркость по WCAG 2.
+// luminance computes the relative luminance according to WCAG 2.
 func luminance(hex string) (float64, bool) {
 	if len(hex) != 7 || hex[0] != '#' {
 		return 0, false

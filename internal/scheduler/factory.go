@@ -8,7 +8,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/probe"
 )
 
-// NewFactory возвращает фабрику настоящих проб HTTP и gRPC с общими транспортами.
+// NewFactory returns a factory of real HTTP and gRPC probes with shared transports.
 func NewFactory(tr *probe.Transports, now func() time.Time) ProberFactory {
 	return func(p config.Probe) (probe.Prober, error) {
 		switch p.Type {

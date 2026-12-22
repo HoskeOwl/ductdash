@@ -12,18 +12,18 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
-// Mode — режим импорта.
+// Mode is the import mode.
 type Mode string
 
-// Режимы импорта.
+// Import modes.
 const (
-	// ModeMerge добавляет новое и обновляет совпавшее по имени, остальное не трогает.
+	// ModeMerge adds new items and updates those matching by name, the rest is left alone.
 	ModeMerge Mode = "merge"
-	// ModeReplace делает настройки такими же, как в файле. Совпавшие по имени элементы сохраняют id.
+	// ModeReplace makes the settings the same as in the file. Items matching by name keep their id.
 	ModeReplace Mode = "replace"
 )
 
-// ParseMode проверяет название режима.
+// ParseMode checks the mode name.
 func ParseMode(s string) (Mode, error) {
 	switch Mode(s) {
 	case ModeMerge, ModeReplace:
@@ -32,9 +32,9 @@ func ParseMode(s string) (Mode, error) {
 	return "", fmt.Errorf("import mode %q: must be merge or replace", s)
 }
 
-// Merge строит новые настройки из текущих cur и импортированных in.
-// Общие настройки, которых нет в YAML (тема, интервал по умолчанию), остаются из cur.
-// Скрытый при экспорте URL канала заменяется текущим URL канала с тем же именем.
+// Merge builds new settings from the current cur and the imported in.
+// General settings missing from the YAML (theme, default interval) stay from cur.
+// A channel URL hidden on export is replaced with the current URL of the channel with the same name.
 func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 	next := &config.Snapshot{Rev: cur.Rev, Settings: cur.Settings}
 
@@ -51,7 +51,7 @@ func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 		}
 	}
 
-	// Разделы и карточки.
+	// Sections and cards.
 	curSec := map[string]config.Section{}
 	for _, s := range cur.Sections {
 		curSec[s.Name] = s
@@ -85,7 +85,7 @@ func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 		sections = append(sections, ns)
 	}
 	if mode == ModeMerge {
-		// Разделы, которых нет в файле, остаются на своих местах перед новыми.
+		// Sections missing from the file stay in their places before the new ones.
 		var kept []config.Section
 		for _, s := range cur.Sections {
 			if !inSec[s.Name] {
@@ -111,7 +111,7 @@ func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 
 	probes := slices.Clone(in.Probes)
 	if mode == ModeMerge {
-		// В файле без блоков проба остаётся там, где стояла.
+		// With a file without blocks, a probe stays where it was.
 		curBlock := map[string]string{}
 		for _, p := range cur.Probes {
 			curBlock[p.Name] = p.Block
@@ -152,7 +152,7 @@ func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 	return next
 }
 
-// mergeNamed сопоставляет элементы по имени и переносит id из текущих.
+// mergeNamed matches items by name and carries over the ids from the current ones.
 func mergeNamed[T any](cur, in []T, mode Mode, name func(T) string, setID func(*T, int64), id func(T) int64) []T {
 	curByName := map[string]T{}
 	for _, c := range cur {
@@ -182,12 +182,12 @@ func mergeNamed[T any](cur, in []T, mode Mode, name func(T) string, setID func(*
 	return out
 }
 
-// Change — одна строка разницы между настройками.
+// Change is a single row of the difference between settings.
 type Change struct {
 	Op     string // add, change, remove
-	Kind   string // раздел, карточка, проба, канал, группа, настройка
+	Kind   string // section, card, probe, channel, group, setting
 	Name   string
-	Detail string // что именно изменится, без секретов
+	Detail string // what exactly will change, without secrets
 }
 
 func (c Change) String() string {
@@ -195,9 +195,9 @@ func (c Change) String() string {
 	return fmt.Sprintf("%s %s %s", sign, c.Kind, c.Name)
 }
 
-// Diff перечисляет, что добавится, изменится и удалится при переходе от a к b.
-// Порядок карточек, разделов, проб и их блоков тоже считается изменением.
-// Подробности пишутся на языке l; nil — английский.
+// Diff lists what will be added, changed and deleted when going from a to b.
+// The order of cards, sections, probes and their blocks also counts as a change.
+// Details are written in the language l; nil means English.
 func Diff(l *i18n.Locale, a, b *config.Snapshot) []Change {
 	var out []Change
 	if a.Settings.Title != b.Settings.Title {
@@ -246,7 +246,7 @@ func Diff(l *i18n.Locale, a, b *config.Snapshot) []Change {
 	movedBlocks := moved(a.Blocks, b.Blocks, blockKey)
 	out = append(out, diffNamed("block", a.Blocks, b.Blocks, blockKey,
 		func(x, _ config.Block) bool { return !movedBlocks[x.Name] }, func(x, y *config.Block) string { return blockDetail(l, x, y) })...)
-	// Порядок пробы имеет смысл только внутри её блока.
+	// The order of a probe matters only within its block.
 	probeKey := func(p config.Probe) string { return p.Block + "\x00" + p.Name }
 	movedProbes := map[string]bool{}
 	for _, name := range append(blockNames(b), "") {
@@ -280,8 +280,8 @@ func blockNames(s *config.Snapshot) []string {
 	return out
 }
 
-// moved возвращает элементы, которые стоят в a и b на разных местах. Считаются только общие
-// элементы: добавление и удаление соседей перестановкой не считается.
+// moved returns the items that are in different places in a and b. Only common items
+// are considered: adding and deleting neighbors does not count as reordering.
 func moved[T any](a, b []T, key func(T) string) map[string]bool {
 	common := func(xs, other []T) []string {
 		var out []string
@@ -306,7 +306,7 @@ func indexOf[T any](xs []T, name string, key func(T) string) int {
 	return slices.IndexFunc(xs, func(x T) bool { return key(x) == name })
 }
 
-// equalJSONish сравнивает значения, считая nil и пустой срез или карту одинаковыми.
+// equalJSONish compares values, treating nil and an empty slice or map as equal.
 func equalJSONish(x, y any) bool {
 	return reflect.DeepEqual(normalize(reflect.ValueOf(x)), normalize(reflect.ValueOf(y)))
 }
@@ -372,13 +372,13 @@ func diffNamed[T any](kind string, a, b []T, key func(T) string, equal func(x, y
 	return out
 }
 
-// Applier сохраняет настройки в одной транзакции (store.Store).
+// Applier saves the settings in a single transaction (store.Store).
 type Applier interface {
 	ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error)
 }
 
-// Import применяет документ в режиме mode и возвращает список изменений.
-// Если настройки не прошли проверку, ничего не меняется.
+// Import applies the document in the given mode and returns the list of changes.
+// If the settings fail validation, nothing changes.
 func Import(ctx context.Context, a Applier, doc *Document, mode Mode) ([]Change, error) {
 	in := ToSnapshot(doc)
 	var changes []Change

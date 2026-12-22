@@ -114,7 +114,7 @@ func TestWriteReplaceRemove(t *testing.T) {
 	if files, _ := d.Files(); len(files) != 1 || files[0] != "card-12.svg" {
 		t.Errorf("файлы %v", files)
 	}
-	for range 2 { // повторное удаление — не ошибка
+	for range 2 { // deleting again is not an error
 		if err := d.Remove(name); err != nil {
 			t.Error(err)
 		}

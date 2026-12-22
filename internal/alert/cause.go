@@ -2,8 +2,8 @@ package alert
 
 import "github.com/HoskeOwl/ductdash/internal/i18n"
 
-// causes — причины сбоев от package probe и из инцидентов. В базе они лежат по-английски, поэтому
-// и старые инциденты показываются на языке сайта. Более длинные строки стоят раньше похожих коротких.
+// causes lists the failure causes from package probe and from incidents. The database stores them in English,
+// so old incidents are shown in the site language too. Longer strings come before similar shorter ones.
 var causes = []string{
 	i18n.K("timeout"),
 	i18n.K("check canceled"),
@@ -30,5 +30,5 @@ var causes = []string{
 	i18n.K("Response time {n} s"),
 }
 
-// CauseText переводит причину сбоя. Текст системной ошибки внутри неё остаётся английским.
+// CauseText translates a failure cause. The system error text inside it stays in English.
 func CauseText(l *i18n.Locale, s string) string { return l.Match(s, causes) }

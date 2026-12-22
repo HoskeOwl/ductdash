@@ -15,13 +15,13 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// statsTTL — сколько живут посчитанные агрегаты: открытие страниц не гоняет запросы по всей истории.
+// statsTTL is how long computed aggregates live: opening pages does not run queries over the whole history.
 const statsTTL = time.Minute
 
-// dash — показателя нет.
+// dash means there is no value.
 const dash = "—"
 
-// StatsSource — статистика из базы.
+// StatsSource provides statistics from the database.
 type StatsSource interface {
 	ProbeStats(ctx context.Context, now time.Time) (map[int64]store.Stats, error)
 	ProbeIncidents(ctx context.Context, probeID int64, since time.Time, limit int) ([]store.ProbeIncident, error)
@@ -39,7 +39,7 @@ type statsCache struct {
 	data statsData
 }
 
-// statsData возвращает агрегаты не старше минуты. Ошибка базы не ломает страницу: статусы видны и без них.
+// statsData returns aggregates no older than a minute. A database error does not break the page: statuses are visible without them.
 func (h *Handler) statsData(ctx context.Context) statsData {
 	if h.Stats == nil {
 		return statsData{}
@@ -69,12 +69,12 @@ func (h *Handler) statsData(ctx context.Context) statsData {
 	return d
 }
 
-// ProbeInfo — настройки пробы и её статистика.
+// ProbeInfo holds the probe settings and its statistics.
 type ProbeInfo struct {
 	Probe      config.Probe
 	Settings   config.Settings
 	Stats      store.Stats
-	DomainName string // пусто: срок домена не проверяется
+	DomainName string // empty: domain expiry is not checked
 	Domain     store.Domain
 }
 
@@ -90,7 +90,7 @@ func (h *Handler) info(ctx context.Context, id int64) ProbeInfo {
 			in.DomainName, in.Domain = name, data.domains[name]
 		}
 	}
-	// Периоды длиннее срока хранения не показываются: данных за них нет.
+	// Periods longer than the retention period are not shown: there is no data for them.
 	if snap.Settings.HourlyDays() < 30 && snap.Settings.RawDays() < 30 {
 		in.Stats.Month = store.Ratio{}
 	}
@@ -101,7 +101,7 @@ func (h *Handler) row(ctx context.Context, p state.ProbeView) Row {
 	return NewRow(h.loc(), p, h.info(ctx, p.ProbeID), h.Now())
 }
 
-// Metrics — аптайм и время отклика для строки мониторинга и страницы пробы.
+// Metrics is the uptime and latency for a monitoring row and the probe page.
 type Metrics struct {
 	Day, Week, Month string // «99.79%»
 	Avg, P95         string // «38 ms»
@@ -118,7 +118,7 @@ func newMetrics(l *i18n.Locale, in ProbeInfo) Metrics {
 	return Metrics{Day: l.Number(Percent(s.Day)), Week: l.Number(Percent(s.Week)), Month: l.Number(Percent(s.Month)), Avg: lat(s.Avg), P95: lat(s.P95)}
 }
 
-// Percent — «99.79%». Округляет вниз: 100% бывает, только если неудач не было.
+// Percent formats a share as "99.79%". It rounds down: 100% is possible only if there were no failures.
 func Percent(r store.Ratio) string {
 	switch {
 	case r.Total == 0:
@@ -132,7 +132,7 @@ func Percent(r store.Ratio) string {
 	return fmt.Sprintf("%d.%02d%%", n/100, n%100)
 }
 
-// hasIncidents — инциденты за 30 дней можно показать: проба проверялась и срок хранения не короче.
+// hasIncidents means the 30-day incidents can be shown: the probe has been checked and the retention period is long enough.
 func hasIncidents(in ProbeInfo) bool {
 	return in.Settings.IncidentsDays() >= 30 && (in.Stats.Month.Total > 0 || in.Stats.Week.Total > 0 || in.Stats.Incidents.Count > 0)
 }
@@ -148,10 +148,10 @@ func incidentsCell(l *i18n.Locale, in ProbeInfo) string {
 	}
 }
 
-// Term — сколько осталось до окончания срока.
+// Term is how much time is left before expiry.
 type Term struct {
-	Text string // «12 days», «expired», «unknown» или «—»
-	Warn bool   // пора продлевать
+	Text string // "12 days", "expired", "unknown" or "—"
+	Warn bool   // time to renew
 }
 
 func newTerm(l *i18n.Locale, until, now time.Time, warnDays int) Term {

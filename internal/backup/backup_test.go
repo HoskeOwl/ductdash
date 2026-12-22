@@ -16,7 +16,7 @@ import (
 
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>`
 
-// newData создаёт каталог данных с одной карточкой и её иконкой. База остаётся открытой, как у работающего сервера.
+// newData creates a data directory with one card and its icon. The database stays open, as with a running server.
 func newData(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -41,7 +41,7 @@ func newData(t *testing.T) string {
 	return dir
 }
 
-// checkDB открывает копию как рабочую базу и проверяет карточку.
+// checkDB opens the copy as a working database and checks the card.
 func checkDB(t *testing.T, dir string) {
 	t.Helper()
 	st, err := store.Open(context.Background(), filepath.Join(dir, store.FileName))
@@ -114,7 +114,7 @@ func TestToFileRefuses(t *testing.T) {
 	if b, _ := os.ReadFile(taken); string(b) != "old" {
 		t.Errorf("существующий файл изменён: %q", b)
 	}
-	// Опечатка в каталоге данных не создаёт пустую базу и пустой бэкап.
+	// A typo in the data directory does not create an empty database and an empty backup.
 	out := filepath.Join(dir, "new.zip")
 	if err := ToFile(context.Background(), filepath.Join(dir, "nodata"), out, time.Now()); err == nil {
 		t.Error("нет базы, а копия сделана")
@@ -122,7 +122,7 @@ func TestToFileRefuses(t *testing.T) {
 	if _, err := os.Stat(out); !os.IsNotExist(err) {
 		t.Errorf("остался файл %s: %v", out, err)
 	}
-	// Прерванная копия не оставляет недописанный файл.
+	// An interrupted copy does not leave an unfinished file.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := ToFile(ctx, data, out, time.Now()); err == nil {

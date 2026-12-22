@@ -9,17 +9,17 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
-// AnyCode — «Любой код» и «Все коды»: подходит любой ответ сервера.
+// AnyCode is "Any code" and "All codes": any server response matches.
 const AnyCode = "*"
 
-// HTTPCodes — разобранные коды успеха HTTP: диапазоны вида 200-209,301,302 или «*».
+// HTTPCodes holds parsed HTTP success codes: ranges like 200-209,301,302 or "*".
 type HTTPCodes struct {
 	any    bool
 	ranges [][2]int
 }
 
-// ParseHTTPCodes разбирает строку кодов успеха. Пустая строка — ошибка: значение
-// по умолчанию подставляет вызывающий.
+// ParseHTTPCodes parses a string of success codes. An empty string is an error: the caller
+// supplies the default value.
 func ParseHTTPCodes(s string) (HTTPCodes, error) {
 	var c HTTPCodes
 	if strings.TrimSpace(s) == "" {
@@ -64,7 +64,7 @@ func parseHTTPCode(s string) (int, error) {
 	return n, nil
 }
 
-// Match сообщает, входит ли код ответа в коды успеха.
+// Match reports whether the response code is one of the success codes.
 func (c HTTPCodes) Match(code int) bool {
 	if c.any {
 		return true
@@ -77,7 +77,7 @@ func (c HTTPCodes) Match(code int) bool {
 	return false
 }
 
-// grpcNames — 17 стандартных кодов gRPC в написании из спецификации.
+// grpcNames are the 17 standard gRPC codes as spelled in the specification.
 var grpcNames = []struct {
 	name string
 	code codes.Code
@@ -101,7 +101,7 @@ var grpcNames = []struct {
 	{"UNAUTHENTICATED", codes.Unauthenticated},
 }
 
-// GRPCCodeName возвращает имя кода в написании из спецификации: UNAVAILABLE, CANCELLED.
+// GRPCCodeName returns the code name as spelled in the specification: UNAVAILABLE, CANCELLED.
 func GRPCCodeName(c codes.Code) string {
 	for _, n := range grpcNames {
 		if n.code == c {
@@ -111,14 +111,14 @@ func GRPCCodeName(c codes.Code) string {
 	return "CODE_" + strconv.Itoa(int(c))
 }
 
-// GRPCCodes — набор кодов успеха gRPC.
+// GRPCCodes is a set of gRPC success codes.
 type GRPCCodes struct {
 	any bool
 	set map[codes.Code]bool
 }
 
-// ParseGRPCCodes проверяет имена кодов. Пустой список — ошибка: значение по умолчанию
-// подставляет вызывающий.
+// ParseGRPCCodes checks the code names. An empty list is an error: the caller
+// supplies the default value.
 func ParseGRPCCodes(names []string) (GRPCCodes, error) {
 	c := GRPCCodes{set: map[codes.Code]bool{}}
 	if len(names) == 0 {
@@ -142,12 +142,12 @@ next:
 	return c, nil
 }
 
-// Match сообщает, входит ли статус вызова в коды успеха.
+// Match reports whether the call status is one of the success codes.
 func (c GRPCCodes) Match(code codes.Code) bool {
 	return c.any || c.set[code]
 }
 
-// GRPCCodeNames возвращает имена всех кодов gRPC по порядку номеров.
+// GRPCCodeNames returns the names of all gRPC codes ordered by number.
 func GRPCCodeNames() []string {
 	out := make([]string, len(grpcNames))
 	for i, n := range grpcNames {

@@ -1,11 +1,11 @@
-// Ductdash: свой JS только там, где без него нельзя.
-// Без скрипта страницы работают: тема меняется обычной формой POST /prefs.
+// Ductdash: custom JS only where it is unavoidable.
+// Pages work without the script: the theme is changed with a regular POST /prefs form.
 (function () {
   'use strict';
   var root = document.documentElement;
 
-  // 1. Проверка ширины. Сервер угадал вариант по заголовкам (cookie hw_view ещё нет).
-  //    Если догадка неверна, ставим cookie и один раз перезагружаем страницу.
+  // 1. Width check. The server guessed the variant from the headers (there is no hw_view cookie yet).
+  //    If the guess is wrong, we set the cookie and reload the page once.
   if (root.hasAttribute('data-view-guess')) {
     var want = window.matchMedia('(max-width: 767px)').matches ? 'mobile' : 'desktop';
     if (want !== root.dataset.view) {
@@ -18,7 +18,7 @@
     }
   }
 
-  // 2. Тема: меняем атрибут сразу и сохраняем выбор без перезагрузки.
+  // 2. Theme: we change the attribute at once and save the choice without a reload.
   function systemTheme() {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   }
@@ -49,14 +49,14 @@
     });
   });
 
-  // Подпись кнопки на телефоне при теме «как в системе» знает только браузер.
+  // With the "same as system" theme only the browser knows the button label on the phone.
   syncToggles(root.dataset.theme);
-  // После перехода через htmx меню и кнопки приходят заново.
+  // After an htmx navigation the menu and buttons arrive anew.
   document.addEventListener('htmx:afterSettle', function () { syncToggles(root.dataset.theme); });
 
-  // 3. Окна: подтверждение удаления и «Найти chatId». Без скрипта те же блоки открываются страницами.
-  //    Окно каждый раз ищем заново: при возврате «Назад» htmx заменяет всё содержимое body,
-  //    и ссылка на прежний элемент вела бы в никуда.
+  // 3. Dialogs: delete confirmation and "Find chatId". Without the script the same blocks open as pages.
+  //    We look up the dialog anew every time: on "Back" htmx replaces the whole body contents,
+  //    and a reference to the previous element would lead nowhere.
   function getDialog() { return document.getElementById('dialog'); }
 
   document.addEventListener('htmx:afterSwap', function (e) {
@@ -69,14 +69,14 @@
       dialog.close();
     }
   });
-  // В сохранённой странице окно могло остаться открытым, уже без затемнения и со старым содержимым.
+  // In a saved page the dialog may have stayed open, without the backdrop and with old contents.
   document.addEventListener('htmx:historyRestore', function () {
     var dialog = getDialog();
     if (!dialog) return;
     dialog.removeAttribute('open');
     dialog.replaceChildren();
   });
-  // Содержимое убираем, чтобы опрос чатов остановился вместе с окном. Событие close не всплывает.
+  // We remove the contents so that chat polling stops together with the dialog. The close event does not bubble.
   document.addEventListener('close', function (e) {
     if (e.target === getDialog()) e.target.replaceChildren();
   }, true);
@@ -85,7 +85,7 @@
     if (!dialog || !dialog.contains(e.target)) return;
     if (e.target === dialog || e.target.closest('[data-close]')) {
       e.preventDefault();
-      e.stopPropagation(); // «Отмена» — ссылка: без скрипта она возвращает на прошлую страницу
+      e.stopPropagation(); // "Cancel" is a link: without the script it returns to the previous page
       dialog.close();
       return;
     }
@@ -99,8 +99,8 @@
     field.focus();
   }, true);
 
-  // Язык сайта сменили: меню и направление письма стоят вне #content, поэтому страницу открываем целиком.
-  // Форму с ошибками не трогаем, иначе пропадёт введённое.
+  // The site language was changed: the menu and text direction are outside #content, so we open the whole page.
+  // We leave a form with errors alone, otherwise the input would be lost.
   document.addEventListener('htmx:beforeSwap', function (e) {
     var d = e.detail;
     var lang = d.xhr && d.xhr.getResponseHeader('Content-Language');
@@ -109,12 +109,12 @@
     var redirected = asked && new URL(asked, location.href).href.split('#')[0] !== d.xhr.responseURL;
     if (d.requestConfig.verb !== 'get' && !redirected) return;
     d.shouldSwap = false;
-    // Страницы, запомненные для кнопки «Назад», остались на прежнем языке.
+    // The pages remembered for the "Back" button are still in the previous language.
     [sessionStorage, localStorage].forEach(function (s) { s.removeItem('htmx-history-cache'); });
     location.assign(d.xhr.responseURL);
   });
 
-  // 4. Имя выбранного файла: само поле прозрачное.
+  // 4. Name of the selected file: the field itself is transparent.
   document.addEventListener('change', function (e) {
     var input = e.target;
     if (input.type !== 'file' || !input.files.length) return;
@@ -123,7 +123,7 @@
     if (name) name.textContent = input.files[0].name;
   });
 
-  // 5. Порядок карточек и проб перетаскиванием. Стрелки работают и без скрипта.
+  // 5. Order of cards and probes by dragging. The arrows work without the script too.
   var dragged = null;
   var before = '';
 
@@ -167,8 +167,8 @@
     form.requestSubmit();
   });
 
-  // 6. Поток событий закрываем при уходе со страницы. Браузер держит ушедшие страницы в памяти
-  //    вместе с соединением, а соединений к одному серверу у него всего шесть.
+  // 6. We close the event stream when leaving the page. The browser keeps left pages in memory
+  //    together with the connection, and it has only six connections per server.
   if (window.htmx && window.EventSource) {
     var sources = [];
     htmx.createEventSource = function (url) {
@@ -183,7 +183,7 @@
     window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); });
   }
 
-  // 7. Заголовок свёрнутого блока с кодами показывает, что выбрано.
+  // 7. The heading of the collapsed codes section shows what is selected.
   document.addEventListener('input', function (e) {
     var box = e.target.closest && e.target.closest('[data-codes]');
     if (!box) return;
@@ -199,9 +199,9 @@
     box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || box.dataset.none;
   });
 
-  // 8. Свой цвет карточки выбирают в окне: круг, яркость и текстовое поле показывают один цвет.
-  //    В форму он попадает по кнопке «Choose». Без скрипта окна нет, а текстовое поле стоит
-  //    в форме, и сервер читает из него #rrggbb.
+  // 8. A custom card color is selected in a dialog: the wheel, brightness and text field show the same color.
+  //    It gets into the form on "Choose". Without the script there is no dialog, the text field sits
+  //    in the form, and the server reads #rrggbb from it.
   function colorParts(el) {
     var box = el && el.closest && el.closest('[data-color]');
     return box && {
@@ -213,7 +213,7 @@
     };
   }
 
-  // Любую запись CSS разбирает сам браузер. Прозрачный цвет плитке не подходит.
+  // The browser itself parses any CSS notation. A transparent color does not suit a tile.
   function parseColor(css) {
     var ctx = document.createElement('canvas').getContext('2d');
     ctx.fillStyle = '#000000';
@@ -221,9 +221,9 @@
     var first = ctx.fillStyle;
     ctx.fillStyle = '#ffffff';
     ctx.fillStyle = css;
-    if (ctx.fillStyle !== first) return ''; // запись не принята, остался прежний цвет
+    if (ctx.fillStyle !== first) return ''; // the notation was not accepted, the previous color stayed
     if (/^#[0-9a-f]{6}$/.test(first)) return first;
-    ctx.fillRect(0, 0, 1, 1); // oklch() и подобное: берём цвет закрашенной точки
+    ctx.fillRect(0, 0, 1, 1); // oklch() and the like: we take the color of the painted pixel
     var p = ctx.getImageData(0, 0, 1, 1).data;
     return p[3] === 255 ? toHex([p[0], p[1], p[2]]) : '';
   }
@@ -232,7 +232,7 @@
     return '#' + rgb.map(function (n) { return Math.round(n).toString(16).padStart(2, '0'); }).join('');
   }
 
-  // Тон 0–360, насыщенность и яркость 0–1.
+  // Hue 0–360, saturation and brightness 0–1.
   function hsvToHex(h, s, v) {
     return toHex([5, 3, 1].map(function (n) {
       var k = (n + h / 60) % 6;
@@ -240,7 +240,7 @@
     }));
   }
 
-  // Ставит точку круга и ползунок по цвету #rrggbb.
+  // Sets the wheel point and the slider from a #rrggbb color.
   function showOnWheel(c, hex) {
     var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16) / 255; });
     var r = rgb[0], g = rgb[1], b = rgb[2];
@@ -259,7 +259,7 @@
     c.wheel.style.setProperty('--level', v);
   }
 
-  // Цвет в окне. Пустой hex — запись в поле не разобрана.
+  // The color in the dialog. An empty hex means the text field could not be parsed.
   function setDraft(c, hex) {
     if (hex) c.dialog.querySelector('[data-color-draft]').style.background = hex;
     if (hex) showError(c, false);
@@ -271,7 +271,7 @@
     else c.text.removeAttribute('aria-invalid');
   }
 
-  // Цвет из круга и ползунка — в текстовое поле.
+  // Color from the wheel and slider goes to the text field.
   function fromWheel(c) {
     var v = c.level.value / 100;
     c.wheel.style.setProperty('--level', v);
@@ -279,7 +279,7 @@
     setDraft(c, c.text.value);
   }
 
-  // Готовый цвет — в форму.
+  // The finished color goes to the form.
   function setCustom(c, hex) {
     c.custom.value = hex;
     c.custom.checked = true;
@@ -287,7 +287,7 @@
     c.custom.parentElement.querySelector('[data-color-code]').textContent = hex;
   }
 
-  // Окно начинает с прежнего своего цвета, а если его нет, с выбранного готового.
+  // The dialog starts with the previous custom color, or with the selected preset if there is none.
   function openColor(c) {
     var now = document.querySelector('[data-color] input[name=color]:checked');
     var hex = parseColor(c.custom.value !== 'custom' ? c.custom.value
@@ -307,7 +307,7 @@
     }
     setCustom(c, hex);
     c.dialog.close();
-    c.custom.dispatchEvent(new Event('input', { bubbles: true })); // для предпросмотра
+    c.custom.dispatchEvent(new Event('input', { bubbles: true })); // for the preview
   }
 
   function initColors() {
@@ -319,19 +319,19 @@
   }
   initColors();
   document.addEventListener('htmx:afterSettle', initColors);
-  // В сохранённой странице окно могло остаться открытым, уже без затемнения.
+  // In a saved page the dialog may have stayed open, without the backdrop.
   document.addEventListener('htmx:historyRestore', function () {
     document.querySelectorAll('[data-color-dialog]').forEach(function (d) { d.removeAttribute('open'); });
     initColors();
   });
 
-  // Стрелки перебирают цвета, и окно им мешало бы. Окно открывают нажатие и пробел.
+  // Arrow keys go through the colors, and a dialog would get in their way. A click and the space bar open it.
   var arrow = false;
   document.addEventListener('keydown', function (e) {
     arrow = /^Arrow/.test(e.key);
     var c = e.key === 'Enter' && colorParts(e.target);
     if (!c || (e.target !== c.text && e.target !== c.level)) return;
-    e.preventDefault(); // Enter в окне выбирает цвет, а не сохраняет карточку
+    e.preventDefault(); // Enter in the dialog selects the color instead of saving the card
     applyColor(c);
   });
   document.addEventListener('keyup', function () { arrow = false; });
@@ -341,7 +341,7 @@
     if (!c) return;
     if (e.target === c.custom) {
       if (arrow) return;
-      e.preventDefault(); // до «Choose» остаётся прежний выбор
+      e.preventDefault(); // until "Choose" the previous selection stays
       openColor(c);
     } else if (e.target.closest('[data-color-apply]')) {
       applyColor(c);
@@ -361,11 +361,11 @@
       setDraft(c, hex);
       if (hex) showOnWheel(c, hex);
     } else if (e.target === c.custom && c.custom.value === 'custom') {
-      setCustom(c, parseColor(c.text.value) || '#ffffff'); // дошли стрелками, цвета ещё нет
+      setCustom(c, parseColor(c.text.value) || '#ffffff'); // reached with the arrow keys, there is no color yet
     }
-  }, true); // раньше htmx: предпросмотр отправит уже новый цвет
+  }, true); // before htmx: the preview will send the new color
 
-  // Закончили ввод: rgb(), tomato и прочее показываем как #rrggbb, в этом виде цвет и хранится.
+  // Input finished: we show rgb(), tomato and the rest as #rrggbb, the form in which the color is stored.
   document.addEventListener('change', function (e) {
     var c = colorParts(e.target);
     if (!c || e.target !== c.text) return;
@@ -377,7 +377,7 @@
     var r = c.wheel.getBoundingClientRect();
     var x = (e.clientX - r.left) / r.width * 2 - 1;
     var y = (e.clientY - r.top) / r.height * 2 - 1;
-    if (c.level.value === '0') c.level.value = 100; // на чёрном круге выбирать нечего
+    if (c.level.value === '0') c.level.value = 100; // there is nothing to choose on a black wheel
     placeDot(c, (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(x, y)), 1);
     fromWheel(c);
   }

@@ -25,7 +25,7 @@ func TestValidate(t *testing.T) {
 	tests := []struct {
 		name   string
 		mutate func(s *Snapshot)
-		want   string // подстрока пути ошибки; пусто — ошибок нет
+		want   string // substring of the error path; empty means no errors
 	}{
 		{"корректный", func(*Snapshot) {}, ""},
 		{"часовой пояс", func(s *Snapshot) { s.Settings.Timezone = "Mars/Base" }, "dashboard.timezone"},

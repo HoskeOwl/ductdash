@@ -13,7 +13,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// probeID ищет id пробы по названию.
+// probeID finds a probe id by name.
 func (e *env) probeID(t *testing.T, name string) int64 {
 	t.Helper()
 	for _, p := range e.snap.Probes {
@@ -25,7 +25,7 @@ func (e *env) probeID(t *testing.T, name string) int64 {
 	return 0
 }
 
-// feed прогоняет через трекер серию проверок: o — быстрый успех, s — медленный, f — неудача.
+// feed runs a series of checks through the tracker: o is a fast success, s is a slow one, f is a failure.
 func (e *env) feed(t *testing.T, name, seq string) {
 	t.Helper()
 	id := e.probeID(t, name)
@@ -44,7 +44,7 @@ func (e *env) feed(t *testing.T, name, seq string) {
 	}
 }
 
-// mockupStates — состояния как на макете: 9 работают, 2 требуют внимания, 1 на паузе, 1 не проверена.
+// mockupStates has the states from the mockup: 9 are up, 2 need attention, 1 is paused, 1 is not checked.
 func mockupStates(t *testing.T, e *env) {
 	t.Helper()
 	e.feed(t, "Vaultwarden", "offf")
@@ -62,7 +62,7 @@ func TestStatusPage(t *testing.T) {
 		name    string
 		hdr     map[string]string
 		want    []string
-		order   []string // строки в этом порядке
+		order   []string // rows in this order
 		notWant []string
 	}{
 		{
@@ -117,7 +117,7 @@ func TestStatusPage(t *testing.T) {
 		})
 	}
 
-	// Счётчик виден в меню и на главной, а у пробы без данных нет показателей на телефоне.
+	// The badge is visible in the menu and on the home page, and a probe without data has no metrics on phones.
 	_, body := get(t, e.srv.URL+"/", nil)
 	if !strings.Contains(body, `2<span class="sr"> need attention</span>`) {
 		t.Error("на главной нет счётчика")
@@ -171,7 +171,7 @@ func TestProbeRowFragment(t *testing.T) {
 
 type sseEvent struct{ name, data string }
 
-// readEvents читает события SSE в канал до закрытия потока.
+// readEvents reads SSE events into a channel until the stream closes.
 func readEvents(resp *http.Response) <-chan sseEvent {
 	c := make(chan sseEvent, 64)
 	go func() {
@@ -199,7 +199,7 @@ func readEvents(resp *http.Response) <-chan sseEvent {
 	return c
 }
 
-// waitEvent ждёт событие с именем и текстом. Ожидание ограничено контекстом запроса.
+// waitEvent waits for an event with the given name and text. The wait is limited by the request context.
 func waitEvent(t *testing.T, c <-chan sseEvent, name, contains string) sseEvent {
 	t.Helper()
 	for ev := range c {
@@ -211,7 +211,7 @@ func waitEvent(t *testing.T, c <-chan sseEvent, name, contains string) sseEvent 
 	return sseEvent{}
 }
 
-// TestEventsDown — проба после трёх неудач становится DOWN, строка и счётчик приходят по SSE.
+// TestEventsDown checks that a probe becomes DOWN after three failures, and the row and the badge come over SSE.
 func TestEventsDown(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	e.feed(t, "Paperless", "o")
@@ -238,7 +238,7 @@ func TestEventsDown(t *testing.T) {
 			t.Fatalf("Content-Type %q", ct)
 		}
 		c := readEvents(resp)
-		// При подключении приходит текущее состояние: строка пробы и пустой счётчик.
+		// On connection the current state arrives: the probe row and an empty badge.
 		waitEvent(t, c, "probe-"+id, "Up")
 		waitEvent(t, c, "summary", "13 probes")
 		streams[tt.view] = c
@@ -260,7 +260,7 @@ func TestEventsDown(t *testing.T) {
 	}
 }
 
-// TestBanners — баннер виден при открытии страницы, а новый приходит по SSE без перезагрузки.
+// TestBanners checks that a banner is visible when the page opens, and a new one comes over SSE without a reload.
 func TestBanners(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)

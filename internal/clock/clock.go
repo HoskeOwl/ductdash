@@ -1,4 +1,4 @@
-// Package clock — часы как зависимость: настоящие для сервиса и подставные для тестов.
+// Package clock provides the clock as a dependency: a real one for the service and a fake one for tests.
 package clock
 
 import (
@@ -7,19 +7,19 @@ import (
 	"time"
 )
 
-// Clock отдаёт текущее время и таймеры.
+// Clock gives the current time and timers.
 type Clock interface {
 	Now() time.Time
 	NewTimer(d time.Duration) Timer
 }
 
-// Timer — таймер, который можно остановить.
+// Timer is a timer that can be stopped.
 type Timer interface {
 	C() <-chan time.Time
 	Stop() bool
 }
 
-// Real возвращает системные часы.
+// Real returns the system clock.
 func Real() Clock { return realClock{} }
 
 type realClock struct{}
@@ -33,7 +33,7 @@ type realTimer struct{ t *time.Timer }
 func (t realTimer) C() <-chan time.Time { return t.t.C }
 func (t realTimer) Stop() bool          { return t.t.Stop() }
 
-// Fake — подставные часы. Время двигается только через Advance.
+// Fake is a fake clock. Time moves only through Advance.
 type Fake struct {
 	mu     sync.Mutex
 	cond   *sync.Cond
@@ -41,21 +41,21 @@ type Fake struct {
 	timers []*fakeTimer
 }
 
-// NewFake создаёт часы, которые показывают t.
+// NewFake creates a clock that shows t.
 func NewFake(t time.Time) *Fake {
 	f := &Fake{now: t}
 	f.cond = sync.NewCond(&f.mu)
 	return f
 }
 
-// Now возвращает текущее подставное время.
+// Now returns the current fake time.
 func (f *Fake) Now() time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.now
 }
 
-// NewTimer создаёт таймер, который сработает после Advance на d.
+// NewTimer creates a timer that fires after Advance by d.
 func (f *Fake) NewTimer(d time.Duration) Timer {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -69,7 +69,7 @@ func (f *Fake) NewTimer(d time.Duration) Timer {
 	return t
 }
 
-// Advance сдвигает время и срабатывает таймеры, срок которых наступил.
+// Advance moves the time forward and fires the timers that are due.
 func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -86,8 +86,8 @@ func (f *Fake) Advance(d time.Duration) {
 	f.timers = keep
 }
 
-// BlockUntil ждёт, пока не наберётся n ожидающих таймеров. Нужен тестам,
-// чтобы двигать время только после того, как горутина встала на ожидание.
+// BlockUntil waits until there are n pending timers. Tests need it
+// to move the time only after a goroutine has started waiting.
 func (f *Fake) BlockUntil(n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -96,7 +96,7 @@ func (f *Fake) BlockUntil(n int) {
 	}
 }
 
-// Pending возвращает число ожидающих таймеров.
+// Pending returns the number of pending timers.
 func (f *Fake) Pending() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -1,15 +1,15 @@
--- Инциденты, история уведомлений и очередь отправки. Время — Unix-секунды UTC.
+-- Incidents, notification history and the send queue. Time is Unix seconds in UTC.
 
 CREATE TABLE incidents (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     probe_id   INTEGER NOT NULL REFERENCES probes(id) ON DELETE CASCADE,
-    kind       TEXT NOT NULL CHECK (kind IN ('down', 'degraded')), -- degraded: проба отвечает, но медленно
+    kind       TEXT NOT NULL CHECK (kind IN ('down', 'degraded')), -- degraded: the probe responds, but slowly
     started_at INTEGER NOT NULL,
     ended_at   INTEGER,
     cause      TEXT NOT NULL DEFAULT ''
 );
 
--- У пробы не больше одного открытого инцидента.
+-- A probe has at most one open incident.
 CREATE UNIQUE INDEX incidents_open ON incidents (probe_id) WHERE ended_at IS NULL;
 CREATE INDEX incidents_probe ON incidents (probe_id, started_at);
 
@@ -20,17 +20,17 @@ CREATE TABLE notifications (
     channel_id     INTEGER NOT NULL REFERENCES notify_channels(id) ON DELETE CASCADE,
     kind           TEXT NOT NULL,    -- down, up, degraded
     created_at     INTEGER NOT NULL,
-    deferred_until INTEGER,          -- ждёт сводки в конце тихих часов
-    outbox_id      INTEGER,          -- сообщение, с которым ушло событие
-    sent_at        INTEGER,          -- когда канал принял сообщение
-    reminded_at    INTEGER,          -- для kind = down: последнее напоминание
+    deferred_until INTEGER,          -- waiting for the digest at the end of quiet hours
+    outbox_id      INTEGER,          -- the message the event was sent with
+    sent_at        INTEGER,          -- when the channel accepted the message
+    reminded_at    INTEGER,          -- for kind = down: the last reminder
     UNIQUE (incident_id, kind, group_id, channel_id)
 );
 
 CREATE INDEX notifications_deferred ON notifications (deferred_until) WHERE deferred_until IS NOT NULL;
 CREATE INDEX notifications_outbox ON notifications (outbox_id) WHERE outbox_id IS NOT NULL;
 
--- AUTOINCREMENT: на id ссылается notifications.outbox_id, повторно его выдавать нельзя.
+-- AUTOINCREMENT: notifications.outbox_id refers to the id, so it must not be issued again.
 CREATE TABLE outbox (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     channel_id INTEGER NOT NULL REFERENCES notify_channels(id) ON DELETE CASCADE,
@@ -44,14 +44,14 @@ CREATE TABLE outbox (
 
 CREATE INDEX outbox_channel ON outbox (channel_id, id);
 
--- Каналы, которые сейчас не работают. Строка появляется при неудаче и удаляется после успешной отправки.
+-- Channels that do not work now. A row appears on a failure and is deleted after a successful send.
 CREATE TABLE channel_failures (
     channel_id INTEGER PRIMARY KEY REFERENCES notify_channels(id) ON DELETE CASCADE,
     since      INTEGER NOT NULL,
     last_error TEXT NOT NULL DEFAULT '',
-    dropped    INTEGER NOT NULL DEFAULT 0 -- сообщений удалено: за сутки не доставлены
+    dropped    INTEGER NOT NULL DEFAULT 0 -- messages dropped: not delivered within a day
 );
 
--- Пробы, которые уже лежат при обновлении: инцидент открыт, сообщения о нём не было.
+-- Probes that are already down at the time of the upgrade: the incident is open, there was no message about it.
 INSERT INTO incidents (probe_id, kind, started_at)
 SELECT probe_id, 'down', since FROM probe_state WHERE status = 'DOWN';

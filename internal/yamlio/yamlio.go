@@ -1,4 +1,4 @@
-// Package yamlio переводит настройки в YAML и обратно: импорт, экспорт и разница.
+// Package yamlio converts settings to YAML and back: import, export and diff.
 package yamlio
 
 import (
@@ -16,33 +16,33 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
-// Version — версия формата файла.
+// Version is the file format version.
 const Version = 1
 
-// Document — файл экспорта: главная, пробы и нотификации.
+// Document is an export file: home page, probes and notifications.
 type Document struct {
 	Version       int           `yaml:"version"`
 	Dashboard     Dashboard     `yaml:"dashboard"`
-	ProbeBlocks   []string      `yaml:"probe_blocks,omitempty,flow"` // порядок блоков на странице мониторинга
+	ProbeBlocks   []string      `yaml:"probe_blocks,omitempty,flow"` // order of blocks on the monitoring page
 	Probes        []Probe       `yaml:"probes,omitempty"`
 	Notifications Notifications `yaml:"notifications,omitempty"`
 }
 
-// Dashboard — раздел главной страницы.
+// Dashboard is the home page part of the file.
 type Dashboard struct {
 	Title    string    `yaml:"title,omitempty"`
 	Timezone string    `yaml:"timezone,omitempty"`
 	Sections []Section `yaml:"sections,omitempty"`
 }
 
-// Section — раздел с карточками.
+// Section is a section with cards.
 type Section struct {
 	Name  string `yaml:"name"`
 	Icon  string `yaml:"icon,omitempty"`
 	Cards []Card `yaml:"cards,omitempty"`
 }
 
-// Card — карточка-ссылка.
+// Card is a link card.
 type Card struct {
 	Name        string `yaml:"name"`
 	URL         string `yaml:"url"`
@@ -51,7 +51,7 @@ type Card struct {
 	Color       string `yaml:"color,omitempty"`
 }
 
-// Probe — проба. Поля HTTP и gRPC лежат на одном уровне, как в spec.md.
+// Probe is a probe. HTTP and gRPC fields are on the same level, as in spec.md.
 type Probe struct {
 	Name          string   `yaml:"name"`
 	Type          string   `yaml:"type"`
@@ -80,20 +80,20 @@ type Probe struct {
 	Notify []string `yaml:"notify,omitempty,flow"`
 }
 
-// Notifications — каналы и группы.
+// Notifications holds channels and groups.
 type Notifications struct {
 	Channels []Channel `yaml:"channels,omitempty"`
 	Groups   []Group   `yaml:"groups,omitempty"`
 }
 
-// Channel — канал доставки.
+// Channel is a delivery channel.
 type Channel struct {
 	Name string `yaml:"name"`
 	Type string `yaml:"type,omitempty"`
 	URL  string `yaml:"url"`
 }
 
-// Group — группа нотификаций.
+// Group is a notification group.
 type Group struct {
 	Name        string      `yaml:"name"`
 	Channels    []string    `yaml:"channels,flow"`
@@ -102,17 +102,17 @@ type Group struct {
 	RemindEvery Duration    `yaml:"remind_every,omitempty"`
 }
 
-// QuietHours — тихие часы группы.
+// QuietHours are the quiet hours of a group.
 type QuietHours struct {
 	From string `yaml:"from"`
 	To   string `yaml:"to"`
 	Mode string `yaml:"mode"`
 }
 
-// Duration — длительность в YAML: 60s, 1500ms, 1h. Число без единиц — секунды.
+// Duration is a duration in YAML: 60s, 1500ms, 1h. A number without a unit means seconds.
 type Duration time.Duration
 
-// UnmarshalYAML разбирает строку длительности или число секунд.
+// UnmarshalYAML parses a duration string or a number of seconds.
 func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	if n.Kind != yaml.ScalarNode {
 		return fmt.Errorf("line %d: expected a duration", n.Line)
@@ -129,13 +129,13 @@ func (d *Duration) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// MarshalYAML пишет длительность в самых крупных целых единицах: 1h, 90s, 1500ms.
+// MarshalYAML writes a duration in the largest whole units: 1h, 90s, 1500ms.
 func (d Duration) MarshalYAML() (any, error) { return FormatDuration(time.Duration(d)), nil }
 
-// IsZero нужен для omitempty.
+// IsZero is needed for omitempty.
 func (d Duration) IsZero() bool { return d == 0 }
 
-// FormatDuration пишет длительность в виде, который понимает time.ParseDuration.
+// FormatDuration writes a duration in the form understood by time.ParseDuration.
 func FormatDuration(d time.Duration) string {
 	switch {
 	case d == 0:
@@ -149,13 +149,13 @@ func FormatDuration(d time.Duration) string {
 	}
 }
 
-// Codes — коды успеха: строка диапазонов для HTTP (200-209,301) или список для gRPC ([OK]).
+// Codes are success codes: a string of ranges for HTTP (200-209,301) or a list for gRPC ([OK]).
 type Codes struct {
 	Values []string
-	List   bool // в файле записан списком
+	List   bool // written as a list in the file
 }
 
-// UnmarshalYAML принимает и строку, и список.
+// UnmarshalYAML accepts both a string and a list.
 func (c *Codes) UnmarshalYAML(n *yaml.Node) error {
 	switch n.Kind {
 	case yaml.ScalarNode:
@@ -175,7 +175,7 @@ func (c *Codes) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// MarshalYAML пишет список в одну строку, а строку — как есть.
+// MarshalYAML writes a list on one line, and a string as is.
 func (c Codes) MarshalYAML() (any, error) {
 	if !c.List {
 		return strings.Join(c.Values, ","), nil
@@ -187,10 +187,10 @@ func (c Codes) MarshalYAML() (any, error) {
 	return n, nil
 }
 
-// IsZero нужен для omitempty.
+// IsZero is needed for omitempty.
 func (c Codes) IsZero() bool { return len(c.Values) == 0 }
 
-// Decode читает документ. Неизвестные поля — ошибка: опечатка не должна молча теряться.
+// Decode reads a document. Unknown fields are an error: a typo must not be silently lost.
 func Decode(r io.Reader) (*Document, error) {
 	dec := yaml.NewDecoder(r)
 	dec.KnownFields(true)
@@ -207,7 +207,7 @@ func Decode(r io.Reader) (*Document, error) {
 	return &doc, nil
 }
 
-// Encode пишет документ в YAML с отступом в два пробела.
+// Encode writes a document in YAML with a two-space indent.
 func Encode(w io.Writer, doc *Document) error {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
@@ -224,8 +224,8 @@ func Encode(w io.Writer, doc *Document) error {
 	return nil
 }
 
-// ToSnapshot переводит документ в настройки, подставляя значения по умолчанию.
-// ID у всех элементов нулевые: их проставляет Merge.
+// ToSnapshot converts a document to settings, filling in default values.
+// The IDs of all items are zero: Merge sets them.
 func ToSnapshot(doc *Document) *config.Snapshot {
 	s := &config.Snapshot{
 		Settings: config.Settings{Title: doc.Dashboard.Title, Timezone: doc.Dashboard.Timezone},
@@ -333,8 +333,8 @@ func toProbe(p Probe) config.Probe {
 	return cp
 }
 
-// FromSnapshot переводит настройки в документ. Значения по умолчанию не пишутся,
-// URL каналов с токеном маскируются.
+// FromSnapshot converts settings to a document. Default values are not written,
+// channel URLs with a token are masked.
 func FromSnapshot(s *config.Snapshot) *Document {
 	doc := &Document{
 		Version:   Version,

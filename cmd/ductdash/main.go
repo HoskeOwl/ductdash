@@ -1,4 +1,4 @@
-// Команда ductdash: стартовая страница и мониторинг для домашнего сервера.
+// Command ductdash is a start page and uptime monitor for a home server.
 package main
 
 import (
@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	_ "time/tzdata" // база часовых поясов внутри бинарника
+	_ "time/tzdata" // time zone database inside the binary
 
 	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/backup"
@@ -37,7 +37,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
 )
 
-// healthTimeout — сколько healthcheck ждёт ответа.
+// healthTimeout is how long healthcheck waits for a response.
 const healthTimeout = 5 * time.Second
 
 const usage = `Usage:
@@ -156,7 +156,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	}
 	snap := cfg.Get()
 
-	// Мониторинг: состояние из базы, писатель результатов, планировщик.
+	// Monitoring: state from the database, result writer, scheduler.
 	clk := clock.Real()
 	saved, err := st.LoadProbeStates(ctx)
 	if err != nil {
@@ -168,13 +168,13 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 
 	locales := i18n.Load(filepath.Join(dataDir(), i18n.DirName), log)
 	if lang := os.Getenv("DUCTDASH_LANG"); lang != "" {
-		// Опечатка в языке не должна останавливать мониторинг.
+		// A typo in the language must not stop monitoring.
 		if err := locales.SetDefault(lang); err != nil {
 			log.Warn("DUCTDASH_LANG ignored", "err", err)
 		}
 	}
 
-	// Алерты: инциденты пишутся вместе с состоянием пробы, сообщения уходят через outbox.
+	// Alerts: incidents are written together with the probe state, messages go out through the outbox.
 	var disp *notify.Dispatcher
 	engine := alert.New(alert.Options{Store: st, Config: cfg.Get, Clock: clk, Log: log,
 		Locale:  func() *i18n.Locale { return locales.Pick(cfg.Get().Settings.Language) },
@@ -202,12 +202,12 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		Recorder:  tracker,
 		NewProber: newProber,
 	})
-	// Сохранённая форма сразу меняет расписание проб и открытые страницы.
+	// A saved form immediately changes the probe schedule and the open pages.
 	cfg.OnChange(func(s *config.Snapshot) {
 		sched.Update(s, func() { tracker.Sync(s.Probes, clk.Now()) })
 		domainChecker.Wake()
 	})
-	// Писатель останавливается после планировщика, чтобы дописать последние результаты.
+	// The writer stops after the scheduler so that it can write the last results.
 	writerCtx, stopWriter := context.WithCancel(context.WithoutCancel(ctx))
 	writerDone := make(chan struct{})
 	go func() { defer close(writerDone); writer.Run(writerCtx) }()
@@ -225,7 +225,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		<-schedDone
 		stopWriter()
 		<-writerDone
-		// Начатые отправки завершаются, остальные сообщения уйдут из outbox после запуска.
+		// Sends in progress are completed, the remaining messages leave the outbox after the next start.
 		stopAlerts()
 		alerts.Wait()
 	}()
@@ -271,7 +271,7 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	return nil
 }
 
-// importOnFirstRun загружает DUCTDASH_IMPORT, только если база пуста.
+// importOnFirstRun loads DUCTDASH_IMPORT only if the database is empty.
 func importOnFirstRun(ctx context.Context, st *store.Store, path string, log *slog.Logger) error {
 	empty, err := st.IsEmpty(ctx)
 	if err != nil || !empty {
@@ -383,7 +383,7 @@ func healthcheckCmd(ctx context.Context, args []string) error {
 	return checkHealth(ctx, u)
 }
 
-// healthURL строит адрес /healthz по DUCTDASH_ADDR. Если сервер слушает все адреса, проверка идёт через localhost.
+// healthURL builds the /healthz address from DUCTDASH_ADDR. If the server listens on all addresses, the check goes through localhost.
 func healthURL(addr string) (string, error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -405,7 +405,7 @@ func checkHealth(ctx context.Context, url string) error {
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)
 	}
-	// Свой транспорт без прокси из окружения: сервер всегда на этой же машине.
+	// A separate transport without the proxy from the environment: the server is always on this machine.
 	resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true}}).Do(req)
 	if err != nil {
 		return fmt.Errorf("healthcheck: %w", err)

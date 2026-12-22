@@ -20,33 +20,33 @@ import (
 
 const (
 	pageImport = "admin/import"
-	// maxYAML — предел файла настроек.
+	// maxYAML is the size limit of a settings file.
 	maxYAML = 1 << 20
 )
 
-// importData — загруженный файл, который ждёт подтверждения. В нём бывают токены каналов,
-// поэтому он остаётся в памяти сервера, а не уходит в страницу.
+// importData is an uploaded file waiting for confirmation. It may contain channel tokens,
+// so it stays in the server memory and is not sent to the page.
 type importData struct {
 	name string
 	doc  *yamlio.Document
 }
 
-// ImportView — страница «Импорт и бэкап».
+// ImportView is the "Import and backup" page.
 type ImportView struct {
 	Notice  *Notice
-	File    string // имя загруженного файла
+	File    string // name of the uploaded file
 	Ref     string
-	Rev     int64 // версия настроек, с которой сравнивали
+	Rev     int64 // the settings version the file was compared with
 	Mode    string
 	Error   string
-	Invalid []string // ошибки в значениях: применить нельзя
+	Invalid []string // errors in the values: cannot be applied
 	Changes []ChangeRow
 	Preview bool
 	Button  string // «Apply 4 changes»
-	Warning string // что перезапишется и удалится; пусто — только добавления
+	Warning string // what will be overwritten and deleted; empty means only additions
 }
 
-// ChangeRow — строка разницы.
+// ChangeRow is a row of the diff.
 type ChangeRow struct{ Op, Word, What, Detail string }
 
 var (
@@ -78,7 +78,7 @@ func (h *Handler) importPage(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, pageImport, "admin/import", v)
 }
 
-// importPost показывает разницу, а с action=apply применяет её. До этого ничего не меняется.
+// importPost shows the diff, and with action=apply applies it. Until then nothing changes.
 func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	f, file, err := h.readMultipart(w, r, maxYAML)
 	if err != nil {
@@ -126,7 +126,7 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	in := yamlio.ToSnapshot(data.doc)
 	if f.Get("action") == "apply" {
 		rev := f.Get("rev")
-		// Прежние значения пропадут: без согласия не перезаписываем.
+		// The previous values will be lost: we do not overwrite without consent.
 		if cur := h.Config.Get(); fmt.Sprint(cur.Rev) == rev && f.Get("confirm") != "1" {
 			next := yamlio.Merge(cur, in, mode)
 			if lost := overwritten(l, yamlio.Diff(l, cur, next)); lost != "" && config.Validate(next) == nil {
@@ -176,10 +176,10 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, pageImport, "admin/import", v)
 }
 
-// lostLimit — сколько названий перечислять в предупреждении, остальные считаются.
+// lostLimit is how many names to list in the warning, the rest are counted.
 const lostLimit = 5
 
-// overwritten описывает, что импорт перезапишет и удалит: «Will be overwritten: probe NAS. Will be deleted: card Mail.»
+// overwritten describes what the import will overwrite and delete: "Will be overwritten: probe NAS. Will be deleted: card Mail."
 func overwritten(l *i18n.Locale, diff []yamlio.Change) string {
 	names := map[string][]string{}
 	for _, c := range diff {
@@ -230,7 +230,7 @@ func attachment(w http.ResponseWriter, contentType, name string) {
 	w.Header().Set("Cache-Control", "no-store")
 }
 
-// backup отдаёт zip: копию базы и каталог icons/. Копия базы сначала пишется во временный файл.
+// backup serves a zip: a copy of the database and the icons/ directory. The database copy is first written to a temporary file.
 func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 	dir, err := os.MkdirTemp(h.TempDir, "ductdash-backup-")
 	if err != nil {
@@ -252,7 +252,7 @@ func (h *Handler) backup(w http.ResponseWriter, r *http.Request) {
 	now := h.Clock.Now().In(h.Config.Get().Settings.Location())
 	attachment(w, "application/zip", "ductdash-"+now.Format("2006-01-02-1504")+".zip")
 	if err := backup.WriteZip(w, db, h.Icons, now); err != nil && r.Context().Err() == nil {
-		// Заголовки уже отправлены: обрываем соединение, чтобы браузер не принял неполный архив.
+		// The headers have already been sent: we drop the connection so that the browser does not accept an incomplete archive.
 		h.Log.ErrorContext(r.Context(), "backup", "err", err)
 		panic(http.ErrAbortHandler)
 	}

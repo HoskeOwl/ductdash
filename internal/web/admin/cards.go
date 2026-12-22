@@ -18,31 +18,31 @@ import (
 
 const (
 	pageCards = "admin/cards"
-	// maxField и maxFields ограничивают текстовые поля формы.
+	// maxField and maxFields limit the text fields of a form.
 	maxField  = 64 << 10
 	maxFields = 100
-	// maxUploadBody — сколько читать из запроса: слишком большой файл дочитывается и отбрасывается,
-	// чтобы показать ошибку в форме и не потерять остальные поля.
+	// maxUploadBody is how much of the request to read: a file that is too large is read to the end and discarded,
+	// so that the error is shown in the form and the other fields are not lost.
 	maxUploadBody = 64 << 20
 )
 
-// CardsView — страница «Карточки и разделы».
+// CardsView is the "Cards and sections" page.
 type CardsView struct {
 	Sections []SectionRow
-	New      *Form // форма нового раздела
+	New      *Form // new section form
 	Error    string
 }
 
-// SectionRow — раздел в списке.
+// SectionRow is a section in the list.
 type SectionRow struct {
 	ID          int64
 	Name        string
 	First, Last bool
-	Rename      *Form // не nil — открыто переименование
+	Rename      *Form // not nil means renaming is open
 	Cards       []CardRow
 }
 
-// CardRow — карточка в списке.
+// CardRow is a card in the list.
 type CardRow struct {
 	ID          int64
 	Name        string
@@ -158,8 +158,8 @@ func (h *Handler) sectionDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
-// reorder меняет порядок. Стрелки присылают move=card-12-up, перетаскивание — order
-// с полным списком: «раздел:карточка,карточка;раздел:…».
+// reorder changes the order. Arrows send move=card-12-up, dragging sends order
+// with the complete list: "section:card,card;section:…".
 func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	f, err := h.readForm(w, r)
 	if err != nil {
@@ -192,12 +192,12 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
-// staleOrder — ответ на перестановку со страницы, которая успела устареть.
+// staleOrder is the response to reordering from a page that has become outdated.
 var staleOrder = i18n.K("The list was changed in another tab. The new order is shown here, try again.")
 
 var errStale = errors.New("the list on the page is out of date")
 
-// parseMove разбирает нажатие стрелки: «card-12-up» — что, id и сдвиг.
+// parseMove parses an arrow press: "card-12-up" is what, id and shift.
 func parseMove(move string) (kind string, id int64, d int, err error) {
 	p := strings.Split(move, "-")
 	if len(p) != 3 || (p[2] != "up" && p[2] != "down") {
@@ -214,13 +214,13 @@ func parseMove(move string) (kind string, id int64, d int, err error) {
 	return p[0], id, d, nil
 }
 
-// orderPart — список из запроса перетаскивания: раздел или блок и его элементы.
+// orderPart is a list from a drag request: a section or block and its items.
 type orderPart struct {
 	id    int64
 	items []int64
 }
 
-// parseOrder разбирает «раздел:карточка,карточка;раздел:…».
+// parseOrder parses "section:card,card;section:…".
 func parseOrder(order string) ([]orderPart, error) {
 	var out []orderPart
 	for part := range strings.SplitSeq(order, ";") {
@@ -274,8 +274,8 @@ func applyMove(s *config.Snapshot, move string) error {
 	return nil
 }
 
-// applyOrder расставляет карточки по списку. В списке должны быть ровно все разделы и карточки
-// по одному разу: иначе страница устарела и перестановка потеряла бы чужое изменение.
+// applyOrder arranges the cards according to the list. The list must contain exactly all sections and cards,
+// each once: otherwise the page is outdated and reordering would lose someone else's change.
 func applyOrder(s *config.Snapshot, order string) error {
 	parts, err := parseOrder(order)
 	if err != nil {
@@ -314,7 +314,7 @@ func applyOrder(s *config.Snapshot, order string) error {
 	return nil
 }
 
-// CardFormView — форма карточки.
+// CardFormView is the card form.
 type CardFormView struct {
 	ID       int64
 	Title    string
@@ -327,27 +327,27 @@ type CardFormView struct {
 	Preview  dashboard.Card
 }
 
-// IconChoice — встроенная иконка в сетке.
+// IconChoice is a built-in icon in the grid.
 type IconChoice struct {
 	Value, Label string
-	Tile         dashboard.Card // ради SVG
+	Tile         dashboard.Card // for the SVG
 }
 
-// ColorChoice — готовый цвет плитки.
+// ColorChoice is a preset tile color.
 type ColorChoice struct{ Value, Label string }
 
-// CustomColor — цвет не из палитры.
+// CustomColor is a color not from the palette.
 type CustomColor struct {
 	Checked bool
-	Swatch  string // #rrggbb или пусто, если своего цвета ещё нет
-	Text    string // запись выбранного цвета в текстовом поле
+	Swatch  string // #rrggbb, or empty if there is no custom color yet
+	Text    string // the selected color as written in the text field
 }
 
-// customColor — значение переключателя цвета, при котором сам цвет лежит в текстовом поле.
-// Скрипт подставляет вместо него готовый #rrggbb: запись вида rgb() или tomato разбирает браузер.
+// customColor is the value of the color radio button that means the color itself is in the text field.
+// The script replaces it with a ready #rrggbb: notations like rgb() or tomato are parsed by the browser.
 const customColor = "custom"
 
-// formColor возвращает цвет плитки из формы. Верность записи не проверяется.
+// formColor returns the tile color from the form. The notation is not validated.
 func formColor(f *Form) string {
 	c := f.Get("color")
 	if c == customColor {
@@ -356,15 +356,15 @@ func formColor(f *Form) string {
 	return config.NormalizeColor(c)
 }
 
-// OwnIcon — своя иконка карточки.
+// OwnIcon is the custom icon of a card.
 type OwnIcon struct {
 	Name    string
 	URL     string
 	Size    string
-	Missing bool // в настройках есть, на диске нет
+	Missing bool // present in the settings, missing on disk
 }
 
-// iconOrder и iconLabels — порядок и подписи сетки иконок, как на макете.
+// iconOrder and iconLabels are the order and labels of the icon grid, as in the mockup.
 var iconOrder = []struct{ name, label string }{
 	{"folder", i18n.K("Folder")}, {"media", i18n.K("Video")}, {"photo", i18n.K("Photos")}, {"music", i18n.K("Music")}, {"book", i18n.K("Book")}, {"lock", i18n.K("Lock")},
 	{"git", i18n.K("Repository")}, {"document", i18n.K("Document")}, {"home", i18n.K("Home")}, {"router", i18n.K("Router")}, {"shield", i18n.K("Shield")},
@@ -415,7 +415,7 @@ func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 	return v
 }
 
-// preview рисует карточку так, как она будет выглядеть на главной.
+// preview renders the card the way it will look on the home page.
 func (h *Handler) preview(f *Form) dashboard.Card {
 	c := config.Card{Name: f.Get("name"), Description: f.Get("description"), Color: formColor(f), Icon: f.Get("icon")}
 	if c.Name == "" {
@@ -482,7 +482,7 @@ func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if !f.OK() {
 		if file != nil && f.Err("file") == "" {
-			// Браузер не даёт вернуть выбранный файл в форму.
+			// The browser does not allow putting the selected file back into the form.
 			f.Fail("file", "icon", "Choose the icon file again")
 		}
 		h.invalid(w, r, "admin/card_form", "admin/cards", h.cardFormView(id, f))
@@ -495,7 +495,7 @@ func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
-// saveCard проверяет форму и сохраняет карточку. Ошибки полей остаются в f.
+// saveCard validates the form and saves the card. Field errors stay in f.
 func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) error {
 	ctx := r.Context()
 	card := config.Card{Name: f.Get("name"), URL: f.Get("url"), Description: f.Get("description"), Color: formColor(f)}
@@ -522,7 +522,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	case f.On("drop_icon"):
 		card.Icon, file = defaultIcon, nil
 	case icons.IsOwnName(icon) && icon != oldIcon:
-		card.Icon = defaultIcon // чужую иконку по имени подставить нельзя
+		card.Icon = defaultIcon // another card's icon cannot be set by name
 	default:
 		card.Icon = icon
 	}
@@ -604,7 +604,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	}
 
 	if id == 0 {
-		// Имя файла содержит id, а он появится после сохранения: сначала карточка со встроенной иконкой.
+		// The file name contains the id, which appears only after saving: first the card is saved with a built-in icon.
 		var last config.Card
 		next, err := h.update(ctx, func(s *config.Snapshot) error {
 			c := card
@@ -626,7 +626,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	name := icons.OwnName(id, ext)
 	card.Icon = name
 	if name != oldIcon {
-		// Новый файл пишется до сохранения, старый удаляется после: при ошибке остаётся прежняя иконка.
+		// The new file is written before saving, the old one is deleted after: on an error the previous icon stays.
 		if err := pending.Commit(name); err != nil {
 			return err
 		}
@@ -638,14 +638,14 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 		}
 		return nil
 	}
-	// Имя то же самое: старый файл можно заменить, только когда карточка уже сохранена.
+	// The name is the same: the old file can be replaced only once the card is saved.
 	if _, err := h.update(ctx, func(s *config.Snapshot) error { return put(s, card) }); err != nil {
 		return handle(err)
 	}
 	if err := pending.Commit(name); err != nil {
 		return err
 	}
-	h.Tracker.ReloadPages() // у иконки новая версия, а страницы уже перерисовались со старой
+	h.Tracker.ReloadPages() // the icon has a new version, but the pages have already been redrawn with the old one
 	return nil
 }
 
@@ -692,7 +692,7 @@ func (h *Handler) cardDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
-// checkLink проверяет адрес http(s) и подсказывает, что исправить.
+// checkLink checks an http(s) address and suggests what to fix.
 func checkLink(f *Form, l label) {
 	s := f.Get(l.name)
 	u, err := url.Parse(s)
@@ -713,21 +713,21 @@ func cmpErr(err, def error) error {
 	return def
 }
 
-// readForm читает обычную форму.
+// readForm reads a regular form.
 func (h *Handler) readForm(w http.ResponseWriter, r *http.Request) (*Form, error) {
 	f, _, err := h.readUpload(w, r)
 	return f, err
 }
 
-// upload — загруженный файл.
+// upload is an uploaded file.
 type upload struct {
 	name   string
 	data   []byte
 	tooBig bool
 }
 
-// readUpload читает форму с файлом или без него. Файл больше предела не хранится в памяти,
-// но остальные поля при этом не теряются.
+// readUpload reads a form with or without a file. A file over the limit is not kept in memory,
+// but the other fields are not lost.
 func (h *Handler) readUpload(w http.ResponseWriter, r *http.Request) (*Form, *upload, error) {
 	return h.readMultipart(w, r, icons.MaxUpload)
 }
@@ -760,7 +760,7 @@ func (h *Handler) readMultipart(w http.ResponseWriter, r *http.Request, limit in
 			if err != nil || len(b) > maxField {
 				return nil, nil, bad
 			}
-			// Пустое поле файла браузер присылает с пустым именем.
+			// The browser sends an empty file field with an empty name.
 			if p.FormName() != "file" {
 				f.Values.Add(p.FormName(), string(b))
 			}

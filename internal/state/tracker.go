@@ -11,20 +11,20 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/probe"
 )
 
-// Update — то, что нужно сохранить после проверки или смены состояния.
+// Update is what has to be saved after a check or a state change.
 type Update struct {
 	State  Snapshot
-	Result *probe.Result // nil, если состояние сменилось без проверки (пауза)
-	// Transition не nil, если состояние сменилось: такие изменения пишутся сразу.
+	Result *probe.Result // nil if the state changed without a check (pause)
+	// Transition is not nil if the state has changed: such changes are written immediately.
 	Transition *Transition
 }
 
-// Persister сохраняет состояние и результаты. Реализация пишет пачками.
+// Persister saves states and results. The implementation writes in batches.
 type Persister interface {
 	Save(u Update)
 }
 
-// Tracker хранит состояние всех проб в памяти и рассылает изменения подписчикам.
+// Tracker keeps the state of all probes in memory and sends changes to subscribers.
 type Tracker struct {
 	log *slog.Logger
 
@@ -39,10 +39,10 @@ type entry struct {
 	typ, target string
 	th          Thresholds
 	snap        Snapshot
-	recent      []probe.Result // последние проверки, старые сначала
+	recent      []probe.Result // recent checks, oldest first
 }
 
-// RecentLimit — сколько последних проверок каждой пробы держать в памяти.
+// RecentLimit is how many recent checks of each probe to keep in memory.
 const RecentLimit = 50
 
 func (e *entry) remember(r probe.Result) {
@@ -53,20 +53,20 @@ func (e *entry) remember(r probe.Result) {
 	e.recent = append(e.recent, r)
 }
 
-// NewTracker создаёт пустой трекер.
+// NewTracker creates an empty tracker.
 func NewTracker(log *slog.Logger) *Tracker {
 	return &Tracker{log: log, probes: map[int64]*entry{}, subs: map[*Sub]struct{}{}}
 }
 
-// SetPersister задаёт, куда сохранять изменения. Вызывается до запуска проб.
+// SetPersister sets where to save changes. It is called before the probes start.
 func (t *Tracker) SetPersister(p Persister) {
 	t.mu.Lock()
 	t.persist = p
 	t.mu.Unlock()
 }
 
-// Init задаёт список проб из настроек и восстанавливает их состояние из базы.
-// Проба на паузе в настройках становится PAUSED, снятая с паузы — UNKNOWN.
+// Init sets the list of probes from the settings and restores their state from the database.
+// A probe paused in the settings becomes PAUSED, one that was unpaused becomes UNKNOWN.
 func (t *Tracker) Init(probes []config.Probe, saved []Snapshot, now time.Time) {
 	byID := make(map[int64]Snapshot, len(saved))
 	for _, s := range saved {
@@ -82,7 +82,7 @@ func (t *Tracker) Init(probes []config.Probe, saved []Snapshot, now time.Time) {
 	save(persist, updates)
 }
 
-// SetRecent задаёт последние проверки, прочитанные из базы. Вызывается после Init, до запуска проб.
+// SetRecent sets the recent checks read from the database. It is called after Init, before the probes start.
 func (t *Tracker) SetRecent(recent map[int64][]probe.Result) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -91,7 +91,7 @@ func (t *Tracker) SetRecent(recent map[int64][]probe.Result) {
 	}
 }
 
-// Recent возвращает последние проверки пробы, старые сначала.
+// Recent returns the recent checks of a probe, oldest first.
 func (t *Tracker) Recent(id int64) []probe.Result {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -101,8 +101,8 @@ func (t *Tracker) Recent(id int64) []probe.Result {
 	return nil
 }
 
-// Sync применяет изменённые настройки к работающему трекеру. Состояние проб сохраняется,
-// а у пробы с новой целью или типом сбрасывается в UNKNOWN. Подписчики получают reload.
+// Sync applies changed settings to a running tracker. The state of the probes is kept,
+// and a probe with a new target or type is reset to UNKNOWN. Subscribers get a reload.
 func (t *Tracker) Sync(probes []config.Probe, now time.Time) {
 	t.mu.Lock()
 	old := t.probes
@@ -116,7 +116,7 @@ func (t *Tracker) Sync(probes []config.Probe, now time.Time) {
 			return e.snap, true
 		}
 		s := Snapshot{ProbeID: p.ID, Status: Unknown, Since: now}
-		// Переход закрывает открытый инцидент без сообщения.
+		// The transition closes an open incident without a message.
 		reset = append(reset, Update{State: s, Transition: &Transition{ProbeID: p.ID, From: e.snap.Status, To: Unknown, At: now}})
 		return s, true
 	})
@@ -125,7 +125,7 @@ func (t *Tracker) Sync(probes []config.Probe, now time.Time) {
 		s.reloadPage()
 	}
 	t.mu.Unlock()
-	// Сначала сброс, потом пауза: если поменяли и то, и другое, последним запишется PAUSED.
+	// First the reset, then the pause: if both were changed, PAUSED is written last.
 	save(persist, append(reset, updates...))
 }
 
@@ -138,7 +138,7 @@ func save(p Persister, updates []Update) {
 	}
 }
 
-// replace собирает новый список проб. prev возвращает прежнее состояние. Вызывается под mu.
+// replace builds a new list of probes. prev returns the previous state. It is called with mu held.
 func (t *Tracker) replace(probes []config.Probe, now time.Time, prev func(config.Probe) (Snapshot, bool)) []Update {
 	var updates []Update
 	next := make(map[int64]*entry, len(probes))
@@ -166,7 +166,7 @@ func (t *Tracker) replace(probes []config.Probe, now time.Time, prev func(config
 	return updates
 }
 
-// Record применяет результат проверки. Возвращает переход, если состояние сменилось.
+// Record applies a check result. It returns a transition if the state has changed.
 func (t *Tracker) Record(r probe.Result) *Transition {
 	t.mu.Lock()
 	e, ok := t.probes[r.ProbeID]
@@ -187,18 +187,18 @@ func (t *Tracker) Record(r probe.Result) *Transition {
 	if tr != nil {
 		t.log.Info("probe status changed", "probe", name, "id", r.ProbeID, "from", tr.From, "to", tr.To, "code", r.Code, "err", r.Err)
 	}
-	// Даже без смены статуса меняются аптайм и список последних проверок.
+	// Even without a status change, the uptime and the list of recent checks change.
 	t.notify(r.ProbeID, tr != nil)
 	return tr
 }
 
-// ProbeView — состояние пробы для страницы.
+// ProbeView is the probe state for a page.
 type ProbeView struct {
 	Snapshot
 	Name string
 }
 
-// Get возвращает состояние одной пробы.
+// Get returns the state of a single probe.
 func (t *Tracker) Get(id int64) (ProbeView, bool) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
@@ -209,7 +209,7 @@ func (t *Tracker) Get(id int64) (ProbeView, bool) {
 	return ProbeView{Snapshot: e.snap, Name: e.name}, true
 }
 
-// All возвращает состояния всех проб в порядке id.
+// All returns the states of all probes ordered by id.
 func (t *Tracker) All() []ProbeView {
 	t.mu.RLock()
 	out := make([]ProbeView, 0, len(t.probes))
@@ -221,7 +221,7 @@ func (t *Tracker) All() []ProbeView {
 	return out
 }
 
-// Attention считает пробы в DOWN и DEGRADED для счётчика в меню.
+// Attention counts the probes in DOWN and DEGRADED for the menu badge.
 func (t *Tracker) Attention() int {
 	t.mu.RLock()
 	defer t.mu.RUnlock()

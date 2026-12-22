@@ -8,15 +8,15 @@ import (
 	"time"
 )
 
-// Итоги отправки события для журнала на /admin.
+// Event delivery outcomes for the log on /admin.
 const (
-	DeliverySent     = "sent"     // канал принял сообщение
-	DeliveryQueued   = "queued"   // ждёт в очереди
-	DeliveryDeferred = "deferred" // ждёт сводки в конце тихих часов
-	DeliveryFailed   = "failed"   // за сутки не доставлено
+	DeliverySent     = "sent"     // the channel accepted the message
+	DeliveryQueued   = "queued"   // waiting in the queue
+	DeliveryDeferred = "deferred" // waiting for the digest at the end of quiet hours
+	DeliveryFailed   = "failed"   // not delivered within a day
 )
 
-// RecentNotification — строка журнала уведомлений.
+// RecentNotification is a row of the notification log.
 type RecentNotification struct {
 	At       time.Time
 	Kind     string // down, up, degraded
@@ -26,8 +26,8 @@ type RecentNotification struct {
 	Result   string
 }
 
-// RecentNotifications возвращает последние события, новые сверху. События, которые не отправлялись,
-// потому что тот же канал получил их через другую группу, пропускаются.
+// RecentNotifications returns the latest events, newest first. Events that were not sent
+// because the same channel got them through another group are skipped.
 func (s *Store) RecentNotifications(ctx context.Context, limit int) ([]RecentNotification, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT n.created_at, n.kind, p.name, c.name, n.sent_at, n.deferred_until,
 			EXISTS (SELECT 1 FROM outbox o WHERE o.id = n.outbox_id), i.id, i.probe_id, i.kind, i.started_at, i.ended_at, i.cause
@@ -71,7 +71,7 @@ func (s *Store) RecentNotifications(ctx context.Context, limit int) ([]RecentNot
 	return out, nil
 }
 
-// ClearChannelFailure снимает сбой канала: он принял сообщение. Очередь канала повторяется сразу.
+// ClearChannelFailure clears a channel failure: it accepted a message. The channel queue is retried right away.
 func (s *Store) ClearChannelFailure(ctx context.Context, channelID int64, now time.Time) error {
 	return s.outboxTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM channel_failures WHERE channel_id = ?", channelID); err != nil {
@@ -82,24 +82,24 @@ func (s *Store) ClearChannelFailure(ctx context.Context, channelID int64, now ti
 	})
 }
 
-// Cutoffs — границы хранения: более старые строки удаляются. Нулевое время — не трогать.
+// Cutoffs are the retention boundaries: older rows are deleted. Zero time means do not touch.
 type Cutoffs struct {
 	Results   time.Time
 	Hourly    time.Time
 	Incidents time.Time
 }
 
-// Counts — сколько строк удаляется: проверки, почасовые сводки, закрытые инциденты.
+// Counts is how many rows are deleted: checks, hourly rollups, closed incidents.
 type Counts struct{ Results, Hourly, Incidents int64 }
 
 const (
-	// purgeChunk — сколько строк удаляется за одну транзакцию, чтобы не держать запись надолго.
+	// purgeChunk is how many rows are deleted in a single transaction, so as not to hold up writes for long.
 	purgeChunk = 10000
-	// vacuumChunk — сколько страниц возвращается файловой системе за одну транзакцию.
+	// vacuumChunk is how many pages are returned to the file system in a single transaction.
 	vacuumChunk = 2000
 )
 
-// CountOlder считает строки, которые удалит Purge.
+// CountOlder counts the rows that Purge will delete.
 func (s *Store) CountOlder(ctx context.Context, c Cutoffs) (n Counts, err error) {
 	for _, q := range []struct {
 		before time.Time
@@ -120,8 +120,8 @@ func (s *Store) CountOlder(ctx context.Context, c Cutoffs) (n Counts, err error)
 	return n, nil
 }
 
-// Purge удаляет старые строки порциями: между ними успевают записаться результаты проверок.
-// Вместе с инцидентом удаляется история его уведомлений. Открытые инциденты не удаляются.
+// Purge deletes old rows in chunks: check results get written in between.
+// An incident is deleted together with its notification history. Open incidents are not deleted.
 func (s *Store) Purge(ctx context.Context, c Cutoffs) (n Counts, err error) {
 	del := func(total *int64, q string, args ...any) error {
 		for {
@@ -136,7 +136,7 @@ func (s *Store) Purge(ctx context.Context, c Cutoffs) (n Counts, err error) {
 			}
 		}
 	}
-	// Ключ таблиц начинается с probe_id, поэтому удаляем по пробам: так запрос идёт по ключу.
+	// The table key starts with probe_id, so we delete probe by probe: this way the query uses the key.
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
 		return n, fmt.Errorf("cleanup: %w", err)
@@ -166,7 +166,7 @@ func (s *Store) Purge(ctx context.Context, c Cutoffs) (n Counts, err error) {
 	return n, nil
 }
 
-// vacuum возвращает свободные страницы файловой системе, тоже порциями.
+// vacuum returns free pages to the file system, also in chunks.
 func (s *Store) vacuum(ctx context.Context) error {
 	free := func() (n int64, err error) {
 		err = s.w.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&n)
@@ -179,13 +179,13 @@ func (s *Store) vacuum(ctx context.Context) error {
 		}
 		was := n
 		if n, err = free(); n >= was {
-			break // база без auto_vacuum
+			break // a database without auto_vacuum
 		}
 	}
 	return err
 }
 
-// Size возвращает размер базы на диске вместе с журналом WAL.
+// Size returns the size of the database on disk including the WAL.
 func (s *Store) Size() int64 {
 	var n int64
 	for _, suffix := range []string{"", "-wal"} {
@@ -196,13 +196,13 @@ func (s *Store) Size() int64 {
 	return n
 }
 
-// Backup пишет согласованную копию базы в новый файл, не останавливая запись.
+// Backup writes a consistent copy of the database to a new file without stopping writes.
 func (s *Store) Backup(ctx context.Context, dst string) error { return BackupFile(ctx, s.path, dst) }
 
-// BackupFile копирует базу src, не применяя к ней миграции: её может держать открытой сервер другой версии.
+// BackupFile copies the src database without applying migrations to it: a server of another version may have it open.
 func BackupFile(ctx context.Context, src, dst string) error {
-	// Отдельное соединение: пул чтения открыт с query_only, а единственное соединение на запись
-	// копирование заняло бы надолго.
+	// A separate connection: the read pool is opened with query_only, and copying would occupy
+	// the only write connection for a long time.
 	db, err := sql.Open("sqlite", dsn(src, false))
 	if err != nil {
 		return fmt.Errorf("database copy: %w", err)

@@ -1,6 +1,6 @@
-// Package scheduler запускает пробы по расписанию: одна горутина на активную пробу,
-// первый запуск сдвинут на случайную долю интервала, общий семафор ограничивает
-// число одновременных проверок.
+// Package scheduler runs probes on a schedule: one goroutine per active probe,
+// the first run is shifted by a random part of the interval, and a shared semaphore limits
+// the number of simultaneous checks.
 package scheduler
 
 import (
@@ -18,44 +18,44 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// DefaultConcurrency — сколько проверок идёт одновременно.
+// DefaultConcurrency is how many checks run at the same time.
 const DefaultConcurrency = 8
 
-// updateSpread — на какое время растягиваются первые проверки после изменения настроек.
+// updateSpread is the period over which the first checks are spread after a settings change.
 const updateSpread = 3 * time.Second
 
-// Recorder принимает результаты проверок.
+// Recorder receives check results.
 type Recorder interface {
 	Record(r probe.Result) *state.Transition
 }
 
-// ProberFactory создаёт пробу по настройкам.
+// ProberFactory creates a probe from the settings.
 type ProberFactory func(p config.Probe) (probe.Prober, error)
 
-// Options — зависимости планировщика.
+// Options holds the scheduler dependencies.
 type Options struct {
 	Clock       clock.Clock
 	Log         *slog.Logger
 	Recorder    Recorder
 	NewProber   ProberFactory
 	Concurrency int
-	// Jitter возвращает задержку первого запуска в [0, interval). По умолчанию случайная.
+	// Jitter returns the delay of the first run in [0, interval). Random by default.
 	Jitter func(interval time.Duration) time.Duration
 }
 
-// Scheduler — планировщик проб.
+// Scheduler is the probe scheduler.
 type Scheduler struct {
 	o       Options
 	sem     chan struct{}
 	running atomic.Bool
 
 	mu      sync.Mutex
-	ctx     context.Context // nil до Run
+	ctx     context.Context // nil before Run
 	tasks   map[int64]*task
-	pending *config.Snapshot // снапшот, который пришёл до Run
+	pending *config.Snapshot // the snapshot that arrived before Run
 }
 
-// New создаёт планировщик.
+// New creates a scheduler.
 func New(o Options) *Scheduler {
 	if o.Clock == nil {
 		o.Clock = clock.Real()
@@ -74,10 +74,10 @@ func New(o Options) *Scheduler {
 	return &Scheduler{o: o, sem: make(chan struct{}, o.Concurrency), tasks: map[int64]*task{}}
 }
 
-// Running сообщает, что планировщик запущен. Нужен для /healthz.
+// Running reports that the scheduler is running. It is needed for /healthz.
 func (s *Scheduler) Running() bool { return s.running.Load() }
 
-// task — запущенная проба.
+// task is a running probe.
 type task struct {
 	spec   spec
 	cancel context.CancelFunc
@@ -85,8 +85,8 @@ type task struct {
 	closer probe.Closer
 }
 
-// spec — настройки, от которых зависит проверка. Название, группы и пороги в неё не входят:
-// их читают трекер и алерты, перезапускать пробу из-за них не нужно.
+// spec holds the settings a check depends on. The name, groups and thresholds are not included:
+// the tracker and alerts read them, there is no need to restart the probe because of them.
 type spec struct {
 	typ, target       string
 	interval, timeout time.Duration
@@ -99,12 +99,12 @@ func specOf(snap *config.Snapshot, p config.Probe) spec {
 		timeout: time.Duration(p.TimeoutMS) * time.Millisecond, http: p.HTTP, grpc: p.GRPC}
 }
 
-// Run запускает активные пробы из снапшота и ждёт отмены ctx.
-// Возвращается, когда все горутины проб завершились.
+// Run starts the active probes from the snapshot and waits for ctx to be canceled.
+// It returns when all probe goroutines have finished.
 func (s *Scheduler) Run(ctx context.Context, snap *config.Snapshot) {
 	s.mu.Lock()
 	s.ctx = ctx
-	// Update мог прийти раньше Run: тогда снапшот при запуске уже устарел.
+	// Update may have come before Run: then the snapshot given at startup is already outdated.
 	if s.pending != nil {
 		snap, s.pending = s.pending, nil
 	}
@@ -120,10 +120,10 @@ func (s *Scheduler) Run(ctx context.Context, snap *config.Snapshot) {
 	s.running.Store(false)
 }
 
-// Update применяет новые настройки: удалённые и изменённые пробы останавливаются, новые
-// и изменённые запускаются, остальные продолжают работать по своему расписанию.
-// sync вызывается между остановкой и запуском: в этот момент ни одна изменённая проба
-// не выполняется, и её состояние можно безопасно сбросить.
+// Update applies new settings: deleted and changed probes are stopped, new
+// and changed ones are started, the rest keep running on their schedule.
+// sync is called between stopping and starting: at that moment none of the changed probes
+// is running, and their state can be safely reset.
 func (s *Scheduler) Update(snap *config.Snapshot, sync func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -146,14 +146,14 @@ func (s *Scheduler) Update(snap *config.Snapshot, sync func()) {
 	if s.ctx.Err() != nil {
 		return
 	}
-	// Результат новой настройки ждут сразу, поэтому первый запуск почти без сдвига.
+	// The result of a new setting is expected right away, so the first run has almost no shift.
 	started := s.start(snap, func(d time.Duration) time.Duration { return s.o.Jitter(min(d, updateSpread)) })
 	if stopped+started > 0 {
 		s.o.Log.Info("probe settings applied", "stopped", stopped, "started", started, "kept", len(s.tasks)-started)
 	}
 }
 
-// start запускает активные пробы, которые ещё не запущены. Вызывается под mu.
+// start launches the active probes that are not running yet. It is called with mu held.
 func (s *Scheduler) start(snap *config.Snapshot, jitter func(time.Duration) time.Duration) int {
 	n := 0
 	for _, p := range snap.Probes {
@@ -162,7 +162,7 @@ func (s *Scheduler) start(snap *config.Snapshot, jitter func(time.Duration) time
 		}
 		pr, err := s.o.NewProber(p)
 		if err != nil {
-			// Настройки уже проверены при сохранении, сюда попадают только сбои окружения.
+			// The settings were already validated when saved, only environment failures get here.
 			s.o.Log.Error("probe not started", "probe", p.Name, "id", p.ID, "err", err)
 			continue
 		}
@@ -180,7 +180,7 @@ func (s *Scheduler) start(snap *config.Snapshot, jitter func(time.Duration) time
 	return n
 }
 
-// stop останавливает подходящие пробы и ждёт их завершения. Вызывается под mu.
+// stop stops the matching probes and waits for them to finish. It is called with mu held.
 func (s *Scheduler) stop(match func(id int64, t *task) bool) int {
 	var out []*task
 	for id, t := range s.tasks {
@@ -199,7 +199,7 @@ func (s *Scheduler) stop(match func(id int64, t *task) bool) int {
 	return len(out)
 }
 
-// loop — горутина одной пробы.
+// loop is the goroutine of a single probe.
 func (s *Scheduler) loop(ctx context.Context, id int64, pr probe.Prober, delay, interval, timeout time.Duration) {
 	for {
 		t := s.o.Clock.NewTimer(delay)
@@ -220,8 +220,8 @@ func (s *Scheduler) loop(ctx context.Context, id int64, pr probe.Prober, delay, 
 	}
 }
 
-// check ждёт места в семафоре и выполняет проверку. ok=false — сервис останавливается,
-// результат прерванной проверки не записывается.
+// check waits for a slot in the semaphore and performs the check. ok=false means the service is stopping,
+// the result of an interrupted check is not recorded.
 func (s *Scheduler) check(ctx context.Context, pr probe.Prober, timeout time.Duration) (probe.Result, bool) {
 	select {
 	case s.sem <- struct{}{}:

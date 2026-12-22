@@ -11,7 +11,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// TestPurge — удаляются только строки старше границы, открытый инцидент остаётся.
+// TestPurge checks that only rows older than the boundary are deleted and an open incident stays.
 func TestPurge(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(ctx, filepath.Join(t.TempDir(), FileName))

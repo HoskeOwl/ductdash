@@ -1,4 +1,4 @@
--- Результаты проверок и текущее состояние проб. Время — Unix-секунды UTC.
+-- Check results and the current state of probes. Time is Unix seconds in UTC.
 
 CREATE TABLE results (
     probe_id   INTEGER NOT NULL REFERENCES probes(id) ON DELETE CASCADE,
@@ -17,7 +17,7 @@ CREATE TABLE probe_state (
     since           INTEGER NOT NULL,
     fail_streak     INTEGER NOT NULL DEFAULT 0,
     ok_streak       INTEGER NOT NULL DEFAULT 0,
-    slow_streak     INTEGER NOT NULL DEFAULT 0, -- медленных ответов подряд, для UP → DEGRADED
-    last_latency_ms INTEGER,                    -- NULL: проверок не было или последняя неудачна
+    slow_streak     INTEGER NOT NULL DEFAULT 0, -- consecutive slow responses, for UP → DEGRADED
+    last_latency_ms INTEGER,                    -- NULL: there were no checks or the last one failed
     cert_until      INTEGER
 );

@@ -1,4 +1,4 @@
-// Package public — хендлеры публичных страниц: главная, мониторинг, поток SSE.
+// Package public contains the public page handlers: home page, monitoring, SSE stream.
 package public
 
 import (
@@ -13,14 +13,14 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
-// Renderer рисует страницу в выбранном для запроса варианте и теме.
+// Renderer renders a page in the variant and theme selected for the request.
 type Renderer interface {
 	Render(w http.ResponseWriter, r *http.Request, status int, page, active string, data any)
-	// Fragment рисует один блок шаблона страницы в варианте разметки запроса.
+	// Fragment renders a single block of the page template in the markup variant of the request.
 	Fragment(r *http.Request, page, block string, data any) (string, error)
 }
 
-// Handler — публичные страницы.
+// Handler serves the public pages.
 type Handler struct {
 	Config  *config.Holder
 	Locales *i18n.Catalog
@@ -30,17 +30,17 @@ type Handler struct {
 	Clock   clock.Clock
 	Tracker Tracker
 	Subs    Subscriber
-	Alerts  AlertSource // nil — без баннеров
-	Stats   StatsSource // nil — без статистики
+	Alerts  AlertSource // nil means no banners
+	Stats   StatsSource // nil means no statistics
 	Log     *slog.Logger
 
 	cache statsCache
 }
 
-// loc — язык сайта сейчас. Поток SSE живёт долго, поэтому язык берётся перед каждой отрисовкой.
+// loc is the current site language. The SSE stream lives long, so the language is taken before each render.
 func (h *Handler) loc() *i18n.Locale { return h.Locales.Pick(h.Config.Get().Settings.Language) }
 
-// Dashboard — главная: разделы и карточки-ссылки.
+// Dashboard is the home page: sections and link cards.
 func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	v := dashboard.Build(h.loc(), h.Config.Get(), h.Icons, h.Now())
 	h.Render.Render(w, r, http.StatusOK, "dashboard", "dashboard", v)

@@ -11,26 +11,26 @@ import (
 )
 
 const (
-	// CheckEvery — как часто спрашивать реестр об одном домене: реестры ограничивают частоту.
+	// CheckEvery is how often to query the registry about one domain: registries limit the request rate.
 	CheckEvery = 24 * time.Hour
-	// pollEvery — как часто искать домены, которым пора провериться.
+	// pollEvery is how often to look for domains that are due for a check.
 	pollEvery = time.Hour
 )
 
-// Store — таблица domains.
+// Store is the domains table.
 type Store interface {
 	Domains(ctx context.Context) ([]store.Domain, error)
 	SaveDomain(ctx context.Context, d store.Domain) error
 	DeleteDomain(ctx context.Context, name string) error
 }
 
-// Lookup узнаёт дату окончания регистрации (Client).
+// Lookup finds the registration expiry date (Client).
 type Lookup interface {
 	Bootstrap(ctx context.Context) (Bootstrap, error)
 	Expires(ctx context.Context, b Bootstrap, domain string) (time.Time, string, error)
 }
 
-// Options — зависимости Checker.
+// Options holds the Checker dependencies.
 type Options struct {
 	Store  Store
 	Config func() *config.Snapshot
@@ -39,18 +39,18 @@ type Options struct {
 	Log    *slog.Logger
 }
 
-// Checker раз в сутки обновляет сроки доменов, на которые ссылаются пробы.
+// Checker updates the expiry dates of the domains used by probes once a day.
 type Checker struct {
 	o    Options
 	wake chan struct{}
 }
 
-// NewChecker создаёт Checker. Проверки начинаются после Run.
+// NewChecker creates a Checker. Checks start after Run.
 func NewChecker(o Options) *Checker {
 	return &Checker{o: o, wake: make(chan struct{}, 1)}
 }
 
-// Wake просит посмотреть на изменившиеся настройки, не дожидаясь таймера.
+// Wake asks to look at the changed settings without waiting for the timer.
 func (c *Checker) Wake() {
 	select {
 	case c.wake <- struct{}{}:
@@ -58,7 +58,7 @@ func (c *Checker) Wake() {
 	}
 }
 
-// Run проверяет домены до отмены ctx.
+// Run checks domains until ctx is canceled.
 func (c *Checker) Run(ctx context.Context) {
 	for {
 		if err := c.Check(ctx); err != nil && ctx.Err() == nil {
@@ -76,11 +76,11 @@ func (c *Checker) Run(ctx context.Context) {
 	}
 }
 
-// Check спрашивает реестры о доменах, которые не проверялись сутки, и удаляет ненужные.
+// Check queries the registries about domains not checked for a day and deletes the ones no longer needed.
 func (c *Checker) Check(ctx context.Context) error {
 	snap := c.o.Config()
 	if snap.Settings.DomainCheckOff {
-		return nil // прежние даты остаются: проверку могут включить снова
+		return nil // the previous dates stay: the check may be turned on again
 	}
 	saved, err := c.o.Store.Domains(ctx)
 	if err != nil {
@@ -113,17 +113,17 @@ func (c *Checker) Check(ctx context.Context) error {
 			return ctx.Err()
 		}
 		if bootErr != nil {
-			// Реестр не спрашивали, поэтому checked_at не меняется: попробуем снова через час.
+			// The registry was not queried, so checked_at does not change: we will try again in an hour.
 			d.LastError = ErrOffline.Error()
 		} else {
 			until, source, err := c.o.Lookup.Expires(ctx, boot, d.Name)
 			if ctx.Err() != nil {
-				return ctx.Err() // остановка сервиса, а не ответ реестра
+				return ctx.Err() // the service is stopping, this is not a registry response
 			}
 			now := c.o.Clock.Now().UTC()
 			d.CheckedAt, d.LastError = &now, ""
 			if err != nil {
-				// Прежняя дата остаётся: сбой реестра не отменяет известный срок.
+				// The previous date stays: a registry failure does not cancel a known expiry date.
 				d.LastError = err.Error()
 				c.o.Log.Warn("domain expiry not retrieved", "domain", d.Name, "err", err)
 			} else {

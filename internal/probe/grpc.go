@@ -16,17 +16,17 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// GRPCOptions — настройки gRPC-пробы.
+// GRPCOptions holds the gRPC probe settings.
 type GRPCOptions struct {
 	ProbeID  int64
 	Target   string // host:port
-	Service  string // пустая строка — здоровье сервера целиком
+	Service  string // an empty string means the health of the whole server
 	TLS      bool
 	Codes    GRPCCodes
 	Degraded time.Duration
 }
 
-// GRPC — проба grpc.health.v1.Health/Check. Соединение создаётся один раз.
+// GRPC is a grpc.health.v1.Health/Check probe. The connection is created once.
 type GRPC struct {
 	o      GRPCOptions
 	conn   *grpc.ClientConn
@@ -34,7 +34,7 @@ type GRPC struct {
 	now    func() time.Time
 }
 
-// NewGRPC создаёт пробу. Соединение устанавливается лениво, при первой проверке.
+// NewGRPC creates a probe. The connection is established lazily, on the first check.
 func NewGRPC(o GRPCOptions, now func() time.Time) (*GRPC, error) {
 	if now == nil {
 		now = time.Now
@@ -50,12 +50,12 @@ func NewGRPC(o GRPCOptions, now func() time.Time) (*GRPC, error) {
 	return &GRPC{o: o, conn: conn, health: healthpb.NewHealthClient(conn), now: now}, nil
 }
 
-// Close закрывает соединение.
+// Close closes the connection.
 func (p *GRPC) Close() error { return p.conn.Close() }
 
-// Check вызывает Health/Check. Успех — код вызова входит в коды успеха, а при коде OK
-// ответ ещё и SERVING. Ошибка без ответа сервера (нет соединения, таймаут, TLS)
-// остаётся неудачей при любых кодах.
+// Check calls Health/Check. Success means the call code is one of the success codes and, for code OK,
+// the response is also SERVING. An error without a server response (no connection, timeout, TLS)
+// is a failure with any codes.
 func (p *GRPC) Check(ctx context.Context) Result {
 	start := p.now()
 	r := Result{ProbeID: p.o.ProbeID, At: start}
@@ -81,8 +81,8 @@ func (p *GRPC) Check(ctx context.Context) Result {
 	return finish(r, start, end, p.o.Degraded)
 }
 
-// clientSide сообщает, что ошибка возникла у клиента, а не пришла от сервера:
-// истёк таймаут или вызов не дошёл до сервера (адреса собеседника нет).
+// clientSide reports that the error arose on the client rather than came from the server:
+// the timeout expired or the call did not reach the server (there is no peer address).
 func clientSide(ctx context.Context, err error, pr *peer.Peer) bool {
 	if ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return true

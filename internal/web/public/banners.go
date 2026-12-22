@@ -16,21 +16,21 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// AlertSource — открытые инциденты и неработающие каналы.
+// AlertSource provides open incidents and channels that do not work.
 type AlertSource interface {
 	OpenAlerts(ctx context.Context) ([]store.DownAlert, []store.ChannelAlert, error)
 }
 
-// Banner — баннер над таблицей проб.
+// Banner is a banner above the probe table.
 type Banner struct {
-	Kind     string // down или degraded: цвет и значок
+	Kind     string // down or degraded: color and icon
 	Title    string
 	Text     string
 	Link     string
 	LinkText string
 }
 
-// BuildBanners собирает баннеры: сначала упавшие пробы, затем каналы, которые не доставляют сообщения.
+// BuildBanners builds the banners: first the probes that are down, then the channels that do not deliver messages.
 func BuildBanners(l *i18n.Locale, snap *config.Snapshot, down []store.DownAlert, failed []store.ChannelAlert, now time.Time) []Banner {
 	loc := snap.Settings.Location()
 	probes := map[int64]config.Probe{}
@@ -78,7 +78,7 @@ func undelivered(l *i18n.Locale, n int) string {
 	return l.N("One notification was not delivered.", "{n} notifications were not delivered.", n)
 }
 
-// DownFor — «3 minutes», «2 hours», «5 days»: сколько проба не отвечает.
+// DownFor is how long the probe has not responded: "3 minutes", "2 hours", "5 days".
 func DownFor(l *i18n.Locale, d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
@@ -92,7 +92,7 @@ func DownFor(l *i18n.Locale, d time.Duration) string {
 	return l.N("for|{n} day", "for|{n} days", m/(24*60))
 }
 
-// At — «at 14:29», а для другого дня «on 17 Dec at 14:29».
+// At formats a time as "at 14:29", or "on 17 Dec at 14:29" for another day.
 func At(l *i18n.Locale, t, now time.Time, loc *time.Location) string {
 	t = t.In(loc)
 	if t.Format(time.DateOnly) == now.In(loc).Format(time.DateOnly) {
@@ -106,7 +106,7 @@ func capitalize(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-// banners читает баннеры из базы. Ошибка не ломает страницу: мониторинг виден и без них.
+// banners reads the banners from the database. An error does not break the page: monitoring is visible without them.
 func (h *Handler) banners(ctx context.Context) []Banner {
 	if h.Alerts == nil {
 		return nil
@@ -121,7 +121,7 @@ func (h *Handler) banners(ctx context.Context) []Banner {
 	return BuildBanners(h.loc(), h.Config.Get(), down, failed, h.Now())
 }
 
-// bannersHTML рисует баннеры для SSE.
+// bannersHTML renders the banners for SSE.
 func (h *Handler) bannersHTML(r *http.Request) (string, error) {
 	s, err := h.Render.Fragment(r, "status", "banners", h.banners(r.Context()))
 	return strings.TrimSpace(s), err

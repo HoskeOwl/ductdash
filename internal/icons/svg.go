@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// Ошибки разбора SVG.
+// SVG parsing errors.
 const (
 	ErrSVG     = UploadError("Could not read the SVG. Save it again as a plain SVG in UTF-8")
 	errSVGDeep = UploadError("The SVG has too many nested elements")
@@ -21,8 +21,8 @@ const (
 	maxDepth = 200
 )
 
-// svgElements — разрешённые элементы. Всё остальное удаляется вместе с содержимым:
-// script, foreignObject, image, a, анимация, чужие пространства имён.
+// svgElements are the allowed elements. Everything else is removed together with its contents:
+// script, foreignObject, image, a, animation, foreign namespaces.
 var svgElements = set(`svg g defs symbol use title desc path circle ellipse rect line polyline polygon
 	text tspan textPath linearGradient radialGradient stop clipPath mask pattern marker style switch
 	filter feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting
@@ -44,8 +44,8 @@ var (
 	xmlEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "\n", "&#10;", "\t", "&#9;", "\r", "&#13;")
 )
 
-// safeCSS пропускает стили только со ссылками внутрь документа. Обратная косая черта в CSS
-// позволяет спрятать url() и @import, поэтому такие стили отбрасываются целиком.
+// safeCSS accepts only styles whose links point inside the document. A backslash in CSS
+// can hide url() and @import, so such styles are dropped entirely.
 func safeCSS(s string) bool {
 	if strings.ContainsRune(s, '\\') || strings.Contains(strings.ToLower(s), "@import") ||
 		strings.Contains(strings.ToLower(s), "expression(") || strings.Contains(strings.ToLower(s), "image-set(") || schemeRe.MatchString(s) {
@@ -59,19 +59,19 @@ func safeCSS(s string) bool {
 	return true
 }
 
-// SanitizeSVG разбирает SVG и собирает его заново только из разрешённых элементов и атрибутов:
-// без скриптов, обработчиков on*, внешних ссылок, DOCTYPE и комментариев.
+// SanitizeSVG parses an SVG and rebuilds it only from the allowed elements and attributes:
+// without scripts, on* handlers, external links, DOCTYPE and comments.
 func SanitizeSVG(data []byte) ([]byte, error) {
 	dec := xml.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))))
 	var (
 		out   bytes.Buffer
 		stack []xml.Name
-		skip  int // глубина внутри удаляемого элемента
+		skip  int // depth inside the element being removed
 		style *strings.Builder
 		root  bool
 	)
 	for {
-		// RawToken оставляет префиксы имён как есть, парность тегов проверяем сами.
+		// RawToken leaves name prefixes as is, so we check tag pairing ourselves.
 		tok, err := dec.RawToken()
 		if errors.Is(err, io.EOF) {
 			break

@@ -21,7 +21,7 @@ var t0 = time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 
 func discard() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// chanRecorder передаёт результаты в канал, чтобы тест дождался проверки без sleep.
+// chanRecorder passes results to a channel so that the test can wait for a check without sleep.
 type chanRecorder struct{ c chan probe.Result }
 
 func (r chanRecorder) Record(res probe.Result) *state.Transition {
@@ -53,7 +53,7 @@ func run(t *testing.T, s *Scheduler, snap *config.Snapshot) (stop func()) {
 	}
 }
 
-// TestSchedule — первый запуск после джиттера, затем раз в интервал; пауза не запускается.
+// TestSchedule checks that the first run comes after the jitter, then once per interval; a paused probe does not run.
 func TestSchedule(t *testing.T) {
 	clk := clock.NewFake(t0)
 	rec := chanRecorder{make(chan probe.Result)}
@@ -84,16 +84,16 @@ func TestSchedule(t *testing.T) {
 
 	steps := []struct {
 		advance time.Duration
-		want    []int64 // какие пробы проверятся
+		want    []int64 // which probes will be checked
 	}{
-		{9 * time.Second, nil},         // 9 с: джиттер пробы 1 — 10 с
-		{time.Second, []int64{1}},      // 10 с
-		{10 * time.Second, []int64{3}}, // 20 с: джиттер общего интервала 120/6
-		{50 * time.Second, []int64{1}}, // 70 с
-		{60 * time.Second, []int64{1}}, // 130 с
-		{10 * time.Second, []int64{3}}, // 140 с
-		{49 * time.Second, nil},        // 189 с
-		{time.Second, []int64{1}},      // 190 с
+		{9 * time.Second, nil},         // 9 s: the jitter of probe 1 is 10 s
+		{time.Second, []int64{1}},      // 10 s
+		{10 * time.Second, []int64{3}}, // 20 s: the jitter of the general interval, 120/6
+		{50 * time.Second, []int64{1}}, // 70 s
+		{60 * time.Second, []int64{1}}, // 130 s
+		{10 * time.Second, []int64{3}}, // 140 s
+		{49 * time.Second, nil},        // 189 s
+		{time.Second, []int64{1}},      // 190 s
 	}
 	elapsed := time.Duration(0)
 	for i, st := range steps {
@@ -119,7 +119,7 @@ func TestSchedule(t *testing.T) {
 	}
 }
 
-// blockingProber ждёт, пока тест его отпустит, и считает одновременные проверки.
+// blockingProber waits until the test releases it and counts simultaneous checks.
 type blockingProber struct {
 	active, peak *atomic.Int32
 	entered      chan struct{}
@@ -140,7 +140,7 @@ func (p blockingProber) Check(ctx context.Context) probe.Result {
 	return probe.Result{OK: true}
 }
 
-// TestConcurrencyLimit — семафор пропускает не больше Concurrency проверок сразу.
+// TestConcurrencyLimit checks that the semaphore lets through at most Concurrency checks at once.
 func TestConcurrencyLimit(t *testing.T) {
 	clk := clock.NewFake(t0)
 	var active, peak atomic.Int32
@@ -173,7 +173,7 @@ func TestConcurrencyLimit(t *testing.T) {
 	}
 }
 
-// TestStoppedServiceGoesDown — остановленный сервис становится DOWN после трёх неудач подряд.
+// TestStoppedServiceGoesDown checks that a stopped service becomes DOWN after three consecutive failures.
 func TestStoppedServiceGoesDown(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {}))
 	clk := clock.NewFake(t0)
@@ -214,7 +214,7 @@ func TestStoppedServiceGoesDown(t *testing.T) {
 	}
 }
 
-// TestUpdate — hot-reload: нетронутая проба не перезапускается, изменённая и новая запускаются, удалённая останавливается.
+// TestUpdate covers hot reload: an untouched probe is not restarted, a changed and a new one are started, a deleted one is stopped.
 func TestUpdate(t *testing.T) {
 	clk := clock.NewFake(t0)
 	rec := chanRecorder{make(chan probe.Result)}

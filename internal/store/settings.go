@@ -11,7 +11,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/config"
 )
 
-// Ключи таблицы settings.
+// Keys of the settings table.
 const (
 	keyRev             = "config_rev"
 	keyTitle           = "title"
@@ -22,13 +22,13 @@ const (
 	keyRawDays         = "retention_raw_days"
 	keyHourlyDays      = "retention_hourly_days"
 	keyIncidentsDays   = "retention_incidents_days"
-	keyDomainCheck     = "domain_check" // off — проверка выключена
+	keyDomainCheck     = "domain_check" // off means the check is turned off
 	keyDomainWarn      = "domain_warn_days"
-	keyPassword        = "admin_password" // хеш или passwordNone
+	keyPassword        = "admin_password" // hash or passwordNone
 )
 
-// passwordNone записывается, когда пароль убрали в админке: тогда DUCTDASH_ADMIN_PASSWORD
-// при следующем запуске его не вернёт.
+// passwordNone is written when the password was removed in the admin panel: then DUCTDASH_ADMIN_PASSWORD
+// does not bring it back at the next start.
 const passwordNone = "none"
 
 type querier interface {
@@ -36,7 +36,7 @@ type querier interface {
 	QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row
 }
 
-// LoadSnapshot читает все настройки в одной транзакции чтения.
+// LoadSnapshot reads all settings in a single read transaction.
 func (s *Store) LoadSnapshot(ctx context.Context) (*config.Snapshot, error) {
 	tx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -46,7 +46,7 @@ func (s *Store) LoadSnapshot(ctx context.Context) (*config.Snapshot, error) {
 	return loadSnapshot(ctx, tx)
 }
 
-// IsEmpty сообщает, что в базе нет ни карточек, ни разделов, ни проб, ни нотификаций.
+// IsEmpty reports that the database has no cards, sections, probes or notifications.
 func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 	var n int
 	err := s.r.QueryRowContext(ctx, `SELECT
@@ -58,10 +58,10 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 	return n == 0, nil
 }
 
-// ApplySettings читает текущие настройки, передаёт их в fn и записывает результат
-// в той же транзакции. Элементы с ID обновляются, без ID добавляются, отсутствующие
-// в результате удаляются. Счётчик config_rev увеличивается. В возвращённом снапшоте у новых
-// элементов проставлены ID. Пароль админки здесь не меняется: для него есть SetPassword.
+// ApplySettings reads the current settings, passes them to fn and writes the result
+// in the same transaction. Items with an ID are updated, those without an ID are added, those missing
+// from the result are deleted. The config_rev counter is incremented. In the returned snapshot new
+// items have their IDs set. The admin password does not change here: SetPassword is for that.
 func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot)
 	return next, nil
 }
 
-// SetPassword записывает хеш пароля админки; пустой хеш убирает пароль.
+// SetPassword writes the admin password hash; an empty hash removes the password.
 func (s *Store) SetPassword(ctx context.Context, hash string) error {
 	if hash == "" {
 		hash = passwordNone
@@ -102,7 +102,7 @@ func (s *Store) SetPassword(ctx context.Context, hash string) error {
 	return nil
 }
 
-// InitPassword записывает хеш, только если пароль ещё ни разу не задавали и не убирали.
+// InitPassword writes the hash only if the password has never been set or removed.
 func (s *Store) InitPassword(ctx context.Context, hash string) (bool, error) {
 	res, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING`, keyPassword, hash)
 	if err != nil {
@@ -341,7 +341,7 @@ func scanAll(rows *sql.Rows, fn func() error) error {
 	return rows.Err()
 }
 
-// upsert обновляет строку по id или вставляет новую и возвращает её id.
+// upsert updates a row by id or inserts a new one and returns its id.
 func upsert(ctx context.Context, tx *sql.Tx, id int64, update, insert string, args ...any) (int64, error) {
 	if id > 0 {
 		res, err := tx.ExecContext(ctx, update, append(args, id)...)
@@ -359,7 +359,7 @@ func upsert(ctx context.Context, tx *sql.Tx, id int64, update, insert string, ar
 	return res.LastInsertId()
 }
 
-// deleteExcept удаляет из таблицы строки, id которых нет в keep.
+// deleteExcept deletes from the table the rows whose id is not in keep.
 func deleteExcept(ctx context.Context, tx *sql.Tx, table string, keep []int64) error {
 	q := "DELETE FROM " + table
 	args := make([]any, len(keep))
@@ -416,7 +416,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		}
 	}
 
-	// Сначала удаляем исчезнувшие строки, чтобы не упереться в UNIQUE по имени.
+	// First we delete the rows that are gone, so as not to hit UNIQUE on the name.
 	var secIDs, cardIDs, chanIDs, groupIDs, blockIDs, probeIDs []int64
 	for _, sec := range s.Sections {
 		secIDs = append(secIDs, sec.ID)
@@ -476,7 +476,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 			"INSERT INTO notify_channels (name, type, url) VALUES (?, ?, ?)",
 			c.Name, c.Type, c.URL)
 		if err != nil {
-			// Текст ошибки SQLite не содержит значений, но URL сюда не добавляем намеренно.
+			// The SQLite error text does not contain values, but we deliberately do not add the URL here.
 			return fmt.Errorf("channel %q: %w", c.Name, err)
 		}
 		chanByName[c.Name] = id
@@ -526,7 +526,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		if err != nil {
 			return fmt.Errorf("probe %q: %w", p.Name, err)
 		}
-		var block any // NULL: вне блоков
+		var block any // NULL: outside blocks
 		if id, ok := blockByName[p.Block]; ok {
 			block = id
 		}

@@ -14,7 +14,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// Tracker — текущее состояние проб.
+// Tracker provides the current state of the probes.
 type Tracker interface {
 	All() []state.ProbeView
 	Get(id int64) (state.ProbeView, bool)
@@ -22,47 +22,47 @@ type Tracker interface {
 	Attention() int
 }
 
-// StatusView — данные страницы мониторинга.
+// StatusView is the monitoring page data.
 type StatusView struct {
 	Summary string
 	Banners []Banner
 	Blocks  []Block
 	Empty   bool
-	// CertDays и DomainDays — за сколько дней приходят предупреждения, для строки под таблицей.
+	// CertDays and DomainDays are how many days ahead warnings come, for the line under the table.
 	CertDays, DomainDays int
 }
 
-// Block — блок проб. Пробы вне блоков стоят последними; пока блоков нет, заголовка у них тоже нет.
+// Block is a block of probes. Probes outside blocks come last; while there are no blocks, they have no heading either.
 type Block struct {
 	Name string
 	Rows []Row
 }
 
-// otherProbes — заголовок проб вне блоков, когда рядом есть блоки.
+// otherProbes is the heading of the probes outside blocks when there are blocks next to them.
 var otherProbes = i18n.K("Other probes")
 
-// Row — строка мониторинга. Один и тот же фрагмент для первой отрисовки и SSE.
+// Row is a monitoring row. The same fragment serves the first render and SSE.
 type Row struct {
 	ID     int64
 	Name   string
 	Status state.Status
-	// HasData — проба уже проверялась: на телефоне показываются показатели.
+	// HasData means the probe has already been checked: phones show the metrics.
 	HasData bool
 	Metrics
-	Incidents string // «2 · 17 мин»
+	Incidents string // "2 · 17 min"
 	Cert      Term
 	Domain    Term
 }
 
-// NewRow собирает строку из состояния пробы, её настроек и статистики.
+// NewRow builds a row from the probe state, its settings and statistics.
 func NewRow(l *i18n.Locale, p state.ProbeView, info ProbeInfo, now time.Time) Row {
 	return Row{ID: p.ProbeID, Name: p.Name, Status: p.Status, HasData: p.Status != state.Unknown || info.Stats.Month.Total > 0,
 		Metrics: newMetrics(l, info), Incidents: incidentsCell(l, info),
 		Cert: certTerm(l, p, info, now), Domain: domainTerm(l, info, now)}
 }
 
-// BuildStatus собирает страницу мониторинга: блоки и пробы в порядке из настроек.
-// Пустые блоки не показываются.
+// BuildStatus builds the monitoring page: blocks and probes in the order from the settings.
+// Empty blocks are not shown.
 func BuildStatus(l *i18n.Locale, blocks []config.BlockProbes, probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
 	v := StatusView{Empty: len(probes) == 0, Summary: Summary(l, probes)}
 	byID := make(map[int64]state.ProbeView, len(probes))
@@ -87,8 +87,8 @@ func BuildStatus(l *i18n.Locale, blocks []config.BlockProbes, probes []state.Pro
 	return v
 }
 
-// Summary — строка под заголовком: «13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet».
-// Нулевые части не показываются.
+// Summary is the line under the heading: "13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet".
+// Zero parts are not shown.
 func Summary(l *i18n.Locale, probes []state.ProbeView) string {
 	if len(probes) == 0 {
 		return l.T("No probes yet")
@@ -122,7 +122,7 @@ func Summary(l *i18n.Locale, probes []state.ProbeView) string {
 	return l.N("{n} probe: {statuses}", "{n} probes: {statuses}", len(probes), "statuses", l.List(parts))
 }
 
-// FormatLatency — время отклика: «38 ms», «1.9 s», «12 s».
+// FormatLatency formats a latency: "38 ms", "1.9 s", "12 s".
 func FormatLatency(l *i18n.Locale, d time.Duration) string {
 	ms := d.Milliseconds()
 	switch {
@@ -135,7 +135,7 @@ func FormatLatency(l *i18n.Locale, d time.Duration) string {
 	return l.T("{n} s", "n", (ms+500)/1000)
 }
 
-// Status — страница мониторинга.
+// Status is the monitoring page.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
 	v := BuildStatus(h.loc(), h.Config.Get().ProbesByBlock(), h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
 	v.CertDays, v.DomainDays = config.DefaultCertWarnDays, h.Config.Get().Settings.DomainWarn()
@@ -143,7 +143,7 @@ func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, "status", "status", v)
 }
 
-// ProbeRow — фрагмент одной строки мониторинга.
+// ProbeRow is the fragment of a single monitoring row.
 func (h *Handler) ProbeRow(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if err != nil {

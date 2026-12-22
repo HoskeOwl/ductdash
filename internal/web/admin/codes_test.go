@@ -30,7 +30,7 @@ func TestCodesRoundTrip(t *testing.T) {
 			}
 		})
 	}
-	// Код внутри отмеченного класса лишний.
+	// A code inside a checked class is redundant.
 	if got := joinCodes(&Form{Values: url.Values{"code": {"200", "200-299", "301"}}}); got != "200-299,301" {
 		t.Errorf("класс и код: %q", got)
 	}

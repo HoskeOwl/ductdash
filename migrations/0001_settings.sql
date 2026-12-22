@@ -1,4 +1,4 @@
--- Таблицы настроек: дашборд, пробы, нотификации.
+-- Settings tables: dashboard, probes, notifications.
 
 CREATE TABLE settings (
     key   TEXT PRIMARY KEY,
@@ -29,7 +29,7 @@ CREATE TABLE probes (
     name           TEXT NOT NULL UNIQUE,
     type           TEXT NOT NULL CHECK (type IN ('http', 'grpc')),
     target         TEXT NOT NULL,
-    interval_s     INTEGER NOT NULL DEFAULT 0, -- 0: общий интервал из settings
+    interval_s     INTEGER NOT NULL DEFAULT 0, -- 0: the general interval from settings
     timeout_ms     INTEGER NOT NULL,
     fail_threshold INTEGER NOT NULL,
     ok_threshold   INTEGER NOT NULL,
@@ -47,7 +47,7 @@ CREATE TABLE notify_channels (
 CREATE TABLE notify_groups (
     id             INTEGER PRIMARY KEY,
     name           TEXT NOT NULL UNIQUE,
-    events         TEXT NOT NULL DEFAULT '', -- через запятую
+    events         TEXT NOT NULL DEFAULT '', -- comma-separated
     quiet_from     TEXT NOT NULL DEFAULT '',
     quiet_to       TEXT NOT NULL DEFAULT '',
     quiet_mode     TEXT NOT NULL DEFAULT '',

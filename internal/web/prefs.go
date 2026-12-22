@@ -10,7 +10,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/config"
 )
 
-// Cookie с выбором пользователя.
+// Cookies with the user's choice.
 const (
 	cookieTheme = "hw_theme"
 	cookieView  = "hw_view"
@@ -19,11 +19,11 @@ const (
 
 type prefsKey struct{}
 
-// prefs — тема и вариант разметки текущего запроса.
+// prefs is the theme and markup variant of the current request.
 type prefs struct {
 	theme string
 	view  string
-	guess bool // cookie hw_view нет, вариант угадан по заголовкам
+	guess bool // there is no hw_view cookie, the variant was guessed from the headers
 }
 
 func prefsFrom(ctx context.Context) prefs {
@@ -39,7 +39,7 @@ func validTheme(t string) bool {
 
 func validView(v string) bool { return v == ViewDesktop || v == ViewMobile }
 
-// detectView выбирает вариант разметки: cookie, затем Sec-CH-UA-Mobile, затем Mobi в User-Agent.
+// detectView selects the markup variant: the cookie, then Sec-CH-UA-Mobile, then Mobi in User-Agent.
 func detectView(r *http.Request) (view string, guess bool) {
 	if c, err := r.Cookie(cookieView); err == nil && validView(c.Value) {
 		return c.Value, false
@@ -67,8 +67,8 @@ func setPrefCookie(w http.ResponseWriter, name, value string, httpOnly bool) {
 	})
 }
 
-// withPrefs кладёт тему и вариант в контекст запроса. Параметр ?view= ставит cookie
-// и перенаправляет на тот же адрес без параметра.
+// withPrefs puts the theme and variant in the request context. The ?view= parameter sets a cookie
+// and redirects to the same address without the parameter.
 func withPrefs(cfg *config.Holder) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +77,7 @@ func withPrefs(cfg *config.Holder) func(http.Handler) http.Handler {
 				q.Del("view")
 				u := url.URL{Path: r.URL.Path, RawQuery: q.Encode()}
 				if validView(v) {
-					// Скрипт проверки ширины тоже пишет эту cookie, поэтому без HttpOnly.
+					// The width check script also writes this cookie, so there is no HttpOnly.
 					setPrefCookie(w, cookieView, v, false)
 				}
 				http.Redirect(w, r, u.String(), http.StatusSeeOther)
@@ -96,8 +96,8 @@ func withPrefs(cfg *config.Holder) func(http.Handler) http.Handler {
 	}
 }
 
-// handlePrefs сохраняет тему (hw_theme) и вариант разметки (hw_view) в cookie.
-// Скрипт получает 204, обычная форма — перенаправление обратно на страницу.
+// handlePrefs saves the theme (hw_theme) and the markup variant (hw_view) in a cookie.
+// The script gets 204, a regular form gets a redirect back to the page.
 func handlePrefs(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
@@ -121,7 +121,7 @@ func handlePrefs(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, safeBack(r.PostForm.Get("back")), http.StatusSeeOther)
 }
 
-// safeBack пропускает только локальный путь, чтобы форма не уводила на чужой сайт.
+// safeBack accepts only a local path, so that the form cannot lead to another site.
 func safeBack(s string) string {
 	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.ContainsAny(s, "\\\r\n") {
 		return "/"

@@ -26,7 +26,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// testToken похож на настоящий токен бота, но ничего не открывает.
+// testToken looks like a real bot token but opens nothing.
 const testToken = "123456789:AAEtestTESTtestTESTtestTESTtestTEST"
 
 type sentMessages struct {
@@ -59,7 +59,7 @@ func (fixedProber) Check(context.Context) probe.Result {
 	return probe.Result{OK: true, Code: "200", Latency: 38 * time.Millisecond}
 }
 
-// post отправляет форму так, как браузер без JavaScript. hdr дополняет и заменяет заголовки.
+// post submits a form the way a browser without JavaScript does. hdr adds and replaces headers.
 func (e *env) post(t *testing.T, path string, v url.Values, hdr ...string) (*http.Response, string) {
 	t.Helper()
 	return e.send(t, path, "application/x-www-form-urlencoded", strings.NewReader(v.Encode()), hdr...)
@@ -82,7 +82,7 @@ func (e *env) send(t *testing.T, path, ct string, body io.Reader, hdr ...string)
 	return resp, string(b)
 }
 
-// upload отправляет multipart-форму с файлом.
+// upload submits a multipart form with a file.
 func (e *env) upload(t *testing.T, path string, v url.Values, name string, data []byte) (*http.Response, string) {
 	t.Helper()
 	var buf bytes.Buffer
@@ -116,7 +116,7 @@ func wantText(t *testing.T, body string, want ...string) {
 	}
 }
 
-// addAlerts добавляет два канала и две группы.
+// addAlerts adds two channels and two groups.
 func (e *env) addAlerts(t *testing.T) {
 	t.Helper()
 	if _, err := e.cfg.Update(context.Background(), func(s *config.Snapshot) error {
@@ -210,7 +210,7 @@ func TestAdminPassword(t *testing.T) {
 		t.Error("запись прошла без входа")
 	}
 	resp, body = get(t, e.srv.URL+"/", nil)
-	wantStatus(t, resp, body, http.StatusOK) // главная открыта без пароля
+	wantStatus(t, resp, body, http.StatusOK) // the home page is open without a password
 
 	resp, body = e.post(t, "/admin/login", url.Values{"password": {"nope"}})
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
@@ -227,7 +227,7 @@ func TestAdminPassword(t *testing.T) {
 	resp, body = get(t, e.srv.URL+"/admin", map[string]string{"Cookie": in})
 	wantStatus(t, resp, body, http.StatusOK)
 
-	// Смена пароля закрывает чужие входы.
+	// Changing the password closes other logins.
 	resp, body = e.post(t, "/admin/settings/password", url.Values{"password": {"test-password-2"}, "password2": {"test-password-2"}},
 		"Cookie", "hw_admin="+cookie.Value)
 	wantStatus(t, resp, body, http.StatusSeeOther)
@@ -235,7 +235,7 @@ func TestAdminPassword(t *testing.T) {
 	wantStatus(t, resp, body, http.StatusSeeOther)
 }
 
-// TestProbeForm — ошибки у полей, введённое не теряется, сохранение видно без перезапуска.
+// TestProbeForm: errors next to fields, the input is not lost, the saved changes are visible without a restart.
 func TestProbeForm(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	p := e.cfg.Get().Probes[0]
@@ -261,7 +261,7 @@ func TestProbeForm(t *testing.T) {
 		t.Error("мониторинг показывает старое название")
 	}
 
-	// Пробная проверка работает со значениями из формы и ничего не сохраняет.
+	// A trial check works with the values from the form and saves nothing.
 	form.Set("name", "Не сохранять")
 	resp, body = e.post(t, path+"/check", form)
 	wantStatus(t, resp, body, http.StatusOK)
@@ -270,7 +270,7 @@ func TestProbeForm(t *testing.T) {
 		t.Error("пробная проверка сохранила форму")
 	}
 
-	// Смена типа без JavaScript: поля gRPC, а введённое остаётся.
+	// Changing the type without JavaScript: gRPC fields appear and the input stays.
 	form.Set("type", "grpc")
 	resp, body = e.post(t, "/admin/probes/form", form)
 	wantStatus(t, resp, body, http.StatusOK)
@@ -307,7 +307,7 @@ func cardOf(t *testing.T, e *env, name string) config.Card {
 	return config.Card{}
 }
 
-// TestCardColor — цвет из палитры, свой цвет из текстового поля и ошибка в записи.
+// TestCardColor: a color from the palette, a custom color from the text field and an error in the notation.
 func TestCardColor(t *testing.T) {
 	e := newEnv(t, "testdata/mockup.yaml", "")
 	c := cardOf(t, e, "Nextcloud")
@@ -354,7 +354,7 @@ func files(t *testing.T, d icons.Dir) []string {
 	return f
 }
 
-// TestCardOwnIcon — своя иконка удаляется с диска при замене, возврате к встроенной и удалении карточки.
+// TestCardOwnIcon checks that a custom icon is deleted from disk when it is replaced, switched back to a built-in one or the card is deleted.
 func TestCardOwnIcon(t *testing.T) {
 	e := newEnv(t, "testdata/mockup.yaml", "")
 	s := e.cfg.Get()
@@ -418,7 +418,7 @@ func TestCardOwnIcon(t *testing.T) {
 		t.Errorf("после удаления карточки: файлы %v", f)
 	}
 
-	// Новая карточка с чужим именем иконки файл соседней карточки не получает.
+	// A new card with another card's icon name does not get the file of that card.
 	v := form("../ductdash.db")
 	resp, body = e.upload(t, "/admin/cards", v, "", nil)
 	if resp.StatusCode == http.StatusSeeOther && strings.Contains(cardOf(t, e, "Облако").Icon, "..") {
@@ -447,7 +447,7 @@ func TestReorder(t *testing.T) {
 	if e.cfg.Get().Sections[0].ID != s.Sections[1].ID {
 		t.Error("раздел не сдвинулся")
 	}
-	// Порядок с потерянной карточкой не применяется.
+	// An order with a missing card is not applied.
 	before := fmt.Sprint(ids(0), ids(1))
 	e.post(t, "/admin/cards/reorder", url.Values{"order": {fmt.Sprintf("%d:%d;%d:%d", s.Sections[0].ID, a[0], s.Sections[1].ID, b[0])}})
 	if got := fmt.Sprint(ids(0), ids(1)); got != before {
@@ -455,7 +455,7 @@ func TestReorder(t *testing.T) {
 	}
 }
 
-// TestProbeBlocks — блоки создаются, переименовываются, переставляются и удаляются, пробы при этом остаются.
+// TestProbeBlocks checks that blocks are created, renamed, reordered and deleted, while the probes stay.
 func TestProbeBlocks(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	total := len(e.cfg.Get().Probes)
@@ -497,7 +497,7 @@ func TestProbeBlocks(t *testing.T) {
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
 	wantText(t, body, "A block with this name already exists")
 
-	// Из формы пробы: новый блок, затем существующий.
+	// From the probe form: a new block, then an existing one.
 	v := probeForm("Nextcloud")
 	v["block"] = []string{"new"}
 	resp, body = e.post(t, "/admin/probes/"+id("Nextcloud"), v)
@@ -513,20 +513,20 @@ func TestProbeBlocks(t *testing.T) {
 	want("Data[] Net[Nextcloud Vaultwarden] [Audiobookshelf Gitea Paperless …]")
 	_, body = get(t, e.srv.URL+"/admin/probes/"+id("Vaultwarden"), nil)
 	wantText(t, body, `<option value="`+net+`" selected>Net</option>`)
-	// Сохранение без поля блока его не сбрасывает, пробная проверка от блока не зависит.
+	// Saving without the block field does not reset it, a trial check does not depend on the block.
 	ok("/admin/probes/"+id("Vaultwarden"), probeForm("Vaultwarden"))
 	resp, body = e.post(t, "/admin/probes/"+id("Vaultwarden")+"/check", v)
 	wantStatus(t, resp, body, http.StatusOK)
 	wantText(t, body, "Code 200")
 
-	// Стрелки: проба меняется местами с соседом по блоку, крайняя остаётся на месте.
+	// Arrows: a probe swaps places with its neighbor in the block, the outermost one stays in place.
 	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Vaultwarden") + "-up"}})
 	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Vaultwarden") + "-up"}})
 	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Gitea") + "-up"}})
 	ok("/admin/probes/reorder", url.Values{"move": {"block-" + net + "-up"}})
 	want("Net[Vaultwarden Nextcloud] Data[] [Gitea Audiobookshelf Paperless …]")
 
-	// Перетаскивание присылает весь порядок.
+	// Dragging sends the whole order.
 	data := fmt.Sprint(e.cfg.Get().Blocks[1].ID)
 	var rest []string
 	for _, p := range e.cfg.Get().Probes {
@@ -590,7 +590,7 @@ func TestChannelForm(t *testing.T) {
 	if strings.Contains(body, testToken) {
 		t.Fatal("токен попал в страницу с ошибкой")
 	}
-	// Токен остался на сервере: вводить его заново не нужно.
+	// The token stayed on the server: there is no need to enter it again.
 	_, rest, _ := strings.Cut(body, `name="token_ref" value="`)
 	ref, _, _ := strings.Cut(rest, `"`)
 	resp, body = e.post(t, "/admin/notify/channels", url.Values{"mode": {"telegram"}, "name": {"Новый"}, "token": {""}, "token_ref": {ref}, "chats": {"-100777, 5"}})
@@ -601,7 +601,7 @@ func TestChannelForm(t *testing.T) {
 		t.Errorf("канал сохранён неверно: %v", ok)
 	}
 
-	// Пустой токен оставляет прежний, новое название доходит до групп.
+	// An empty token keeps the previous one, the new name reaches the groups.
 	path := fmt.Sprintf("/admin/notify/channels/%d", s.Channels[0].ID)
 	resp, body = e.post(t, path, url.Values{"mode": {"telegram"}, "name": {"Родные"}, "chats": {"222"}})
 	wantStatus(t, resp, body, http.StatusSeeOther)
@@ -637,7 +637,7 @@ func TestFindChats(t *testing.T) {
 	wantStatus(t, resp, body, http.StatusOK)
 	wantText(t, body, "Enter the bot token first")
 
-	// Пустое поле у сохранённого канала: токен берётся из настроек.
+	// An empty field of a saved channel: the token is taken from the settings.
 	resp, body = e.post(t, "/admin/notify/chats", url.Values{"id": {fmt.Sprint(ch[0].ID)}}, dialog...)
 	wantStatus(t, resp, body, http.StatusOK)
 	wantText(t, body, "@test_bot", "Messages received since the search started: <strong>0</strong>", `hx-trigger="every 1s"`)
@@ -659,7 +659,7 @@ func TestFindChats(t *testing.T) {
 		t.Error("остановленный поиск продолжает опрос")
 	}
 
-	// Без JavaScript — отдельная страница.
+	// Without JavaScript it is a separate page.
 	resp, body = e.post(t, "/admin/notify/chats", url.Values{"token": {testToken}})
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	_, body = get(t, e.srv.URL+resp.Header.Get("Location"), nil)
@@ -719,7 +719,7 @@ func TestImport(t *testing.T) {
 		t.Fatal("просмотр разницы изменил настройки")
 	}
 
-	// Настройки поменялись в другой вкладке: применять по старой разнице нельзя.
+	// The settings were changed in another tab: the old diff must not be applied.
 	ref, rev := field(body, "ref"), field(body, "rev")
 	e.post(t, "/admin/sections", url.Values{"name": {"Новый"}})
 	apply := url.Values{"mode": {"replace"}, "ref": {ref}, "rev": {rev}, "action": {"apply"}}
@@ -732,7 +732,7 @@ func TestImport(t *testing.T) {
 	apply.Set("rev", field(body, "rev"))
 	wantText(t, body, "This import will overwrite settings.", "Will be deleted: section “Данные”")
 
-	// Перезапись и удаление только после согласия.
+	// Overwriting and deleting only after consent.
 	resp, body = e.upload(t, "/admin/import", apply, "", nil)
 	wantStatus(t, resp, body, http.StatusOK)
 	wantText(t, body, "Overwrite settings?", "The previous values will not be kept.", `name="confirm" value="1"`)
@@ -746,7 +746,7 @@ func TestImport(t *testing.T) {
 		t.Error("импорт не применён")
 	}
 	resp, body = e.upload(t, "/admin/import", apply, "", nil)
-	wantStatus(t, resp, body, http.StatusUnprocessableEntity) // файл уже использован
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity) // the file has already been used
 }
 
 func TestBackup(t *testing.T) {
@@ -807,7 +807,7 @@ func TestSettingsForm(t *testing.T) {
 	}
 }
 
-// TestProbeCodesDomainGroups — коды галочками, домен переключателем, группа прямо из формы пробы.
+// TestProbeCodesDomainGroups: codes with checkboxes, the domain with a switch, a group right from the probe form.
 func TestProbeCodesDomainGroups(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	form := url.Values{"type": {"http"}, "name": {"Новая"}, "target": {"https://new.example.com"}, "timeout": {"5"}, "method": {"GET"}}
@@ -841,7 +841,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 		t.Errorf("домен %q, групп %d", got.HTTP.Domain, len(s.Groups))
 	}
 
-	// В форме группы отмечены её пробы; состав меняется там же.
+	// The group form has its probes checked; the members are changed there too.
 	gpath := fmt.Sprintf("/admin/notify/groups/%d", s.Groups[0].ID)
 	_, body = get(t, e.srv.URL+gpath, nil)
 	wantText(t, body, fmt.Sprintf(`name="probe" value="%d" checked`, p.ID), "Probes in this group")
@@ -853,7 +853,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	}
 }
 
-// TestImportOnlyAdds — если перезаписывать нечего, предупреждения нет.
+// TestImportOnlyAdds checks that there is no warning if there is nothing to overwrite.
 func TestImportOnlyAdds(t *testing.T) {
 	e := newEnv(t, "testdata/mockup.yaml", "")
 	yaml := []byte("version: 1\nprobes:\n  - {name: Новая, type: http, target: \"https://example.com\"}\n")
@@ -864,7 +864,7 @@ func TestImportOnlyAdds(t *testing.T) {
 	}
 }
 
-// TestAdminVersion — версия видна внизу админки, но не на открытых страницах и не на странице входа.
+// TestAdminVersion checks that the version is visible at the bottom of the admin panel but not on public pages or the login page.
 func TestAdminVersion(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	for _, tt := range []struct {

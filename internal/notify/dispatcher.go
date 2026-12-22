@@ -11,39 +11,39 @@ import (
 )
 
 const (
-	// sendTimeout — сколько ждать одну отправку целиком.
+	// sendTimeout is how long to wait for one whole send.
 	sendTimeout = 30 * time.Second
-	// dbRetry — пауза после ошибки чтения очереди.
+	// dbRetry is the pause after a queue read error.
 	dbRetry = 10 * time.Second
-	// dbTimeout — сколько ждать записи результата отправки.
+	// dbTimeout is how long to wait for the send result to be written.
 	dbTimeout = 10 * time.Second
 )
 
-// DispatcherOptions — зависимости отправителя.
+// DispatcherOptions holds the sender dependencies.
 type DispatcherOptions struct {
 	Queue    Queue
 	Notifier Notifier
 	Clock    clock.Clock
 	Log      *slog.Logger
-	// Silent сообщает, что у группы сейчас тихие часы. Проверяется в момент отправки:
-	// сообщение могло ждать повтора и попасть в тихие часы позже.
+	// Silent reports that the group is in quiet hours now. It is checked at send time:
+	// the message may have been waiting for a retry and reached quiet hours later.
 	Silent func(groupID int64, now time.Time) bool
-	// Changed вызывается после каждой попытки: обновить баннеры на странице.
+	// Changed is called after every attempt: to update the banners on the page.
 	Changed func()
 }
 
-// Dispatcher разбирает outbox. Каналы независимы: сбой одного не задерживает остальные,
-// а внутри канала порядок сохраняется.
+// Dispatcher processes the outbox. Channels are independent: a failure of one does not delay the others,
+// and the order within a channel is preserved.
 type Dispatcher struct {
 	o    DispatcherOptions
 	wake chan struct{}
 
 	mu   sync.Mutex
-	busy map[int64]bool // каналы, в которые сейчас идёт отправка
-	sent map[int64]bool // доставлены, но ещё не удалены из базы: повторно не отправлять
+	busy map[int64]bool // channels that are being sent to right now
+	sent map[int64]bool // delivered but not deleted from the database yet: do not send again
 }
 
-// NewDispatcher создаёт отправителя. Отправка начинается после Run.
+// NewDispatcher creates a sender. Sending starts after Run.
 func NewDispatcher(o DispatcherOptions) *Dispatcher {
 	if o.Silent == nil {
 		o.Silent = func(int64, time.Time) bool { return false }
@@ -54,7 +54,7 @@ func NewDispatcher(o DispatcherOptions) *Dispatcher {
 	return &Dispatcher{o: o, wake: make(chan struct{}, 1), busy: map[int64]bool{}, sent: map[int64]bool{}}
 }
 
-// Wake сообщает, что в очереди появились сообщения.
+// Wake reports that messages have appeared in the queue.
 func (d *Dispatcher) Wake() {
 	select {
 	case d.wake <- struct{}{}:
@@ -62,8 +62,8 @@ func (d *Dispatcher) Wake() {
 	}
 }
 
-// Run отправляет сообщения до отмены ctx. Начатые отправки доводятся до конца:
-// иначе после рестарта сообщение ушло бы второй раз.
+// Run sends messages until ctx is canceled. Sends in progress are completed:
+// otherwise the message would be sent a second time after a restart.
 func (d *Dispatcher) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	defer wg.Wait()
@@ -89,14 +89,14 @@ func (d *Dispatcher) Run(ctx context.Context) {
 	}
 }
 
-// start запускает отправку готовых сообщений. Возвращает паузу до следующего;
-// idle — ждать нечего, кроме Wake.
+// start launches the sending of ready messages. It returns the pause until the next one;
+// idle means there is nothing to wait for except Wake.
 func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.Duration, idle bool) {
 	if ctx.Err() != nil {
 		return 0, true
 	}
-	// Занятые каналы запоминаются до чтения очереди. Если отправка закончится, пока очередь читается,
-	// в списке останется уже отправленное сообщение, и оно ушло бы второй раз.
+	// Busy channels are recorded before the queue is read. If a send finishes while the queue is being read,
+	// the list still contains the message already sent, and it would go out a second time.
 	d.mu.Lock()
 	busy := maps.Clone(d.busy)
 	d.mu.Unlock()
@@ -111,7 +111,7 @@ func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.D
 	idle = true
 	for _, it := range items {
 		if busy[it.ChannelID] {
-			continue // по завершении отправки придёт Wake
+			continue // Wake will come when the send finishes
 		}
 		if w := it.NextAt.Sub(now); w > 0 {
 			if idle || w < wait {
@@ -130,7 +130,7 @@ func (d *Dispatcher) start(ctx context.Context, wg *sync.WaitGroup) (wait time.D
 func (d *Dispatcher) deliver(ctx context.Context, it Item) {
 	ok := d.attempt(context.WithoutCancel(ctx), it)
 	if !ok {
-		// База не записала результат: не крутимся в цикле, ждём.
+		// The database did not record the result: wait instead of spinning in a loop.
 		t := d.o.Clock.NewTimer(dbRetry)
 		select {
 		case <-ctx.Done():
@@ -145,7 +145,7 @@ func (d *Dispatcher) deliver(ctx context.Context, it Item) {
 	d.o.Changed()
 }
 
-// attempt делает одну попытку и записывает результат. false — результат не записан.
+// attempt makes one attempt and records the result. false means the result was not recorded.
 func (d *Dispatcher) attempt(ctx context.Context, it Item) bool {
 	d.mu.Lock()
 	already := d.sent[it.ID]

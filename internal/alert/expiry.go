@@ -13,16 +13,16 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// domainSteps — пороги в днях после первого, который задан в настройках.
+// domainSteps are the thresholds in days that follow the first one, which comes from the settings.
 var domainSteps = []int{14, 7, 1}
 
-// DaysLeft — сколько дней осталось, неполный день считается целым. 0 — срок вышел.
+// DaysLeft returns how many days are left, a partial day counts as a whole one. 0 means the term has expired.
 func DaysLeft(until, now time.Time) int {
 	const day = 24 * time.Hour
 	return int(max((until.Sub(now)+day-1)/day, 0))
 }
 
-// crossed возвращает самый поздний пройденный порог: за 5 дней до срока это 7, а не 30 и 14.
+// crossed returns the latest threshold passed: 5 days before expiry it is 7, not 30 or 14.
 func crossed(until, now time.Time, first int) (threshold int, ok bool) {
 	left := DaysLeft(until, now)
 	if left > first {
@@ -37,7 +37,7 @@ func crossed(until, now time.Time, first int) (threshold int, ok bool) {
 	return threshold, true
 }
 
-// expiry предупреждает о сроках сертификатов и доменов. О каждом пороге в канал уходит одно сообщение.
+// expiry warns about certificate and domain expiry. Each threshold sends one message to a channel.
 func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, now time.Time) error {
 	loc := snap.Settings.Location()
 	certs, err := tx.CertExpiry(ctx)
@@ -49,7 +49,7 @@ func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 		if !ok || p.Paused || p.HTTP == nil || DaysLeft(until, now) > CertWarnDays(p) {
 			continue
 		}
-		// У сертификата порог один. Ноль в ключе: смена настройки не повторит сообщение.
+		// A certificate has one threshold. Zero in the key: changing the setting does not repeat the message.
 		x := store.Expiry{Kind: notify.KindCert, Subject: strconv.FormatInt(p.ID, 10), ExpiresAt: until}
 		if err := e.warn(ctx, tx, snap, x, e.subscribers(snap, p, notify.KindCert), certText(e.o.Locale(), p.Name, until, now, loc), now); err != nil {
 			return err
@@ -82,7 +82,7 @@ func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 		if !ok {
 			continue
 		}
-		// Ключ — дата без времени: RDAP и WHOIS пишут время по-разному.
+		// The key is the date without the time: RDAP and WHOIS write the time differently.
 		x := store.Expiry{Kind: notify.KindDomain, Subject: d.Name, ExpiresAt: d.ExpiresAt.Truncate(24 * time.Hour), Threshold: threshold}
 		if err := e.warn(ctx, tx, snap, x, to, domainText(e.o.Locale(), d.Name, names, *d.ExpiresAt, now, loc), now); err != nil {
 			return err
@@ -91,7 +91,7 @@ func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 	return nil
 }
 
-// CertWarnDays возвращает, за сколько дней предупреждать о сертификате пробы.
+// CertWarnDays returns how many days ahead to warn about the probe certificate.
 func CertWarnDays(p config.Probe) int {
 	if p.HTTP != nil && p.HTTP.CertWarnDays > 0 {
 		return p.HTTP.CertWarnDays
@@ -99,11 +99,11 @@ func CertWarnDays(p config.Probe) int {
 	return config.DefaultCertWarnDays
 }
 
-// warn ставит предупреждение в очередь каждого канала один раз. Группа в режиме defer ждёт конца
-// тихих часов: срок измеряется днями, поэтому сообщение просто уходит при первой проверке после них.
+// warn queues a warning once for each channel. A group in defer mode waits for the end of
+// quiet hours: the term is measured in days, so the message simply goes out at the first check after them.
 func (e *Engine) warn(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, x store.Expiry, to []recipient, m notify.Message, now time.Time) error {
 	loc := snap.Settings.Location()
-	// Сначала группы со звуком: канал может стоять в нескольких.
+	// Groups with sound go first: a channel may belong to several.
 	quiet := func(r recipient) int {
 		if _, q := quietUntil(r.group, now, loc); q {
 			return 1

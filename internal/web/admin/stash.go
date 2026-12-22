@@ -11,8 +11,8 @@ const (
 	stashMax = 8
 )
 
-// stash держит в памяти то, что нельзя вернуть в страницу: загруженный YAML и токен из формы
-// с ошибкой. В HTML попадает только случайный ключ.
+// stash keeps in memory what must not be returned to the page: the uploaded YAML and the token from a form
+// with an error. Only a random key gets into the HTML.
 type stash[T any] struct {
 	now func() time.Time
 
@@ -60,7 +60,7 @@ func (s *stash[T]) drop(id string) {
 	s.mu.Unlock()
 }
 
-// expire вызывается под mu.
+// expire is called with mu held.
 func (s *stash[T]) expire() {
 	for k, x := range s.m {
 		if s.now().Sub(x.at) > stashTTL {

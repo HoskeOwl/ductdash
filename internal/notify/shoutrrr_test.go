@@ -19,7 +19,7 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// stub подменяет сеть у shoutrrr на время теста.
+// stub replaces the network of shoutrrr for the duration of the test.
 func stub(t *testing.T, f roundTrip) *Shoutrrr {
 	t.Helper()
 	old := *http.DefaultClient
@@ -76,7 +76,7 @@ func TestTelegramPayload(t *testing.T) {
 	}
 }
 
-// TestNoTokenInErrors — ошибка доставки всегда возвращается и никогда не содержит токен.
+// TestNoTokenInErrors checks that a delivery error is always returned and never contains the token.
 func TestNoTokenInErrors(t *testing.T) {
 	netErr := func(*http.Request) (*http.Response, error) { return nil, errors.New("dial tcp: connection refused") }
 	tests := []struct {

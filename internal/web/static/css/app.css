@@ -1,7 +1,7 @@
-/* Ductdash: стили страниц. Цвета и размеры — только через переменные из tokens.css,
-   кроме цвета плитки карточки, который выбрал пользователь. */
+/* Ductdash: page styles. Colors and sizes only through the variables from tokens.css,
+   except the card tile color chosen by the user. */
 
-/* Общее */
+/* Common */
 body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 14px; line-height: 20px; }
 a { color: var(--accent); }
 a:hover { color: var(--text); }
@@ -11,14 +11,14 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .muted { color: var(--text-muted); }
 .icon { flex: none; }
 
-/* Кнопки */
+/* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 44px; padding: 0 18px; border-radius: var(--radius-md); font-family: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
 .btn-primary { border: 0; background: var(--primary); color: var(--on-primary); }
 .btn-primary:hover { color: var(--on-primary); }
 .btn-secondary { border: 1px solid var(--control); background: transparent; color: var(--text); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
-/* Десктоп: каркас */
+/* Desktop: layout */
 .app { box-sizing: border-box; display: flex; flex-wrap: wrap; min-height: 100vh; background: var(--bg); color: var(--text); }
 .side { box-sizing: border-box; flex: 1 1 232px; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-6) var(--space-4); background: var(--nav); }
 .brand { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) var(--space-5); font-family: var(--font-display); font-size: 22px; line-height: 28px; font-weight: 800; color: var(--text); text-decoration: none; }
@@ -31,13 +31,13 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .view-link { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 13px; color: var(--text-muted); }
 .main { box-sizing: border-box; flex: 999 1 560px; min-width: 0; padding: var(--space-8) clamp(16px, 3vw, 40px) 40px; display: flex; flex-direction: column; gap: var(--space-6); }
 
-/* Десктоп: заголовок страницы */
+/* Desktop: page heading */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .page-title { margin: 0; font-size: 30px; line-height: 38px; }
 .page-sub { margin: var(--space-1) 0 0; color: var(--text-muted); }
 .section-title { margin: 0; font-size: 19px; line-height: 26px; }
 
-/* Десктоп: разделы и карточки */
+/* Desktop: sections and cards */
 .section { display: flex; flex-direction: column; gap: var(--space-3); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; }
 .card { position: relative; box-sizing: border-box; min-width: 0; display: flex; align-items: center; gap: 14px; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--card); }
@@ -45,7 +45,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .card-body { min-width: 0; flex-grow: 1; }
 .card-title { margin: 0; font-size: 16px; line-height: 22px; }
 .card-desc { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-muted); }
-/* вся карточка открывает ссылку */
+/* the whole card opens the link */
 .cover { color: var(--text); text-decoration: none; }
 .cover::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
 .cover:focus-visible { outline: none; }
@@ -53,11 +53,11 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .tile svg { flex: none; width: 24px; height: 24px; }
 .tile img { width: 28px; height: 28px; object-fit: contain; }
 
-/* Пустая главная */
+/* Empty home page */
 .empty { box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); max-width: 560px; padding: 28px; border-radius: var(--radius-lg); background: var(--card); }
 .empty p { margin: 0; color: var(--text-muted); }
 
-/* Телефон: каркас */
+/* Phone: layout */
 .app-m { box-sizing: border-box; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text); }
 .content-m { flex: 1 0 auto; min-width: 0; display: flex; flex-direction: column; }
 .main-m { flex: 1 1 auto; box-sizing: border-box; padding: var(--space-4); display: flex; flex-direction: column; gap: 10px; }
@@ -66,7 +66,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .theme-toggle-form { margin: 0; }
 .theme-toggle { display: flex; align-items: center; min-height: 44px; padding: 0; color: var(--accent); font-weight: 600; border: 0; background: transparent; font-family: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
 
-/* Телефон: разделы-списки */
+/* Phone: list sections */
 .group-m { border-radius: var(--radius-lg); background: var(--card); padding: 0 14px; }
 .group-m > summary { font-family: var(--font-display); min-height: 48px; line-height: 48px; font-size: 16px; font-weight: 800; cursor: pointer; }
 .list-m { list-style: none; margin: 0; padding: 0 0 var(--space-1); }
@@ -79,18 +79,18 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .name-m { display: block; font-family: var(--font-display); font-size: 15px; line-height: 20px; font-weight: 800; }
 .desc-m { font-size: 13px; line-height: 16px; color: var(--text-muted); }
 
-/* Телефон: нижнее меню */
+/* Phone: bottom menu */
 .tabbar { position: sticky; bottom: 0; flex: none; display: flex; background: var(--nav); border-top: 1px solid var(--line); }
 .tab { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 60px; font-size: 12px; line-height: 16px; font-weight: 600; text-decoration: none; color: var(--text-muted); }
 .tab[aria-current="page"] { color: var(--accent); }
 .tab-icon { position: relative; display: flex; }
 
-/* Меню: счётчик проб, которые требуют внимания */
+/* Menu: badge with the number of probes that need attention */
 .badge-slot { margin-inline-start: auto; display: inline-flex; }
 .badge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 1px 7px; border-radius: var(--radius-sm); background: var(--down); color: var(--on-status); font-size: 12px; line-height: 18px; font-weight: 600; }
 .badge-m { position: absolute; inset-inline-start: 14px; top: -6px; min-width: 16px; border-radius: var(--space-2); background: var(--down); color: var(--on-status); font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; }
 
-/* Плашки статусов */
+/* Status badges */
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--radius-sm); color: var(--on-status); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
 .chip-up { background: var(--up); }
 .chip-degraded { background: var(--degraded); }
@@ -98,7 +98,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .chip-unknown { background: var(--info); }
 .chip-paused { background: var(--idle); }
 
-/* Мониторинг: баннеры сбоев и недоставки */
+/* Monitoring: failure and non-delivery banners */
 .banners { display: flex; flex-direction: column; gap: 10px; }
 .banners:empty { display: none; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--radius-lg); color: var(--on-status); }
@@ -107,7 +107,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .banner p { margin: 0; flex: 1 1 240px; }
 .banner a { color: var(--on-status); font-weight: 600; }
 
-/* Мониторинг: таблица */
+/* Monitoring: table */
 .table-wrap { overflow-x: auto; border-radius: var(--radius-lg); background: var(--card); }
 .t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; }
 .t th, .t td { padding: 11px 14px; text-align: start; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -122,7 +122,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .t-status th:nth-child(7) { width: 7%; }
 .t-status th:nth-child(8) { width: 12%; }
 .term { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--degraded); color: var(--on-status); font-weight: 600; }
-/* Блоки проб: заголовок стоит на фоне страницы, строки блока под ним — отдельной карточкой. */
+/* Probe blocks: the heading sits on the page background, the block rows below it are a separate card. */
 .table-blocks:has(.block-row) { background: transparent; }
 .table-blocks:has(.block-row) :is(thead th, tbody tr:not(.block-row) > *) { background: var(--card); }
 .table-blocks:has(.block-row) thead th { border-bottom: 0; }
@@ -136,12 +136,12 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .cell-name { font-weight: 600; }
 .cell-name a { display: inline-flex; align-items: center; min-height: 30px; color: var(--text); }
 
-/* Телефон: шапка страниц, кроме главной */
+/* Phone: page header, except the home page */
 .top-m { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-4); }
 .brand-m { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-display); font-size: 18px; line-height: 44px; font-weight: 800; color: var(--text); text-decoration: none; }
 .page-m { padding: var(--space-3) var(--space-4) var(--space-5); gap: var(--space-5); }
 
-/* Телефон: карточки проб вместо таблицы */
+/* Phone: probe cards instead of the table */
 .probes-m { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .probe-m { padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg); background: var(--card); }
 .probe-m-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-weight: 600; }
@@ -151,7 +151,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .probe-m-stats dt { font-size: 12px; line-height: 16px; color: var(--text-muted); }
 .probe-m-stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 
-/* Страница пробы */
+/* Probe page */
 .back-link { align-self: flex-start; font-weight: 600; }
 .probe-head { min-width: 0; }
 .probe-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
@@ -189,7 +189,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .incidents strong { font-weight: 600; }
 .incidents-sum { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); color: var(--text-muted); }
 
-/* Админка: меню */
+/* Admin panel: menu */
 .subnav { display: flex; flex-direction: column; margin-block-start: var(--space-1); margin-inline-start: var(--space-8); }
 .admin-link { display: flex; align-items: center; min-height: 44px; padding: 0 var(--space-3); border-radius: var(--radius-md); color: var(--text-muted); text-decoration: none; }
 .admin-link[aria-current="page"] { color: var(--accent); font-weight: 600; }
@@ -197,7 +197,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .admin-tabs .admin-link { flex: none; padding: 0 14px; font-weight: 600; }
 .admin-tabs .admin-link[aria-current="page"] { background: var(--primary-soft); }
 
-/* Админка: общее */
+/* Admin panel: common */
 .btn:disabled, .icon-btn:disabled { opacity: .45; cursor: default; }
 .btn-remove { border: 1px solid var(--control); background: transparent; color: var(--error-text); }
 .btn-danger { border: 0; background: var(--down); color: var(--on-status); }
@@ -220,7 +220,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 @media (max-width: 767px) { .form-main, .form-side { flex-basis: 100%; } }
 .actions > form { margin: 0; }
 
-/* Админка: поля */
+/* Admin panel: fields */
 .fields { display: flex; flex-wrap: wrap; gap: var(--space-4); }
 .field { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .field label { font-weight: 600; }
@@ -273,7 +273,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 #channel-form:has(input[value="telegram"]:checked) .mode-url, #channel-form:has(input[value="url"]:checked) .mode-telegram { display: none; }
 .mode { display: flex; flex-direction: column; gap: 18px; }
 
-/* Админка: обзор */
+/* Admin panel: overview */
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: var(--space-3); }
 .metric { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: var(--radius-lg); background: var(--card); color: var(--text); text-decoration: none; }
 .metric:hover { outline: 2px solid var(--accent); }
@@ -298,7 +298,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .facts dd { margin: 0; font-weight: 600; }
 .estimate { display: flex; flex-direction: column; gap: var(--space-3); margin-top: -12px; }
 
-/* Админка: списки */
+/* Admin panel: lists */
 .admin-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--space-4); align-items: start; }
 .admin-blocks { display: flex; flex-direction: column; gap: var(--space-4); }
 .section-row { display: flex; align-items: center; gap: var(--space-1); }
@@ -342,7 +342,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .group-note { font-size: 13px; color: var(--text-muted); }
 .group-link[aria-current="true"] .group-note { color: var(--text); }
 
-/* Админка: форма карточки */
+/* Admin panel: card form */
 .pick { position: relative; display: block; width: 44px; height: 44px; cursor: pointer; }
 .pick input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .pick-box, .pick-color { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: var(--radius-md); }
@@ -358,7 +358,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .color-css { display: flex; gap: var(--space-2); }
 .color-css .pick-color { flex: none; }
 .wheel-row { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); }
-/* Без скрипта окно не открыть: текстовое поле стоит прямо в форме. */
+/* The dialog cannot be opened without the script: the text field sits right in the form. */
 @media (scripting: none) {
   .color-dialog { display: block; position: static; width: auto; margin: 0; }
   .color-dialog .dialog-body { padding: 0; }
@@ -393,7 +393,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .apply { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .apply p { margin: 0; flex: 1 1 240px; }
 
-/* Окна */
+/* Dialogs */
 .dialog { box-sizing: border-box; width: calc(100% - 32px); max-width: 440px; max-height: calc(100dvh - 32px); margin: min(200px, 16vh) auto auto; padding: 0; border: 0; border-radius: var(--radius-lg); background: var(--card); color: var(--text); overflow: auto; }
 .dialog:has(.chats) { max-width: 560px; }
 .dialog::backdrop { background: var(--scrim); }
@@ -403,7 +403,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .chats { display: flex; flex-direction: column; gap: var(--space-3); }
 .chat-id { font-family: inherit; font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 600; user-select: all; }
 
-/* Вход */
+/* Login */
 .login-page { box-sizing: border-box; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: var(--space-4); }
 .login { box-sizing: border-box; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-8); border-radius: var(--radius-lg); background: var(--card); }
 .login-title { margin: 0; font-size: 26px; line-height: 34px; }
@@ -411,7 +411,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .login .field-error { font-size: 14px; line-height: 20px; }
 .login-back { align-self: flex-start; font-weight: 600; }
 
-/* Письмо справа налево: адреса, коды и введённые значения сохраняют своё направление. */
+/* Right-to-left script: addresses, codes and entered values keep their own direction. */
 [dir="rtl"] :is(.input, .hint, .probe-target, .address, .chat-id, .code, .row-name a, .cell-name, .wrap, .num, .facts dd, .metric-value, .chip) { unicode-bidi: plaintext; }
 [dir="rtl"] :is(.hint, .cell-name, .wrap, .probe-target, .address, .metric-value) { text-align: right; }
 [dir="rtl"] .num { text-align: left; }

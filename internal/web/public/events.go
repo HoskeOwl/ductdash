@@ -12,24 +12,24 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
-// heartbeat — как часто в поток SSE пишется комментарий, чтобы соединение не закрыли.
+// heartbeat is how often a comment is written to the SSE stream so that the connection is not closed.
 const heartbeat = 25 * time.Second
 
-// Subscriber — подписка на изменения проб.
+// Subscriber provides a subscription to probe changes.
 type Subscriber interface {
 	Subscribe() *state.Sub
 	Unsubscribe(s *state.Sub)
 }
 
-// Events — поток SSE. События:
+// Events is the SSE stream. Events:
 //
-//	probe-{id}  готовый HTML строки мониторинга в варианте разметки этого подключения
-//	attention   содержимое счётчика в меню
-//	summary     строка под заголовком мониторинга
-//	banners     баннеры над таблицей: упавшие пробы и недоставленные уведомления
-//	reload      настройки изменились: открытая страница запрашивает себя заново
+//	probe-{id}  ready HTML of a monitoring row in the markup variant of this connection
+//	attention   contents of the menu badge
+//	summary     the line under the monitoring heading
+//	banners     banners above the table: probes that are down and undelivered notifications
+//	reload      the settings have changed: the open page requests itself again
 //
-// При подключении сразу отправляется всё, чтобы после переподключения страница догнала изменения.
+// On connection everything is sent at once, so that after a reconnect the page catches up with the changes.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
 	hd := w.Header()
@@ -46,7 +46,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	for i, p := range all {
 		ids[i] = p.ProbeID
 	}
-	// banners — что уже показано в этом подключении: повторно тот же HTML не шлём.
+	// banners is what this connection already shows: we do not send the same HTML again.
 	banners := noBanners
 	if err := h.sendChanges(w, r, ids, true, &banners); err != nil {
 		return
@@ -65,14 +65,14 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
-			// В баннере стоит «не отвечает 3 минуты»: текст меняется и без событий.
+			// The banner says "not responding for 3 minutes": the text changes even without events.
 			if err := h.sendBanners(w, r, &banners); err != nil {
 				return
 			}
 			tick = h.Clock.NewTimer(heartbeat)
 		case <-sub.Changes():
 			if sub.TakeReload() {
-				// Настройки изменились: страница сама запросит себя заново.
+				// The settings have changed: the page will request itself again.
 				if err := writeEvent(w, "reload", "1"); err != nil {
 					return
 				}
@@ -118,10 +118,10 @@ func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusC
 	return h.sendBanners(w, r, banners)
 }
 
-// noBanners — в подключение ещё ничего не отправлялось.
+// noBanners means nothing has been sent to the connection yet.
 const noBanners = "\x00"
 
-// sendBanners отправляет баннеры, если они отличаются от last.
+// sendBanners sends the banners if they differ from last.
 func (h *Handler) sendBanners(w io.Writer, r *http.Request, last *string) error {
 	s, err := h.bannersHTML(r)
 	if err != nil {
@@ -134,7 +134,7 @@ func (h *Handler) sendBanners(w io.Writer, r *http.Request, last *string) error 
 	return writeEvent(w, "banners", s)
 }
 
-// writeEvent пишет событие SSE. Каждая строка данных идёт отдельным полем data.
+// writeEvent writes an SSE event. Each line of data goes in its own data field.
 func writeEvent(w io.Writer, name, data string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "event: %s\n", name)

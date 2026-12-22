@@ -10,10 +10,10 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// maxDigestLines — сколько инцидентов перечислять в сводке.
+// maxDigestLines is how many incidents to list in a digest.
 const maxDigestLines = 25
 
-// cause — причина неудачи для сообщения и баннера.
+// cause is the failure cause for a message and a banner.
 func cause(r probe.Result) string {
 	if r.Err != "" {
 		return r.Err
@@ -29,7 +29,7 @@ func stamp(l *i18n.Locale, t time.Time, loc *time.Location) string {
 	return l.ShortDay(t) + " " + t.Format("15:04")
 }
 
-// span — «17 Dec 14:29 to 14:41», дата второй границы нужна только в другой день.
+// span formats a period as "17 Dec 14:29 to 14:41", the second date is needed only on a different day.
 func span(l *i18n.Locale, from, to time.Time, loc *time.Location) string {
 	end := stamp(l, to, loc)
 	if from.In(loc).Format("2 Jan") == to.In(loc).Format("2 Jan") {
@@ -81,7 +81,7 @@ func degradedText(l *i18n.Locale, name string, in store.Incident, loc *time.Loca
 		Text: l.T("Since {time}. {cause}.", "time", stamp(l, in.StartedAt, loc), "cause", CauseText(l, in.Cause))}
 }
 
-// upText — восстановление. slow: проба поднялась, но отвечает медленно.
+// upText is the recovery message. slow: the probe is back up but responds slowly.
 func upText(l *i18n.Locale, name string, in store.Incident, at time.Time, slow bool, loc *time.Location) notify.Message {
 	m := notify.Message{Kind: notify.KindUp}
 	d, sp := HumanDuration(l, at.Sub(in.StartedAt)), span(l, in.StartedAt, at, loc)
@@ -103,7 +103,7 @@ func reminderText(l *i18n.Locale, name string, in store.Incident, now time.Time,
 		Title: l.T("{probe} is still down, {duration}", "probe", name, "duration", HumanDuration(l, now.Sub(in.StartedAt)))}
 }
 
-// digestText — сводка за тихие часы: по строке на инцидент, сначала те, что ещё продолжаются.
+// digestText is the quiet hours digest: a line per incident, those still open come first.
 func digestText(l *i18n.Locale, events []store.DeferredEvent, now time.Time, loc *time.Location) notify.Message {
 	var open, closed []string
 	seen := map[int64]bool{}

@@ -1,4 +1,4 @@
-{{/* Карточка пробы на телефоне. Тот же фрагмент приходит по SSE событием probe-{id}. */}}
+{{/* Probe card on the phone. The same fragment comes over SSE as the probe-{id} event. */}}
 {{define "probe-row"}}<li id="probe-{{.ID}}" class="probe-m" sse-swap="probe-{{.ID}}" hx-target="this" hx-swap="outerHTML"><div class="probe-m-head"><a class="probe-m-name" href="/probes/{{.ID}}" hx-target="#content" hx-swap="innerHTML show:window:top">{{.Name}}</a>{{template "chip" .Status}}</div>
 {{- if .HasData}}<dl class="probe-m-stats"><div><dt>{{t "Uptime 24 h"}}</dt><dd>{{.Day}}</dd></div><div><dt>{{t "7 days"}}</dt><dd>{{.Week}}</dd></div><div><dt>{{t "30 days"}}</dt><dd>{{.Month}}</dd></div><div><dt>{{t "Average"}}</dt><dd>{{.Avg}}</dd></div><div><dt>p95</dt><dd>{{.P95}}</dd></div><div><dt>{{t "Incidents 30 d"}}</dt><dd>{{.Incidents}}</dd></div></dl>
 {{- if .Cert.Warn}}<div class="probe-m-line"><span class="muted">{{t "Certificate expires soon"}}</span>{{template "term" .Cert}}</div>{{end}}

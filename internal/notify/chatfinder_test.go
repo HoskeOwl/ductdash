@@ -14,7 +14,7 @@ import (
 
 const testToken = "123456:SECRET_token-abc"
 
-// fakeBot отвечает как Bot API.
+// fakeBot responds like the Bot API.
 type fakeBot struct {
 	updates []string
 	status  int
@@ -72,8 +72,8 @@ func TestChatFinder(t *testing.T) {
 		name  string
 		add   []string
 		after time.Duration
-		want  string // id:сообщений
-		bump  bool   // версия выросла
+		want  string // id:messages
+		bump  bool   // the version has grown
 	}{
 		{"рано: к Telegram не ходим", []string{msg(11, group)}, 500 * time.Millisecond, "42:0", false},
 		{"новая группа", nil, time.Second, "42:0 -1001:1", true},
@@ -108,7 +108,7 @@ func TestChatFinder(t *testing.T) {
 		}
 	}
 
-	// Ошибка видна, а после восстановления исчезает.
+	// The error is visible and disappears after recovery.
 	for _, tt := range []struct {
 		status int
 		desc   string
@@ -129,7 +129,7 @@ func TestChatFinder(t *testing.T) {
 		}
 	}
 
-	// Полная порция подтверждается, иначе следующие сообщения не получить.
+	// A full batch is confirmed, otherwise the next messages cannot be received.
 	bot.updates = nil
 	for i := range finderBatch {
 		bot.updates = append(bot.updates, msg(100+i, group))
@@ -158,7 +158,7 @@ func TestChatFinderHidesToken(t *testing.T) {
 			t.Errorf("ошибка %v", err)
 		}
 	}
-	// Старые поиски вытесняются, память не растёт.
+	// Old searches are evicted, memory does not grow.
 	live := httptest.NewServer(&fakeBot{})
 	defer live.Close()
 	f = newChatFinder(live.URL, time.Now)
@@ -172,7 +172,7 @@ func TestChatFinderHidesToken(t *testing.T) {
 	}
 }
 
-// TestChatFinderBacklog — накопленное до начала поиска не считается, даже если пришло несколькими порциями.
+// TestChatFinderBacklog checks that the backlog from before the search is not counted, even if it came in several batches.
 func TestChatFinderBacklog(t *testing.T) {
 	const chat = `{"id":42,"type":"private"}`
 	bot := &fakeBot{}

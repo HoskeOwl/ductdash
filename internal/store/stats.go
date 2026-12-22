@@ -15,28 +15,28 @@ const (
 	dayS  = 24 * hourS
 )
 
-// Ratio — доля успешных проверок. DEGRADED считается успехом.
+// Ratio is the share of successful checks. DEGRADED counts as a success.
 type Ratio struct{ OK, Total int64 }
 
 func (r Ratio) add(o Ratio) Ratio { return Ratio{r.OK + o.OK, r.Total + o.Total} }
 
-// Stats — статистика одной пробы.
+// Stats holds the statistics of a single probe.
 type Stats struct {
-	Day, Week, Month Ratio // аптайм за 24 часа, 7 и 30 дней; Total = 0 — данных нет
-	// Avg и P95 — время отклика успешных проверок за 24 часа; nil, если успешных не было.
+	Day, Week, Month Ratio // uptime over 24 hours, 7 and 30 days; Total = 0 means no data
+	// Avg and P95 are the latency of successful checks over 24 hours; nil if there were none.
 	Avg, P95 *time.Duration
-	// Incidents — сбои за 30 дней. Медленные ответы сюда не входят.
+	// Incidents are the failures over 30 days. Slow responses are not included.
 	Incidents IncidentStats
 }
 
-// IncidentStats — число и длительность сбоев. Сбой, который начался раньше периода,
-// считается с начала периода, открытый — до текущего момента.
+// IncidentStats is the number and duration of failures. A failure that began before the period
+// is counted from the start of the period, an open one up to the current moment.
 type IncidentStats struct {
 	Count          int
 	Total, Longest time.Duration
 }
 
-// percentile95 возвращает номер p95 в отсортированном ряду из n значений (метод ближайшего ранга).
+// percentile95 returns the p95 position in a sorted series of n values (nearest-rank method).
 func percentile95(n int64) int64 { return (n*95+99)/100 - 1 }
 
 type hourRow struct {
@@ -45,8 +45,8 @@ type hourRow struct {
 	lat                 []int64
 }
 
-// Rollup сворачивает закончившиеся часы в results_hourly. Последние два часа считаются заново:
-// результаты пишутся пачками и могли опоздать.
+// Rollup rolls up completed hours into results_hourly. The last two hours are recomputed:
+// results are written in batches and could have been late.
 func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *Store) Rollup(ctx context.Context, now time.Time) error {
 		if last.Valid {
 			from = max(from, last.Int64-hourS)
 		}
-		// По суткам: при первом запуске после обновления в базе может лежать история за месяцы.
+		// Day by day: at the first start after an upgrade the database may hold months of history.
 		for ; from < end; from += dayS {
 			if err := s.rollupRange(ctx, id, from, min(from+dayS, end)); err != nil {
 				return fmt.Errorf("hourly summaries of probe %d: %w", id, err)
@@ -123,7 +123,7 @@ func (s *Store) rollupRange(ctx context.Context, id, from, to int64) error {
 			p95 = sql.NullInt64{Int64: h.lat[percentile95(n)], Valid: true}
 			top = sql.NullInt64{Int64: h.lat[n-1], Valid: true}
 		}
-		// Часть сырых данных часа могла уже удалиться: неполный пересчёт не портит готовую сводку.
+		// Some raw data of the hour may already be deleted: a partial recount must not spoil a finished rollup.
 		if _, err := tx.ExecContext(ctx, `INSERT INTO results_hourly (probe_id, hour, total, ok, degraded, lat_avg, lat_p95, lat_max)
 			SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM probes WHERE id = ?)
 			ON CONFLICT (probe_id, hour) DO UPDATE SET total = excluded.total, ok = excluded.ok, degraded = excluded.degraded,
@@ -151,8 +151,8 @@ func (s *Store) probeIDs(ctx context.Context) ([]int64, error) {
 	return ids, err
 }
 
-// ProbeStats считает статистику всех проб: сутки по results, 7 и 30 дней по сводкам
-// и ещё не свёрнутому остатку results.
+// ProbeStats computes the statistics of all probes: the last day from results, 7 and 30 days from rollups
+// and the part of results not rolled up yet.
 func (s *Store) ProbeStats(ctx context.Context, now time.Time) (map[int64]Stats, error) {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
@@ -193,7 +193,7 @@ func (s *Store) probeStats(ctx context.Context, id, now int64) (Stats, error) {
 		d95 := time.Duration(p95) * time.Millisecond
 		st.P95 = &d95
 	}
-	// Сырых данных меньше суток: недостающие часы берём из сводок.
+	// There is less than a day of raw data: we take the missing hours from rollups.
 	rawFrom := now
 	if first.Valid {
 		rawFrom = first.Int64 / hourS * hourS
@@ -252,7 +252,7 @@ func (s *Store) incidentStats(ctx context.Context, now time.Time, out map[int64]
 	})
 }
 
-// RecentResults возвращает последние n проверок каждой пробы, старые сначала.
+// RecentResults returns the last n checks of each probe, oldest first.
 func (s *Store) RecentResults(ctx context.Context, n int) (map[int64][]probe.Result, error) {
 	ids, err := s.probeIDs(ctx)
 	if err != nil {
@@ -284,15 +284,15 @@ func (s *Store) RecentResults(ctx context.Context, n int) (map[int64][]probe.Res
 	return out, nil
 }
 
-// ProbeIncident — инцидент для страницы пробы.
+// ProbeIncident is an incident for the probe page.
 type ProbeIncident struct {
 	Incident
-	Groups []string // группы, каналы которых приняли сообщение о сбое
+	Groups []string // groups whose channels accepted the failure message
 }
 
-// ProbeIncidents возвращает последние инциденты пробы, которые шли после since, новые сначала.
+// ProbeIncidents returns the latest probe incidents that were ongoing after since, newest first.
 func (s *Store) ProbeIncidents(ctx context.Context, probeID int64, since time.Time, limit int) ([]ProbeIncident, error) {
-	// Канал может стоять в двух группах: сообщение ушло одно, но уведомлены обе.
+	// A channel may belong to two groups: one message was sent, but both are notified.
 	rows, err := s.r.QueryContext(ctx, `SELECT i.id, i.kind, i.started_at, i.ended_at, i.cause, g.name
 		FROM (SELECT * FROM incidents WHERE probe_id = ? AND (ended_at IS NULL OR ended_at > ?)
 			ORDER BY started_at DESC, id DESC LIMIT ?) i

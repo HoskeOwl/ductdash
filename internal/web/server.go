@@ -1,4 +1,4 @@
-// Package web собирает HTTP-сервер: chi-роутер, middleware, шаблоны и статику.
+// Package web assembles the HTTP server: chi router, middleware, templates and static files.
 package web
 
 import (
@@ -29,47 +29,47 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/web/public"
 )
 
-// requestTimeout — общий таймаут запроса.
+// requestTimeout is the general request timeout.
 const requestTimeout = 30 * time.Second
 
-// Pinger проверяет доступность базы.
+// Pinger checks that the database is available.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Tracker — состояние проб для мониторинга, счётчика в меню и SSE.
+// Tracker provides probe states for monitoring, the menu badge and SSE.
 type Tracker interface {
 	public.Tracker
 	public.Subscriber
 	admin.Tracker
 }
 
-// Runner сообщает, что планировщик проб работает.
+// Runner reports that the probe scheduler is running.
 type Runner interface {
 	Running() bool
 }
 
-// Options — зависимости сервера.
+// Options holds the server dependencies.
 type Options struct {
 	DB        Pinger
 	Config    *config.Holder
-	Locales   *i18n.Catalog // nil — только вшитые языки
+	Locales   *i18n.Catalog // nil means only the embedded languages
 	Icons     icons.Dir
 	Log       *slog.Logger
 	Now       func() time.Time
 	Clock     clock.Clock
 	Tracker   Tracker
 	Scheduler Runner
-	Alerts    public.AlertSource // инциденты и сбои доставки для баннеров
-	Stats     public.StatsSource // статистика, инциденты и сроки доменов
+	Alerts    public.AlertSource // incidents and delivery failures for the banners
+	Stats     public.StatsSource // statistics, incidents and domain expiry
 	Admin     AdminOptions
-	// Version — версия приложения внизу админки.
+	// Version is the application version at the bottom of the admin panel.
 	Version string
-	// DevDir — корень репозитория для режима -dev: шаблоны и статика читаются с диска.
+	// DevDir is the repository root for -dev mode: templates and static files are read from disk.
 	DevDir string
 }
 
-// AdminOptions — зависимости админки. Без Store админка не подключается.
+// AdminOptions holds the admin panel dependencies. Without Store the admin panel is not mounted.
 type AdminOptions struct {
 	Store      admin.Store
 	NewProber  func(p config.Probe) (probe.Prober, error)
@@ -82,7 +82,7 @@ type AdminOptions struct {
 	TempDir    string
 }
 
-// NewHandler собирает роутер.
+// NewHandler assembles the router.
 func NewHandler(o Options) (http.Handler, error) {
 	if o.Clock == nil {
 		o.Clock = clock.Real()
@@ -115,7 +115,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		})).ServeHTTP(w, req)
 	})
 
-	// Поток SSE живёт долго, поэтому общий таймаут на него не действует.
+	// The SSE stream lives long, so the general timeout does not apply to it.
 	r.With(withPrefs(o.Config)).Get("/events", pub.Events)
 	if o.Admin.Store != nil {
 		a := o.Admin
@@ -142,7 +142,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	return r, nil
 }
 
-// assetFS возвращает шаблоны и статику: вшитые или, в режиме -dev, с диска.
+// assetFS returns the templates and static files: embedded or, in -dev mode, from disk.
 func assetFS(devDir string) (tmpl, static fs.FS, err error) {
 	if devDir == "" {
 		tmpl, err = fs.Sub(assets, "templates")
@@ -164,8 +164,8 @@ func assetFS(devDir string) (tmpl, static fs.FS, err error) {
 	return os.DirFS(filepath.Join(base, "templates")), os.DirFS(filepath.Join(base, "static")), nil
 }
 
-// securityHeaders запрещает встраивание страниц и чужие скрипты.
-// style-src 'unsafe-inline' нужен для цвета плитки, который выбрал пользователь.
+// securityHeaders forbids embedding the pages and foreign scripts.
+// style-src 'unsafe-inline' is needed for the tile color chosen by the user.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -177,7 +177,7 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// logRequests пишет строку о каждом запросе в slog. Строка запроса не пишется.
+// logRequests writes a line about each request to slog. The query string is not logged.
 func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -196,7 +196,7 @@ func logRequests(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// healthz отвечает 200, если база доступна и планировщик работает.
+// healthz responds with 200 if the database is available and the scheduler is running.
 func healthz(db Pinger, sched Runner) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -216,7 +216,7 @@ func healthz(db Pinger, sched Runner) http.HandlerFunc {
 	}
 }
 
-// iconTypes — допустимые типы своих иконок по расширению.
+// iconTypes are the allowed custom icon types by extension.
 var iconTypes = map[string]string{
 	".svg":  "image/svg+xml",
 	".png":  "image/png",
@@ -224,8 +224,8 @@ var iconTypes = map[string]string{
 	".ico":  "image/x-icon",
 }
 
-// serveIcon отдаёт свою иконку карточки. Имя проверяется по шаблону card-<id>.<ext>,
-// SVG отдаётся с CSP, которая запрещает скрипты и внешние ресурсы.
+// serveIcon serves a custom card icon. The name is checked against the card-<id>.<ext> pattern,
+// SVG is served with a CSP that forbids scripts and external resources.
 func serveIcon(dir icons.Dir, log *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := chi.URLParam(r, "name")

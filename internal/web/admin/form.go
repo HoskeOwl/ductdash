@@ -12,14 +12,14 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
-// Form — значения и ошибки формы. После ошибки форма рисуется с тем, что ввёл пользователь.
+// Form holds the form values and errors. After an error the form is rendered with what the user entered.
 type Form struct {
 	Values url.Values
 	Errors []FormError
-	l      *i18n.Locale // язык ошибок
+	l      *i18n.Locale // language of the errors
 }
 
-// FormError — ошибка одного поля: Msg уже переведён, Label — ключ перевода.
+// FormError is an error in a single field: Msg is already translated, Label is a translation key.
 type FormError struct{ Name, Label, Msg string }
 
 func newForm(kv ...string) *Form {
@@ -30,19 +30,19 @@ func newForm(kv ...string) *Form {
 	return f
 }
 
-// newForm — пустая форма, ошибки в которой пишутся на языке сайта.
+// newForm is an empty form whose errors are written in the site language.
 func (h *Handler) newForm() *Form { return &Form{Values: url.Values{}, l: h.loc()} }
 
-// Get возвращает значение поля без пробелов по краям.
+// Get returns the field value without surrounding spaces.
 func (f *Form) Get(name string) string { return strings.TrimSpace(f.Values.Get(name)) }
 
-// On — галочка отмечена.
+// On reports that a checkbox is checked.
 func (f *Form) On(name string) bool { return f.Values.Get(name) != "" }
 
-// Has — среди значений поля есть v.
+// Has reports that v is among the field values.
 func (f *Form) Has(name, v string) bool { return slices.Contains(f.Values[name], v) }
 
-// Err возвращает ошибку поля.
+// Err returns the field error.
 func (f *Form) Err(name string) string {
 	for _, e := range f.Errors {
 		if e.Name == name {
@@ -52,12 +52,12 @@ func (f *Form) Err(name string) string {
 	return ""
 }
 
-// HasErr — есть ли ошибка хотя бы в одном из полей.
+// HasErr reports whether at least one of the fields has an error.
 func (f *Form) HasErr(names ...string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return f.Err(n) != "" })
 }
 
-// Fail добавляет ошибку поля; key и kv — как у Locale.T. Вторая ошибка того же поля не показывается.
+// Fail adds a field error; key and kv are the same as in Locale.T. A second error of the same field is not shown.
 func (f *Form) Fail(name, label, key string, kv ...any) {
 	f.failText(name, label, f.l.T(key, kv...))
 }
@@ -68,15 +68,15 @@ func (f *Form) failText(name, label, msg string) {
 	}
 }
 
-// OK — ошибок нет.
+// OK reports that there are no errors.
 func (f *Form) OK() bool { return len(f.Errors) == 0 }
 
-// Title — заголовок баннера: «Not saved: fix 3 fields.»
+// Title is the banner heading: "Not saved: fix 3 fields."
 func (f *Form) Title() string {
 	return f.l.N("Not saved: fix {n} field.", "Not saved: fix {n} fields.", len(f.Errors))
 }
 
-// List — список полей с ошибками: «Название, адрес, коды успеха.»
+// List is the list of fields with errors: "Name, address, success codes."
 func (f *Form) List() string {
 	var out []string
 	for _, e := range f.Errors {
@@ -97,11 +97,11 @@ func upperFirst(s string) string {
 	return s
 }
 
-// label — поле формы: имя в запросе и ключ перевода названия для баннера ошибок.
+// label is a form field: its name in the request and the translation key of its title for the error banner.
 type label struct{ name, text string }
 
-// addValidation переносит ошибки проверки настроек в поля формы. fields сопоставляет конец пути
-// из config.Validate с полем. Возвращает ошибку, если это не ошибка проверки.
+// addValidation moves settings validation errors to form fields. fields maps the end of the path
+// from config.Validate to a field. It returns an error if this is not a validation error.
 func (f *Form) addValidation(err error, fields map[string]label) error {
 	if err == nil {
 		return nil
@@ -124,7 +124,7 @@ func (f *Form) addValidation(err error, fields map[string]label) error {
 	return nil
 }
 
-// intField читает целое число от lo до hi. Пустое значение даёт def, а если def < 0, это ошибка.
+// intField reads an integer from lo to hi. An empty value gives def, and if def < 0, it is an error.
 func (f *Form) intField(l label, lo, hi, def int) int {
 	s := f.Get(l.name)
 	if s == "" && def >= 0 {
@@ -138,17 +138,17 @@ func (f *Form) intField(l label, lo, hi, def int) int {
 	return n
 }
 
-// Field — данные шаблона поля ввода.
+// Field is the data for the input field template.
 type Field struct {
 	ID, Name, Label, Value, Error string
-	Size                          string // sm, md, lg, full: базовая ширина в ряду
+	Size                          string // sm, md, lg, full: base width in a row
 	Hint, Type, Placeholder       string
 	Autocomplete, List, InputMode string
 	Required                      bool
 }
 
-// NewField собирает поле для шаблона. opts — «ключ=значение». Подпись, hint и example переводятся,
-// placeholder показывается как есть.
+// NewField builds a field for the template. opts are "key=value" pairs. The label, hint and example are translated,
+// placeholder is shown as is.
 func NewField(l *i18n.Locale, f *Form, size, name, label string, opts ...string) (Field, error) {
 	fl := Field{ID: "f-" + name, Name: name, Label: l.T(label), Value: f.Values.Get(name), Error: f.Err(name), Size: size,
 		Type: "text", Autocomplete: "off"}
@@ -172,7 +172,7 @@ func NewField(l *i18n.Locale, f *Form, size, name, label string, opts ...string)
 		}
 	}
 	if fl.Type == "password" {
-		fl.Value = "" // секреты обратно в страницу не попадают
+		fl.Value = "" // secrets are not sent back to the page
 	}
 	return fl, nil
 }

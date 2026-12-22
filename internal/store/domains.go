@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-// Domain — срок регистрации домена.
+// Domain is a domain registration expiry record.
 type Domain struct {
 	Name      string
-	ExpiresAt *time.Time // nil: дату узнать не удалось
-	Source    string     // rdap или whois
-	CheckedAt *time.Time // последний запрос к реестру; nil: запроса ещё не было
+	ExpiresAt *time.Time // nil: the date could not be found
+	Source    string     // rdap or whois
+	CheckedAt *time.Time // last registry request; nil: there has been no request yet
 	LastError string
 }
 
@@ -38,12 +38,12 @@ func scanDomains(rows *sql.Rows, err error) ([]Domain, error) {
 	return out, nil
 }
 
-// Domains возвращает сроки доменов по алфавиту.
+// Domains returns domain expiry records in alphabetical order.
 func (s *Store) Domains(ctx context.Context) ([]Domain, error) {
 	return scanDomains(s.r.QueryContext(ctx, domainsQuery))
 }
 
-// SaveDomain записывает итог проверки домена целиком.
+// SaveDomain writes the complete result of a domain check.
 func (s *Store) SaveDomain(ctx context.Context, d Domain) error {
 	if _, err := s.w.ExecContext(ctx, `INSERT INTO domains (domain, expires_at, source, checked_at, last_error) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (domain) DO UPDATE SET expires_at = excluded.expires_at, source = excluded.source,
@@ -54,7 +54,7 @@ func (s *Store) SaveDomain(ctx context.Context, d Domain) error {
 	return nil
 }
 
-// DeleteDomain удаляет домен, который больше не нужен ни одной пробе.
+// DeleteDomain deletes a domain that no probe needs anymore.
 func (s *Store) DeleteDomain(ctx context.Context, name string) error {
 	if _, err := s.w.ExecContext(ctx, "DELETE FROM domains WHERE domain = ?", name); err != nil {
 		return fmt.Errorf("deleting domain %s: %w", name, err)
@@ -69,15 +69,15 @@ func nullUnix(t *time.Time) sql.NullInt64 {
 	return sql.NullInt64{Int64: t.Unix(), Valid: true}
 }
 
-// Expiry — срок сертификата или домена.
+// Expiry is the expiry of a certificate or a domain.
 type Expiry struct {
-	Kind      string // cert или domain
-	Subject   string // id пробы или домен
+	Kind      string // cert or domain
+	Subject   string // probe id or domain
 	ExpiresAt time.Time
-	Threshold int // пройденный порог в днях
+	Threshold int // threshold passed, in days
 }
 
-// CertExpiry возвращает сроки сертификатов по id проб.
+// CertExpiry returns certificate expiry by probe id.
 func (a *AlertTx) CertExpiry(ctx context.Context) (map[int64]time.Time, error) {
 	rows, err := a.tx.QueryContext(ctx, "SELECT probe_id, cert_until FROM probe_state WHERE cert_until IS NOT NULL")
 	if err != nil {
@@ -95,12 +95,12 @@ func (a *AlertTx) CertExpiry(ctx context.Context) (map[int64]time.Time, error) {
 	return out, nil
 }
 
-// Domains возвращает сроки доменов.
+// Domains returns domain expiry.
 func (a *AlertTx) Domains(ctx context.Context) ([]Domain, error) {
 	return scanDomains(a.tx.QueryContext(ctx, domainsQuery))
 }
 
-// Warned сообщает, что об этом сроке в канал уже писали: на том же или более позднем пороге.
+// Warned reports that the channel has already been told about this expiry: at the same or a later threshold.
 func (a *AlertTx) Warned(ctx context.Context, e Expiry, channelID int64) (bool, error) {
 	var ok bool
 	if err := a.tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM expiry_warnings
@@ -111,7 +111,7 @@ func (a *AlertTx) Warned(ctx context.Context, e Expiry, channelID int64) (bool, 
 	return ok, nil
 }
 
-// MarkWarned запоминает, что предупреждение поставлено в очередь канала.
+// MarkWarned records that a warning has been put in the channel queue.
 func (a *AlertTx) MarkWarned(ctx context.Context, e Expiry, channelID int64, at time.Time) error {
 	if _, err := a.exec(ctx, `INSERT INTO expiry_warnings (kind, subject, expires_at, threshold, channel_id, sent_at)
 		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM notify_channels WHERE id = ?) ON CONFLICT DO NOTHING`,

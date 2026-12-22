@@ -23,7 +23,7 @@ import (
 
 const (
 	pageProbeForm = "admin/probe_form"
-	// maxCheck — предел проверки из формы: общий таймаут запроса 30 с.
+	// maxCheck is the time limit of a check from the form: the general request timeout is 30 s.
 	maxCheck = 25 * time.Second
 )
 
@@ -43,33 +43,33 @@ func shortAddress(target string) string {
 	return target
 }
 
-// ProbeFormView — форма пробы.
+// ProbeFormView is the probe form.
 type ProbeFormView struct {
 	ID       int64
 	Title    string
 	Paused   bool
 	Form     *Form
 	GRPC     bool
-	Interval int // общий интервал: подсказка для пустого поля
+	Interval int // general interval: a hint for the empty field
 	Methods  []string
 	Codes    []string // gRPC
 	Classes  []CodeClass
-	CodesNow string // выбранные коды для заголовка блока
-	CodesErr bool   // ошибка внутри: блок раскрыт
+	CodesNow string // selected codes for the section heading
+	CodesErr bool   // there is an error inside: the section is expanded
 	Blocks   []config.Block
-	Groups   []GroupChoice // группы нотификаций
-	Hidden   []HiddenField // поля другого типа: не теряются при переключении
-	Advanced bool          // раскрыть «Дополнительно»
+	Groups   []GroupChoice // notification groups
+	Hidden   []HiddenField // fields of the other type: not lost when switching
+	Advanced bool          // expand "Advanced"
 	Check    *CheckView
 }
 
-// GroupChoice — группа с галочкой.
+// GroupChoice is a group with a checkbox.
 type GroupChoice struct {
 	Value, Name, Note string
 	Checked           bool
 }
 
-// CheckView — результат пробной проверки.
+// CheckView is the result of a trial check.
 type CheckView struct {
 	Status state.Status
 	Head   string
@@ -94,7 +94,7 @@ func orEmpty(n int) string {
 	return strconv.Itoa(n)
 }
 
-// newProbeValues — значения полей новой пробы.
+// newProbeValues are the field values of a new probe.
 func newProbeValues() *Form {
 	return newForm("type", config.ProbeHTTP, "timeout", decimal(config.DefaultTimeoutMS/1000.0),
 		"fail", strconv.Itoa(config.DefaultFailThreshold), "ok", strconv.Itoa(config.DefaultOKThreshold),
@@ -186,7 +186,7 @@ func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 		v.Title, v.Paused = l.T("Probe {name}", "name", s.Probes[i].Name), s.Probes[i].Paused
 	}
 	if m := f.Get("method"); m != "" && !slices.Contains(methods, m) {
-		v.Methods = append(slices.Clone(methods), m) // метод из YAML
+		v.Methods = append(slices.Clone(methods), m) // a method from YAML
 	}
 	for _, g := range s.Groups {
 		gid := strconv.FormatInt(g.ID, 10)
@@ -241,7 +241,7 @@ func (h *Handler) probeForm(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, pageProbeForm, "admin/probes", h.probeFormView(id, f))
 }
 
-// probeSwitch перерисовывает форму после смены типа. Ничего не сохраняет.
+// probeSwitch redraws the form after the type changes. It saves nothing.
 func (h *Handler) probeSwitch(w http.ResponseWriter, r *http.Request) {
 	f, err := h.readForm(w, r)
 	if err != nil {
@@ -261,7 +261,7 @@ var probeFields = map[string]label{
 	"block": {"block", i18n.K("block")},
 }
 
-// parseProbe собирает пробу из формы. base — сохранённая проба: поля, которых нет в форме, берутся из неё.
+// parseProbe builds a probe from the form. base is the saved probe: fields missing from the form are taken from it.
 func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 	p := base
 	p.Name, p.Type, p.Target = f.Get("name"), f.Get("type"), f.Get("target")
@@ -331,7 +331,7 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 	return p
 }
 
-// parseHeaders разбирает заголовки: по одному в строке, «Имя: значение».
+// parseHeaders parses headers: one per line, "Name: value".
 func parseHeaders(f *Form) map[string]string {
 	var out map[string]string
 	for line := range strings.Lines(f.Values.Get("headers")) {
@@ -341,7 +341,7 @@ func parseHeaders(f *Form) map[string]string {
 		name, value, ok := strings.Cut(line, ":")
 		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
 		if !ok || name == "" || strings.ContainsFunc(name, badHeaderRune) || strings.ContainsFunc(value, unicode.IsControl) {
-			// Само значение в ошибку не пишем: там бывает токен.
+			// We do not put the value itself in the error: it may contain a token.
 			f.Fail("headers", "headers", "Enter lines like “Name: value”")
 			return nil
 		}
@@ -381,14 +381,14 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 		if i >= 0 && p.Block == base.Block {
 			s.Probes[i] = p
 		} else {
-			// Новая проба и проба из другого блока встают в конец своего блока.
+			// A new probe and a probe moved from another block go to the end of their block.
 			if i >= 0 {
 				s.Probes = slices.Delete(s.Probes, i, i+1)
 			}
 			s.Probes = append(s.Probes, p)
 		}
 		if !f.OK() {
-			// Остальные ошибки тоже нужны: пользователь исправит всё за один раз.
+			// The other errors are needed too: the user will fix everything at once.
 			if err := f.addValidation(config.Validate(s), probeFields); err != nil {
 				return err
 			}
@@ -410,8 +410,8 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/probes")
 }
 
-// addGroup добавляет пробу в группу, название которой ввели в форме. Новая группа пишет
-// во все каналы обо всех событиях, настроить её можно потом.
+// addGroup adds the probe to a group whose name was entered in the form. A new group sends
+// all events to all channels, it can be configured later.
 func addGroup(s *config.Snapshot, f *Form, p *config.Probe) {
 	if !f.On("new_group_on") {
 		return
@@ -435,11 +435,11 @@ func addGroup(s *config.Snapshot, f *Form, p *config.Probe) {
 	s.Groups = append(s.Groups, g)
 }
 
-// errInvalid прерывает сохранение: ошибки уже записаны в форму.
+// errInvalid aborts saving: the errors are already recorded in the form.
 var errInvalid = errors.New("the form has errors")
 
-// probeCheck проверяет значения из формы, а не сохранённые, и ничего не записывает.
-// Без полей формы проверяется сохранённая проба.
+// probeCheck checks the values from the form, not the saved ones, and records nothing.
+// Without form fields the saved probe is checked.
 func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
 	f, err := h.readForm(w, r)
@@ -462,7 +462,7 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := parseProbe(s, f, base)
-	// Название, блок и группы на проверку не влияют.
+	// The name, block and groups do not affect the check.
 	p.Name, p.Block, p.Notify = "probe", "", nil
 	if err := f.addValidation(config.Validate(&config.Snapshot{Settings: s.Settings, Probes: []config.Probe{p}}), probeFields); err != nil {
 		h.fail(w, r, err)
@@ -507,7 +507,7 @@ func (h *Handler) check(ctx context.Context, p config.Probe) CheckView {
 	return checkView(h.loc(), p, pr.Check(ctx))
 }
 
-// checkView описывает результат: «Code 200, 1.8 s» и что он значит для статуса.
+// checkView describes the result: "Code 200, 1.8 s" and what it means for the status.
 func checkView(l *i18n.Locale, p config.Probe, r probe.Result) CheckView {
 	v := CheckView{Status: state.Up}
 	var head []string
@@ -557,7 +557,7 @@ func (h *Handler) probePause(pause bool) http.HandlerFunc {
 			h.fail(w, r, err)
 			return
 		}
-		if r.PostFormValue("back") == "probe" { // кнопка на странице пробы в мониторинге
+		if r.PostFormValue("back") == "probe" { // a button on the probe page in monitoring
 			seeOther(w, r, fmt.Sprintf("/probes/%d", id))
 			return
 		}
@@ -603,7 +603,7 @@ func (h *Handler) probeDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/probes")
 }
 
-// scheme возвращает схему адреса канала в нижнем регистре.
+// scheme returns the channel address scheme in lower case.
 func scheme(raw string) string {
 	u, _, ok := strings.Cut(raw, "://")
 	if !ok {

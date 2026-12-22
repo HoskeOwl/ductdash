@@ -1,5 +1,5 @@
-// Package state ведёт машину состояний проб: текущий статус, серии успехов и неудач,
-// последнее время отклика. Отсюда берут данные страница мониторинга и SSE.
+// Package state runs the probe state machine: current status, success and failure streaks,
+// last latency. The monitoring page and SSE take their data from here.
 package state
 
 import (
@@ -8,10 +8,10 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/probe"
 )
 
-// Status — состояние пробы.
+// Status is the state of a probe.
 type Status string
 
-// Состояния из таблицы «Состояния пробы» в spec.md.
+// States from the "Probe states" table in spec.md.
 const (
 	Unknown  Status = "UNKNOWN"
 	Up       Status = "UP"
@@ -20,7 +20,7 @@ const (
 	Paused   Status = "PAUSED"
 )
 
-// Valid сообщает, что строка — известное состояние.
+// Valid reports that the string is a known state.
 func (s Status) Valid() bool {
 	switch s {
 	case Unknown, Up, Degraded, Down, Paused:
@@ -29,13 +29,13 @@ func (s Status) Valid() bool {
 	return false
 }
 
-// NeedsAttention — пробы, которые считает счётчик в меню.
+// NeedsAttention selects the probes counted by the menu badge.
 func (s Status) NeedsAttention() bool { return s == Down || s == Degraded }
 
-// Thresholds — пороги пробы.
+// Thresholds holds the probe thresholds.
 type Thresholds struct {
-	Fail int // неудач подряд до DOWN; медленных ответов подряд до DEGRADED
-	OK   int // успехов подряд до UP
+	Fail int // consecutive failures before DOWN; consecutive slow responses before DEGRADED
+	OK   int // consecutive successes before UP
 }
 
 func (t Thresholds) norm() Thresholds {
@@ -48,20 +48,20 @@ func (t Thresholds) norm() Thresholds {
 	return t
 }
 
-// Snapshot — состояние одной пробы. Хранится в probe_state.
+// Snapshot is the state of a single probe. It is stored in probe_state.
 type Snapshot struct {
 	ProbeID    int64
 	Status     Status
-	Since      time.Time // когда проба перешла в текущее состояние
-	FailStreak int       // неудач подряд
-	OKStreak   int       // успехов подряд; в DEGRADED — быстрых ответов подряд
-	SlowStreak int       // медленных успешных ответов подряд
-	// LastLatency — время отклика последней проверки; nil, если её не было или она неудачна.
+	Since      time.Time // when the probe entered the current state
+	FailStreak int       // consecutive failures
+	OKStreak   int       // consecutive successes; in DEGRADED, consecutive fast responses
+	SlowStreak int       // consecutive slow successful responses
+	// LastLatency is the latency of the last check; nil if there was none or it failed.
 	LastLatency *time.Duration
 	CertUntil   *time.Time
 }
 
-// Transition — смена состояния пробы.
+// Transition is a probe state change.
 type Transition struct {
 	ProbeID  int64
 	From, To Status
@@ -69,16 +69,16 @@ type Transition struct {
 	Result   probe.Result
 }
 
-// Step применяет результат проверки к состоянию. Возвращает новое состояние и переход,
-// если состояние сменилось. Функция чистая: время берётся из результата.
+// Step applies a check result to the state. It returns the new state and a transition
+// if the state has changed. The function is pure: the time is taken from the result.
 //
-//	UNKNOWN → UP                первая успешная проверка
-//	UNKNOWN, UP, DEGRADED → DOWN  Fail неудач подряд
-//	UP → DEGRADED               Fail медленных ответов подряд
-//	DEGRADED → UP               OK быстрых ответов подряд
-//	DOWN → UP или DEGRADED      OK успехов подряд; DEGRADED, если последний ответ медленный
+//	UNKNOWN → UP                  the first successful check
+//	UNKNOWN, UP, DEGRADED → DOWN  Fail consecutive failures
+//	UP → DEGRADED                 Fail consecutive slow responses
+//	DEGRADED → UP                 OK consecutive fast responses
+//	DOWN → UP or DEGRADED         OK consecutive successes; DEGRADED if the last response is slow
 //
-// Результаты для пробы на паузе не меняют состояние.
+// Results for a paused probe do not change the state.
 func Step(s Snapshot, th Thresholds, r probe.Result) (Snapshot, *Transition) {
 	th = th.norm()
 	if s.Status == Paused {
@@ -98,7 +98,7 @@ func Step(s Snapshot, th Thresholds, r probe.Result) (Snapshot, *Transition) {
 		s.CertUntil = &c
 	}
 
-	// Серии.
+	// Streaks.
 	if !r.OK {
 		s.FailStreak++
 		s.OKStreak, s.SlowStreak = 0, 0
@@ -110,7 +110,7 @@ func Step(s Snapshot, th Thresholds, r probe.Result) (Snapshot, *Transition) {
 			s.SlowStreak = 0
 		}
 		if s.Status == Degraded && r.Degraded {
-			s.OKStreak = 0 // в DEGRADED считаем только быстрые ответы
+			s.OKStreak = 0 // in DEGRADED we count only fast responses
 		} else {
 			s.OKStreak++
 		}
@@ -158,7 +158,7 @@ func Step(s Snapshot, th Thresholds, r probe.Result) (Snapshot, *Transition) {
 	return s, tr
 }
 
-// Pause переводит пробу в PAUSED из любого состояния.
+// Pause moves a probe to PAUSED from any state.
 func Pause(s Snapshot, at time.Time) (Snapshot, *Transition) {
 	if s.Status == Paused {
 		return s, nil
@@ -169,7 +169,7 @@ func Pause(s Snapshot, at time.Time) (Snapshot, *Transition) {
 	return s, tr
 }
 
-// Resume снимает паузу: проба начинает с UNKNOWN.
+// Resume lifts the pause: the probe starts from UNKNOWN.
 func Resume(s Snapshot, at time.Time) (Snapshot, *Transition) {
 	if s.Status != Paused {
 		return s, nil

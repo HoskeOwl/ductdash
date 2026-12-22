@@ -27,7 +27,7 @@ type pinger struct{ err error }
 
 func (p pinger) Ping(context.Context) error { return p.err }
 
-// newServer поднимает сервер на временной базе с карточками из testdata/mockup.yaml.
+// newServer starts a server on a temporary database with the cards from testdata/mockup.yaml.
 func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, icons.Dir) {
 	t.Helper()
 	fixture := ""
@@ -38,7 +38,7 @@ func newServer(t *testing.T, withCards bool, theme string) (*httptest.Server, ic
 	return e.srv, e.icons
 }
 
-// env — сервер с трекером проб и подставными часами.
+// env is a server with a probe tracker and a fake clock.
 type env struct {
 	srv      *httptest.Server
 	icons    icons.Dir
@@ -50,10 +50,10 @@ type env struct {
 	sent     *sentMessages
 	chats    *fakeChats
 	cleanups int
-	bg       sync.WaitGroup // фоновые задачи админки
+	bg       sync.WaitGroup // background jobs of the admin panel
 }
 
-// newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
+// newEnv starts a server on a temporary database with settings from YAML (empty means no settings).
 func newEnv(t *testing.T, fixture, theme string, change ...func(*Options)) *env {
 	t.Helper()
 	ctx := context.Background()
@@ -361,7 +361,7 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
-// TestFavicon — иконки сайта из разметки страницы отдаются с правильным типом.
+// TestFavicon checks that the site icons from the page markup are served with the right type.
 func TestFavicon(t *testing.T) {
 	e := newEnv(t, "testdata/mockup.yaml", "")
 	_, page := get(t, e.srv.URL+"/", nil)

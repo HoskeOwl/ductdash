@@ -1,4 +1,4 @@
-// Package store работает с SQLite: миграции и репозитории настроек.
+// Package store works with SQLite: migrations and settings repositories.
 package store
 
 import (
@@ -16,23 +16,23 @@ import (
 
 	"github.com/HoskeOwl/ductdash/migrations"
 
-	_ "modernc.org/sqlite" // драйвер sqlite без CGO
+	_ "modernc.org/sqlite" // sqlite driver without CGO
 )
 
-// FileName — имя файла базы в каталоге данных.
+// FileName is the database file name in the data directory.
 const FileName = "ductdash.db"
 
-// readPool — размер пула соединений на чтение.
+// readPool is the size of the read connection pool.
 const readPool = 4
 
-// Store — доступ к базе. Запись идёт через одно соединение, чтение — через небольшой пул.
+// Store provides access to the database. Writes go through one connection, reads through a small pool.
 type Store struct {
 	path string
 	w    *sql.DB
 	r    *sql.DB
 }
 
-// Open открывает (или создаёт) базу и применяет миграции.
+// Open opens (or creates) the database and applies migrations.
 func Open(ctx context.Context, path string) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("database directory: %w", err)
@@ -62,7 +62,7 @@ func dsn(path string, readOnly bool) string {
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")
 	if !readOnly {
-		// Только до journal_mode: он создаёт файл, после этого режим меняет лишь VACUUM.
+		// Only before journal_mode: it creates the file, and after that only VACUUM changes the mode.
 		q.Add("_pragma", "auto_vacuum(INCREMENTAL)")
 	}
 	q.Add("_pragma", "journal_mode(WAL)")
@@ -77,12 +77,12 @@ func dsn(path string, readOnly bool) string {
 	return "file:" + path + "?" + q.Encode()
 }
 
-// Close закрывает соединения.
+// Close closes the connections.
 func (s *Store) Close() error {
 	return errors.Join(s.r.Close(), s.w.Close())
 }
 
-// Ping проверяет, что база отвечает.
+// Ping checks that the database responds.
 func (s *Store) Ping(ctx context.Context) error {
 	var one int
 	if err := s.r.QueryRowContext(ctx, "SELECT 1").Scan(&one); err != nil {
@@ -91,7 +91,7 @@ func (s *Store) Ping(ctx context.Context) error {
 	return nil
 }
 
-// migrate применяет миграции с номером больше PRAGMA user_version.
+// migrate applies the migrations numbered higher than PRAGMA user_version.
 func (s *Store) migrate(ctx context.Context) error {
 	var version int
 	if err := s.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil {
@@ -135,8 +135,8 @@ func (s *Store) migrate(ctx context.Context) error {
 	return s.enableAutoVacuum(ctx)
 }
 
-// enableAutoVacuum один раз перестраивает базу, созданную до этапа 5: в ней auto_vacuum не включился,
-// и очистка не уменьшала бы файл.
+// enableAutoVacuum rebuilds, once, a database created before stage 5: auto_vacuum did not turn on in it,
+// and cleanup would not shrink the file.
 func (s *Store) enableAutoVacuum(ctx context.Context) error {
 	var mode int
 	if err := s.w.QueryRowContext(ctx, "PRAGMA auto_vacuum").Scan(&mode); err != nil {
@@ -145,8 +145,8 @@ func (s *Store) enableAutoVacuum(ctx context.Context) error {
 	if mode != 0 {
 		return nil
 	}
-	// Соединение уже просило INCREMENTAL в dsn, VACUUM применяет это к файлу.
-	// Неудача не мешает работать: базу мог занять другой процесс или не хватило места на копию.
+	// The connection already requested INCREMENTAL in the dsn, VACUUM applies it to the file.
+	// A failure does not get in the way: another process may hold the database, or there was no room for a copy.
 	if _, err := s.w.ExecContext(ctx, "VACUUM"); err != nil && ctx.Err() != nil {
 		return fmt.Errorf("auto_vacuum: %w", err)
 	}

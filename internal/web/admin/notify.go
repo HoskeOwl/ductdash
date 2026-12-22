@@ -22,36 +22,36 @@ const (
 	pageNotify      = "admin/notify"
 	pageChannelForm = "admin/channel_form"
 	pageChats       = "admin/chats"
-	// testTimeout — сколько ждать канал при отправке теста.
+	// testTimeout is how long to wait for the channel when sending a test.
 	testTimeout = 20 * time.Second
 )
 
-// NotifyView — страница «Уведомления»: каналы, форма группы и список групп.
+// NotifyView is the "Notifications" page: channels, the group form and the list of groups.
 type NotifyView struct {
 	Notice   *Notice
 	Channels []ChannelRow
 	Groups   []GroupRow
-	Group    *GroupFormView // nil — групп ещё нет
+	Group    *GroupFormView // nil means there are no groups yet
 }
 
-// ChannelRow — канал в списке. Адрес показан без токена.
+// ChannelRow is a channel in the list. The address is shown without the token.
 type ChannelRow struct {
 	ID      int64
 	Name    string
 	Address string
 	Failing bool
-	State   string // «Доставляет», «1 в очереди»
+	State   string // "Delivering", "1 queued"
 }
 
-// GroupRow — группа в списке.
+// GroupRow is a group in the list.
 type GroupRow struct {
 	ID      int64
 	Name    string
-	Summary string // «10 проб, ночью без звука»
+	Summary string // "10 probes, silent at night"
 	Active  bool
 }
 
-// GroupFormView — форма группы.
+// GroupFormView is the group form.
 type GroupFormView struct {
 	ID       int64
 	Title    string
@@ -59,7 +59,7 @@ type GroupFormView struct {
 	Channels []GroupChoice
 	Events   []GroupChoice
 	Probes   []GroupChoice
-	InGroup  int // сколько проб отмечено
+	InGroup  int // how many probes are checked
 }
 
 var eventLabels = []struct{ value, text string }{
@@ -67,7 +67,7 @@ var eventLabels = []struct{ value, text string }{
 	{"cert", i18n.K("Certificate expiring")}, {"domain", i18n.K("Domain expiring")},
 }
 
-// serviceName — сервис канала по схеме адреса: Telegram, Discord.
+// serviceName is the channel service taken from the address scheme: Telegram, Discord.
 func (h *Handler) serviceName(c config.Channel) string {
 	raw := h.resolve(c.URL)
 	s := scheme(raw)
@@ -80,7 +80,7 @@ func (h *Handler) serviceName(c config.Channel) string {
 	return upperFirst(s)
 }
 
-// resolve подставляет переменную окружения вместо env:ИМЯ. Результат содержит токен.
+// resolve substitutes the environment variable for env:NAME. The result contains a token.
 func (h *Handler) resolve(raw string) string {
 	if name, ok := strings.CutPrefix(raw, "env:"); ok {
 		return strings.TrimSpace(h.Getenv(name))
@@ -118,7 +118,7 @@ func groupSummary(l *i18n.Locale, s *config.Snapshot, g config.Group) string {
 			n++
 		}
 	}
-	night := g.QuietFrom > g.QuietTo // через полночь; ЧЧ:ММ сравниваются как строки
+	night := g.QuietFrom > g.QuietTo // across midnight; HH:MM values are compared as strings
 	var mode string
 	switch {
 	case g.QuietFrom == "":
@@ -149,7 +149,7 @@ func (h *Handler) renderNotify(w http.ResponseWriter, r *http.Request, status in
 	h.Render.Render(w, r, status, pageNotify, "admin/notify", v)
 }
 
-// firstGroup — форма первой группы: она открыта, когда группу не выбрали.
+// firstGroup is the form of the first group: it is open when no group is selected.
 func (h *Handler) firstGroup() *GroupFormView {
 	s := h.Config.Get()
 	if len(s.Groups) == 0 {
@@ -295,7 +295,7 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 			if i < 0 {
 				return errNotFound
 			}
-			// Пробы ссылаются на группу по имени.
+			// Probes refer to a group by name.
 			for j := range s.Probes {
 				s.Probes[j].Notify = replaceName(s.Probes[j].Notify, s.Groups[i].Name, g.Name)
 			}
@@ -320,9 +320,9 @@ func (h *Handler) groupSave(w http.ResponseWriter, r *http.Request) {
 	h.renderNotify(w, r, http.StatusUnprocessableEntity, h.groupFormView(id, f), nil)
 }
 
-// setMembers оставляет в группе только отмеченные пробы.
+// setMembers leaves only the checked probes in the group.
 func setMembers(s *config.Snapshot, f *Form, name string) {
-	if !f.On("members") { // форма без списка проб
+	if !f.On("members") { // a form without the list of probes
 		return
 	}
 	for i := range s.Probes {
@@ -336,7 +336,7 @@ func setMembers(s *config.Snapshot, f *Form, name string) {
 	}
 }
 
-// replaceName меняет имя в списке ссылок; пустое имя удаляет ссылку.
+// replaceName changes a name in a list of references; an empty name removes the reference.
 func replaceName(names []string, old, name string) []string {
 	var out []string
 	for _, n := range names {
@@ -393,20 +393,20 @@ func (h *Handler) groupDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/notify/groups")
 }
 
-// Виды канала в форме.
+// Channel kinds in the form.
 const (
 	modeTelegram = "telegram"
 	modeURL      = "url"
 )
 
-// ChannelFormView — форма канала. Сохранённый токен в неё не попадает.
+// ChannelFormView is the channel form. The saved token does not get into it.
 type ChannelFormView struct {
 	ID    int64
 	Title string
 	Form  *Form
-	// TokenSaved и URLSaved — секрет уже есть, пустое поле его не меняет.
+	// TokenSaved and URLSaved mean the secret already exists and an empty field does not change it.
 	TokenSaved bool
-	URLSaved   string // адрес без секрета
+	URLSaved   string // address without the secret
 }
 
 func channelValues(c config.Channel) *Form {
@@ -432,7 +432,7 @@ func (h *Handler) channelFormView(id int64, f *Form) ChannelFormView {
 			v.URLSaved = config.DisplayURL(c.URL)
 		}
 	}
-	// Секрет из формы с ошибкой остаётся на сервере, в страницу уходит только ключ.
+	// The secret from a form with an error stays on the server, only a key is sent to the page.
 	if f.Get("token") != "" {
 		f.Values.Set("token_ref", h.secrets.put(f.Get("token")))
 	} else if _, ok := h.secrets.get(f.Get("token_ref")); !ok {
@@ -466,7 +466,7 @@ func (h *Handler) channelForm(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, pageChannelForm, "admin/notify", h.channelFormView(id, f))
 }
 
-// typed возвращает секрет, введённый в форме сейчас или до ошибки.
+// typed returns the secret entered in the form now or before the error.
 func (h *Handler) typed(f *Form, name string) string {
 	if s := f.Get(name); s != "" {
 		return s
@@ -479,7 +479,7 @@ func splitChats(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ';' || r == ' ' || r == '\n' || r == '\t' || r == '\r' })
 }
 
-// channelURL собирает адрес канала из формы. saved — нынешний адрес, пустой у нового канала.
+// channelURL builds the channel address from the form. saved is the current address, empty for a new channel.
 func (h *Handler) channelURL(f *Form, saved string) string {
 	if f.Get("mode") == modeURL {
 		u := h.typed(f, "url")
@@ -545,7 +545,7 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 			s.Channels = append(s.Channels, c)
 			return nil
 		}
-		// Группы ссылаются на канал по имени.
+		// Groups refer to a channel by name.
 		for j := range s.Groups {
 			s.Groups[j].Channels = replaceName(s.Groups[j].Channels, s.Channels[i].Name, c.Name)
 		}
@@ -587,7 +587,7 @@ func (h *Handler) channelTest(w http.ResponseWriter, r *http.Request) {
 	n := &Notice{Kind: "up", Title: l.T("Test sent."), Text: l.T("Channel “{name}” accepted the message.", "name", c.Name)}
 	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: l.T("Test of channel “{name}”", "name", c.Name),
 		Text: l.T("Ductdash can write here.")}); err != nil {
-		// Ошибка канала уже без токена: его убирает notify.
+		// The channel error is already without the token: notify removes it.
 		n = &Notice{Kind: "down", Title: l.T("Test not sent."), Text: l.T("Channel “{name}”: {error}.", "name", c.Name, "error", sendError(l, err.Error()))}
 	} else {
 		if err := h.Store.ClearChannelFailure(ctx, c.ID, h.Clock.Now()); err != nil {
@@ -644,7 +644,7 @@ func (h *Handler) channelDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/notify/channels")
 }
 
-// ChatsView — окно «Найти chatId».
+// ChatsView is the "Find chatId" dialog.
 type ChatsView struct {
 	ID      string
 	Bot     string
@@ -652,11 +652,11 @@ type ChatsView struct {
 	Error   string
 	Total   int
 	Chats   []ChatRow
-	Dialog  bool // окно; иначе отдельная страница без JavaScript
+	Dialog  bool // a dialog; otherwise a separate page without JavaScript
 	Ended   bool
 }
 
-// ChatRow — найденный чат.
+// ChatRow is a chat that was found.
 type ChatRow struct {
 	ID       int64
 	Title    string
@@ -683,7 +683,7 @@ func chatsView(loc *i18n.Locale, l notify.ChatList, dialog bool) ChatsView {
 	return v
 }
 
-// chatToken берёт токен из формы, а если поле пустое — из сохранённого канала.
+// chatToken takes the token from the form, or from the saved channel if the field is empty.
 func (h *Handler) chatToken(f *Form) string {
 	if t := h.typed(f, "token"); t != "" {
 		return t
@@ -698,7 +698,7 @@ func (h *Handler) chatToken(f *Form) string {
 	return ""
 }
 
-// chatsStart открывает окно поиска чатов по токену из формы.
+// chatsStart opens the chat search dialog using the token from the form.
 func (h *Handler) chatsStart(w http.ResponseWriter, r *http.Request) {
 	f, err := h.readForm(w, r)
 	if err != nil {
@@ -715,7 +715,7 @@ func (h *Handler) chatsStart(w http.ResponseWriter, r *http.Request) {
 	default:
 		l, err := h.Chats.Start(r.Context(), token)
 		if err != nil {
-			v.Error = h.loc().T(err.Error()) // FinderError: токена в тексте нет
+			v.Error = h.loc().T(err.Error()) // FinderError: there is no token in the text
 			break
 		}
 		if !dialog {
@@ -728,8 +728,8 @@ func (h *Handler) chatsStart(w http.ResponseWriter, r *http.Request) {
 	h.renderChats(w, r, v)
 }
 
-// chatsPoll получает новые сообщения. Окно спрашивает раз в секунду, а без изменений
-// получает 204 и не перерисовывается.
+// chatsPoll gets new messages. The dialog asks once a second, and without changes
+// it gets 204 and is not redrawn.
 func (h *Handler) chatsPoll(w http.ResponseWriter, r *http.Request) {
 	l, ok := h.Chats.Poll(r.Context(), chi.URLParam(r, "search"))
 	dialog := isHTMX(r) && r.Header.Get("HX-Target") == "chats"

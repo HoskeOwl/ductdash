@@ -11,7 +11,7 @@ import (
 
 type apiStatus struct {
 	At        time.Time  `json:"at"`
-	Attention int        `json:"attention"` // проб в DOWN и DEGRADED
+	Attention int        `json:"attention"` // probes in DOWN and DEGRADED
 	Probes    []apiProbe `json:"probes"`
 }
 
@@ -21,16 +21,16 @@ type apiProbe struct {
 	Type      string        `json:"type"`
 	Status    state.Status  `json:"status"`
 	Since     time.Time     `json:"since"`
-	LatencyMS *int64        `json:"latency_ms"` // последняя проверка; null, если она неудачна
+	LatencyMS *int64        `json:"latency_ms"` // last check; null if it failed
 	Uptime    apiUptime     `json:"uptime"`
-	AvgMS     *int64        `json:"avg_ms"` // за 24 часа, только успешные проверки
+	AvgMS     *int64        `json:"avg_ms"` // over 24 hours, successful checks only
 	P95MS     *int64        `json:"p95_ms"`
 	Incidents *apiIncidents `json:"incidents_30d"`
 	CertUntil *time.Time    `json:"cert_until"`
 	Domain    *apiDomain    `json:"domain"`
 }
 
-// apiUptime — доля успешных проверок в процентах; null, если данных нет.
+// apiUptime is the percentage of successful checks; null if there is no data.
 type apiUptime struct {
 	Day   *float64 `json:"24h"`
 	Week  *float64 `json:"7d"`
@@ -64,7 +64,7 @@ func percentOf(r store.Ratio) *float64 {
 	return &p
 }
 
-// API — статусы в JSON для скриптов и виджетов. Адреса и заголовки проб не отдаются: в них бывают токены.
+// API returns statuses in JSON for scripts and widgets. Probe addresses and headers are not exposed: they may contain tokens.
 func (h *Handler) API(w http.ResponseWriter, r *http.Request) {
 	out := apiStatus{At: h.Now().UTC().Truncate(time.Second), Attention: h.Tracker.Attention(), Probes: []apiProbe{}}
 	for _, p := range h.Tracker.All() {

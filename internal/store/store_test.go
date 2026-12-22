@@ -36,7 +36,7 @@ func TestOpenMigratesAndReopens(t *testing.T) {
 	}
 	_ = st.Close()
 
-	// Повторное открытие не применяет миграции заново и видит данные.
+	// Reopening does not apply migrations again and sees the data.
 	st, err = Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +90,7 @@ func TestReaderIsReadOnly(t *testing.T) {
 	}
 }
 
-// TestMigrateProbeBlocks — база прежней версии получает блоки, а пробы, их история и группы остаются.
+// TestMigrateProbeBlocks checks that a database of the previous version gets blocks, while the probes, their history and groups stay.
 func TestMigrateProbeBlocks(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), FileName)
@@ -142,7 +142,7 @@ func TestMigrateProbeBlocks(t *testing.T) {
 		t.Fatalf("после миграции: %s, %+v", got, s)
 	}
 
-	// Порядок блоков и проб сохраняется, id проб не меняются.
+	// The order of blocks and probes is kept, probe ids do not change.
 	if _, err := st.ApplySettings(ctx, func(cur *config.Snapshot) (*config.Snapshot, error) {
 		cur.Blocks = []config.Block{{Name: "Z"}, {Name: "A"}}
 		cur.Probes[0].Block, cur.Probes[2].Block = "A", "Z"
@@ -155,7 +155,7 @@ func TestMigrateProbeBlocks(t *testing.T) {
 	if got != "Z/Router /nas A/Cloud" || s.Blocks[0].Name != "Z" || s.Probes[0].ID != 2 {
 		t.Fatalf("после перестановки: %s, %+v", got, s.Blocks)
 	}
-	// Удалённый блок не забирает с собой пробу.
+	// A deleted block does not take the probe with it.
 	if _, err := st.ApplySettings(ctx, func(cur *config.Snapshot) (*config.Snapshot, error) {
 		cur.Blocks, cur.Probes[0].Block = cur.Blocks[1:], ""
 		return cur, nil

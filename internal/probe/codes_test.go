@@ -70,7 +70,7 @@ func TestParseGRPCCodes(t *testing.T) {
 		{in: []string{"*"}, match: []codes.Code{codes.OK, codes.Unavailable, codes.DeadlineExceeded, codes.DataLoss}},
 		{in: nil, err: "no codes"},
 		{in: []string{"OK", "SERVING"}, err: "not a gRPC code"},
-		{in: []string{"CANCELED"}, err: "not a gRPC code"}, // в спецификации CANCELLED
+		{in: []string{"CANCELED"}, err: "not a gRPC code"}, // the specification has CANCELLED
 	}
 	for _, tt := range tests {
 		c, err := ParseGRPCCodes(tt.in)

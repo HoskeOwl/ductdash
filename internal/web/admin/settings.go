@@ -21,10 +21,10 @@ const pageSettings = "admin/settings"
 //go:embed zones.txt
 var zonesFile string
 
-// zones — часовые пояса IANA для списка.
+// zones are the IANA time zones for the list.
 var zones = strings.Fields(zonesFile)
 
-// SettingsView — страница «Настройки».
+// SettingsView is the "Settings" page.
 type SettingsView struct {
 	Notice   *Notice
 	Form     *Form
@@ -33,7 +33,7 @@ type SettingsView struct {
 	Size     string
 	Estimate EstimateView
 	Password *Form
-	// Languages — языки сайта, DefaultLanguage — какой из них показывается, пока язык не выбран.
+	// Languages are the site languages, DefaultLanguage is the one shown until a language is selected.
 	Languages       []i18n.Option
 	DefaultLanguage string
 	HasPass         bool
@@ -42,7 +42,7 @@ type SettingsView struct {
 	MaxLong         int
 }
 
-// EstimateView — оценка размера базы.
+// EstimateView is the database size estimate.
 type EstimateView struct{ Size, Note string }
 
 func settingsValues(st config.Settings) *Form {
@@ -67,7 +67,7 @@ func (h *Handler) settingsView(f, pass *Form) SettingsView {
 		Languages: h.Locales.Options(), DefaultLanguage: h.Locales.DefaultName(),
 		HasPass: s.Settings.PasswordHash != "", MaxRaw: config.MaxRawDays, MinLong: config.MinLongDays, MaxLong: config.MaxLongDays}
 	if tz := f.Get("timezone"); tz != "" && !slices.Contains(zones, tz) {
-		v.Zones = append([]string{tz}, zones...) // старое имя пояса из YAML
+		v.Zones = append([]string{tz}, zones...) // an old time zone name from YAML
 	}
 	v.Estimate = estimateFromForm(l, s, f)
 	return v
@@ -91,7 +91,7 @@ var settingsFields = map[string]label{
 	"dashboard.language": {"language", i18n.K("language")},
 	"default_interval":   {"interval", i18n.K("probe interval")}, "domain_warn": {"domain_days", i18n.K("domain warning period")},
 	"retention_raw": {"raw", i18n.K("check retention")}, "retention_hourly": {"hourly", i18n.K("summary retention")}, "retention_incidents": {"incidents", i18n.K("incident retention")},
-	// Общий интервал стал короче таймаута какой-то пробы.
+	// The general interval has become shorter than the timeout of some probe.
 	"timeout": {"interval", i18n.K("probe interval")},
 }
 
@@ -143,7 +143,7 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Уменьшение срока удаляет данные: сначала показываем, сколько строк уйдёт.
+	// Shortening a retention period deletes data: first we show how many rows will go.
 	var cut store.Cutoffs
 	now := h.Clock.Now()
 	if next.RawDays() < cur.Settings.RawDays() {
@@ -208,7 +208,7 @@ func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, 
 	h.confirmOver(w, r, "admin/settings", c)
 }
 
-// Примерный размер строк в базе, в байтах: от и до.
+// Approximate size of database rows in bytes: from and to.
 const (
 	rawLo, rawHi   = 31, 41
 	hourLo, hourHi = 57, 76
@@ -223,7 +223,7 @@ func estimateFromForm(l *i18n.Locale, s *config.Snapshot, f *Form) EstimateView 
 	return estimate(l, s, st)
 }
 
-// estimate считает размер базы при новых сроках: число проб × частота × дни.
+// estimate computes the database size for the new retention periods: number of probes × frequency × days.
 func estimate(l *i18n.Locale, s *config.Snapshot, st config.Settings) EstimateView {
 	snap := *s
 	snap.Settings = st
@@ -337,7 +337,7 @@ func (h *Handler) passwordSave(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	// Смена пароля закрывает все входы, кроме текущего.
+	// Changing the password closes all logins except the current one.
 	h.sessions.clear()
 	if hash != "" {
 		h.startSession(w, r)

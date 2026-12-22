@@ -1,8 +1,8 @@
-// Package probe выполняет одну проверку сервиса: HTTP(S) или gRPC health.
+// Package probe performs a single service check: HTTP(S) or gRPC health.
 //
-// Проба не знает о расписании и состояниях: она получает контекст с таймаутом
-// и возвращает Result. Ошибки на стороне клиента (нет соединения, таймаут, TLS)
-// всегда считаются неудачей, даже если коды успеха заданы как «*».
+// A probe knows nothing about schedules and states: it gets a context with a timeout
+// and returns a Result. Client-side errors (no connection, timeout, TLS)
+// are always a failure, even if the success codes are set to "*".
 package probe
 
 import (
@@ -10,29 +10,29 @@ import (
 	"time"
 )
 
-// Result — итог одной проверки.
+// Result is the outcome of a single check.
 type Result struct {
 	ProbeID   int64
 	At        time.Time
 	OK        bool
-	Degraded  bool // ответ успешный, но медленнее порога
+	Degraded  bool // the response is successful but slower than the threshold
 	Latency   time.Duration
-	Code      string // "200" для HTTP, "OK" или "UNAVAILABLE" для gRPC
-	Err       string // понятная человеку причина неудачи, без адресов и заголовков
+	Code      string // "200" for HTTP, "OK" or "UNAVAILABLE" for gRPC
+	Err       string // human-readable failure cause, without addresses and headers
 	CertUntil *time.Time
 }
 
-// Prober выполняет проверку. ctx несёт таймаут пробы.
+// Prober performs a check. ctx carries the probe timeout.
 type Prober interface {
 	Check(ctx context.Context) Result
 }
 
-// Closer освобождает ресурсы пробы, например соединение gRPC.
+// Closer releases probe resources, such as a gRPC connection.
 type Closer interface {
 	Close() error
 }
 
-// finish заполняет общие поля результата: время отклика и деградацию.
+// finish fills in the common result fields: latency and degradation.
 func finish(r Result, start, end time.Time, degraded time.Duration) Result {
 	r.Latency = end.Sub(start)
 	if r.Latency < 0 {

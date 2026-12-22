@@ -19,7 +19,7 @@ func was(l *i18n.Locale, x, y string) string {
 	return l.T("was {old}, will be {new}", "old", show(x), "new", show(y))
 }
 
-// details собирает подробности: «Interval: was 60 s, will be 120 s. Success codes: …».
+// details collects the details: "Interval: was 60 s, will be 120 s. Success codes: …".
 type details struct {
 	l    *i18n.Locale
 	list []string
@@ -31,7 +31,7 @@ func (d *details) add(label, x, y string) {
 	}
 }
 
-// note отмечает изменение без значений: они длинные или секретные.
+// note marks a change without the values: they are long or secret.
 func (d *details) note(changed bool, text string) {
 	if changed {
 		d.list = append(d.list, text)
@@ -126,7 +126,7 @@ func probeDetail(l *i18n.Locale, x, y *config.Probe, moved bool) string {
 		d.add(l.T("Success codes"), a.SuccessCodes, b.SuccessCodes)
 		d.add(l.T("Slow threshold"), millis(l, a.DegradedMS), millis(l, b.DegradedMS))
 		d.note(a.BodyContains != b.BodyContains, l.T("Different response text"))
-		// В заголовках бывают токены, значения не показываем.
+		// Headers may contain tokens, we do not show the values.
 		d.note(!equalJSONish(a.Headers, b.Headers), l.T("Different headers"))
 		d.note(!equalJSONish([]any{a.MaxRedirects, a.TLSSkipVerify, a.CertWarnDays, a.Domain, a.DomainWarnDays},
 			[]any{b.MaxRedirects, b.TLSSkipVerify, b.CertWarnDays, b.Domain, b.DomainWarnDays}), l.T("Different advanced settings"))

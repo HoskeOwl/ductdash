@@ -12,7 +12,7 @@ import (
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
-// startGRPC поднимает gRPC-сервер; withHealth=false — сервер без health-сервиса.
+// startGRPC starts a gRPC server; withHealth=false means a server without the health service.
 func startGRPC(t *testing.T, withHealth bool) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")

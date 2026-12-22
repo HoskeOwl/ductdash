@@ -33,7 +33,7 @@ func TestCrossed(t *testing.T) {
 	}
 }
 
-// queued возвращает заголовки сообщений в очереди и очищает её, будто всё доставлено.
+// queued returns the titles of queued messages and clears the queue as if everything was delivered.
 func (r *rig) queued() []string {
 	r.t.Helper()
 	ctx := context.Background()
@@ -74,7 +74,7 @@ func (r *rig) cert(until time.Time) {
 }
 
 func TestCertWarning(t *testing.T) {
-	// Канал tg стоит в двух группах: сообщение одно. Группа без события cert молчит.
+	// The tg channel belongs to two groups: there is one message. A group without the cert event is silent.
 	r := newRig(t, day, group("a", events("cert")), group("b", events("cert", "down")), group("c", events("down"), func(g *config.Group) { g.Channels = []string{"mail"} }))
 	until := day.AddDate(0, 0, 15)
 	r.cert(until)
@@ -115,7 +115,7 @@ func TestDomainWarning(t *testing.T) {
 	ctx := context.Background()
 	r := newRig(t, day, group("a", events("domain")))
 	r.snap.Probes[0].HTTP.Domain = "example.com"
-	second := r.snap.Probes[0] // вторая проба того же домена и той же группы
+	second := r.snap.Probes[0] // a second probe of the same domain and the same group
 	second.ID, second.Name = 99, "cloud"
 	r.snap.Probes = append(r.snap.Probes, second)
 	until := day.AddDate(0, 0, 31)
@@ -135,7 +135,7 @@ func TestDomainWarning(t *testing.T) {
 	}{{30, "30 days"}, {20, ""}, {14, "14 days"}, {8, ""}, {7, "7 days"}, {2, ""}, {1, "1 day"}} {
 		r.clk.Advance(time.Duration(days-s.left) * 24 * time.Hour)
 		days = s.left
-		save(until.Add(time.Hour)) // у другого источника то же число, но другое время
+		save(until.Add(time.Hour)) // another source has the same date but a different time
 		save(until)
 		if s.text == "" {
 			r.expect("между порогами")
@@ -144,7 +144,7 @@ func TestDomainWarning(t *testing.T) {
 		r.expect(s.text, "tg: Domain example.com expires in "+s.text)
 		r.expect("повтор " + s.text)
 	}
-	// После продления цикл начинается заново, а пропущенные пороги не догоняются.
+	// After a renewal the cycle starts again, and missed thresholds are not caught up.
 	save(r.clk.Now().AddDate(0, 0, 5))
 	r.expect("новый срок", "tg: Domain example.com expires in 5 days")
 	r.snap.Settings.DomainCheckOff = true

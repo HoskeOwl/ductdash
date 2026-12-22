@@ -17,15 +17,15 @@ import (
 )
 
 const (
-	// shortChecks — сколько проверок видно без «Показать все».
+	// shortChecks is how many checks are visible without "Show all".
 	shortChecks = 10
-	// maxIncidents — сколько инцидентов перечислять на странице пробы.
+	// maxIncidents is how many incidents to list on the probe page.
 	maxIncidents = 10
-	// liveTarget — id обновляемой части страницы: на запрос с ним приходит только она.
+	// liveTarget is the id of the updatable part of the page: a request with it gets only that part.
 	liveTarget = "probe-live"
 )
 
-// ProbeView — страница пробы.
+// ProbeView is the probe page.
 type ProbeView struct {
 	ID     int64
 	Name   string
@@ -35,42 +35,42 @@ type ProbeView struct {
 	Paused bool
 	Metrics
 	BarsTitle string // «Last 50 checks»
-	BarsLabel string // то же, что показывают полоски, словами
+	BarsLabel string // the same as the bars show, in words
 	Bars      []state.Status
 	From, To  string
 	Checks    []CheckRow
-	More      int  // сколько всего проверок, если показаны не все
-	All       bool // показаны все
+	More      int  // the total number of checks if not all are shown
+	All       bool // all are shown
 	Incidents []IncidentRow
 	Summary   string // «Last 30 days: 2 incidents, 17 minutes of downtime, longest 14 minutes.»
 	Facts     []Fact
 }
 
-// CheckRow — одна проверка.
+// CheckRow is a single check.
 type CheckRow struct {
 	Time    string
-	Status  state.Status // UP, DEGRADED или DOWN: цвет и значок плашки
+	Status  state.Status // UP, DEGRADED or DOWN: badge color and icon
 	Word    string
 	Code    string
 	Latency string
 	Error   string
-	Note    string // для телефона: «200, 41 ms» или причина неудачи
+	Note    string // for phones: "200, 41 ms" or the failure cause
 }
 
-// IncidentRow — инцидент в списке.
+// IncidentRow is an incident in the list.
 type IncidentRow struct {
 	Title, Text, Duration string
 	Open                  bool
 	Status                state.Status
 }
 
-// Fact — строка «Настройки пробы».
+// Fact is a row of "Probe settings".
 type Fact struct {
 	Name string
 	Term
 }
 
-// Probe — страница пробы.
+// Probe is the probe page.
 func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	p, ok := h.Tracker.Get(id)
@@ -102,7 +102,7 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, "probe", "status", v)
 }
 
-// BuildProbe собирает страницу пробы. recent — последние проверки, старые сначала.
+// BuildProbe builds the probe page. recent holds the recent checks, oldest first.
 func BuildProbe(l *i18n.Locale, p state.ProbeView, in ProbeInfo, recent []probe.Result, incidents []store.ProbeIncident, all bool, now time.Time) ProbeView {
 	loc := in.Settings.Location()
 	v := ProbeView{ID: p.ProbeID, Name: p.Name, Kind: "HTTP", Target: in.Probe.Target, Status: p.Status, Paused: in.Probe.Paused,
@@ -156,7 +156,7 @@ func (v *ProbeView) bars(l *i18n.Locale, recent []probe.Result, now time.Time, l
 	v.From, v.To = moment(l, recent[0].At, now, loc, "15:04"), moment(l, recent[n-1].At, now, loc, "15:04")
 }
 
-// moment — время, а для другого дня ещё и дата: «17 Dec 14:29».
+// moment is the time, and for another day the date as well: "17 Dec 14:29".
 func moment(l *i18n.Locale, t, now time.Time, loc *time.Location, layout string) string {
 	t = t.In(loc)
 	if t.Format(time.DateOnly) != now.In(loc).Format(time.DateOnly) {
@@ -275,7 +275,7 @@ func facts(l *i18n.Locale, p state.ProbeView, in ProbeInfo, now time.Time) []Fac
 		fact(l.T("Failures before down"), failures),
 	}
 	if in.Probe.Type == config.ProbeGRPC {
-		return out // у gRPC сроки не проверяются
+		return out // gRPC probes have no expiry checks
 	}
 	return append(out, Fact{l.T("Certificate"), certTerm(l, p, in, now)}, Fact{l.T("Domain"), domainTerm(l, in, now)})
 }

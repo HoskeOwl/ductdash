@@ -19,7 +19,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// history пишет проверки в базу через настоящий писатель и в трекер: 60 быстрых успехов и 6 неудач.
+// history writes checks to the database through a real writer and to the tracker: 60 fast successes and 6 failures.
 func (e *env) history(t *testing.T, name string, cert time.Time) int64 {
 	t.Helper()
 	id := e.probeID(t, name)
@@ -76,14 +76,14 @@ func TestProbePage(t *testing.T) {
 		}
 	}
 
-	// На запрос обновления приходит только обновляемая часть и плашка статуса.
+	// An update request gets only the updatable part and the status badge.
 	_, body := get(t, e.srv.URL+path, map[string]string{"HX-Request": "true", "HX-Target": "probe-live"})
 	wantText(t, body, `id="probe-live"`, `id="probe-chip" class="chip-slot" hx-swap-oob="true"`)
 	if strings.Contains(body, "<h1") || strings.Contains(body, `id="nav"`) {
 		t.Error("в обновлении лишние части страницы")
 	}
 
-	// Те же числа в таблице мониторинга.
+	// The same numbers in the monitoring table.
 	_, body = get(t, e.srv.URL+"/status", nil)
 	row := body[strings.Index(body, `<tr id="probe-`+strconv.FormatInt(id, 10)+`"`):]
 	wantText(t, row[:strings.Index(row, "</tr>")], "90.90%", "1 · 3 min", `<span class="term">`, "12 days")
@@ -169,7 +169,7 @@ func TestAPIStatus(t *testing.T) {
 	}
 }
 
-// TestRetentionConfirm — уменьшение срока сводок тоже спрашивает подтверждение, а очистка запускается сразу.
+// TestRetentionConfirm checks that shortening the rollup retention also asks for confirmation, and the cleanup starts right away.
 func TestRetentionConfirm(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	e.history(t, "Paperless", e.clk.Now())

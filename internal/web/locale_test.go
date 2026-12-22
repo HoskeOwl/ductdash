@@ -32,7 +32,7 @@ func (e *env) setLanguage(t *testing.T, code string) {
 	}
 }
 
-// Приоритет: настройка, затем язык по умолчанию из окружения, затем английский.
+// Priority: the setting, then the default language from the environment, then English.
 func TestLanguagePriority(t *testing.T) {
 	tests := []struct {
 		name, def, set, lang, want string
@@ -62,7 +62,7 @@ func TestLanguagePriority(t *testing.T) {
 	}
 }
 
-// Язык из формы виден сразу на всех страницах, а незнакомый не сохраняется.
+// The language from the form is visible on all pages at once, and an unknown one is not saved.
 func TestLanguageForm(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	form := func(lang string) url.Values {
@@ -86,7 +86,7 @@ func TestLanguageForm(t *testing.T) {
 		t.Errorf("язык = %q", got)
 	}
 
-	// Язык, как и тема, не относится к переносимым настройкам: импорт его не сбрасывает.
+	// The language, like the theme, is not a portable setting: an import does not reset it.
 	next := yamlio.Merge(e.cfg.Get(), yamlio.ToSnapshot(yamlio.FromSnapshot(e.cfg.Get())), yamlio.ModeReplace)
 	if next.Settings.Language != "ru" {
 		t.Errorf("после импорта язык = %q", next.Settings.Language)
@@ -95,7 +95,7 @@ func TestLanguageForm(t *testing.T) {
 
 var leftoverRe = regexp.MustCompile(`>[^<]*\{[a-z]+\}[^<]*<`)
 
-// Все страницы открываются на всех языках и не показывают незаполненных подстановок.
+// All pages open in all languages and show no unfilled placeholders.
 func TestPagesInEveryLanguage(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	mockupStates(t, e)
@@ -133,7 +133,7 @@ func (failingProber) Check(context.Context) probe.Result {
 	return probe.Result{Code: "502", Err: "code 502 is not a success code"}
 }
 
-// Причина сбоя хранится по-английски, а показывается на языке сайта.
+// A failure cause is stored in English and shown in the site language.
 func TestCauseTranslated(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "", func(o *Options) {
 		o.Admin.NewProber = func(config.Probe) (probe.Prober, error) { return failingProber{}, nil }
@@ -144,7 +144,7 @@ func TestCauseTranslated(t *testing.T) {
 	wantText(t, body, "Код 502 не входит в коды успеха. Состояние сменится на «Не работает» после")
 }
 
-// Свой файл в каталоге данных добавляет язык без правки сайта. Чего в нём нет, показывается по-английски.
+// A custom file in the data directory adds a language without changing the site. What it lacks is shown in English.
 func TestCustomLanguage(t *testing.T) {
 	dir := t.TempDir()
 	months := `["1","2","3","4","5","6","7","8","9","10","11","12"]`
@@ -169,7 +169,7 @@ func TestCustomLanguage(t *testing.T) {
 	wantText(t, body, `<html lang="eo"`, "Monitorado", "Homepage")
 }
 
-// Открытый поток событий переходит на новый язык без переподключения.
+// An open event stream switches to the new language without reconnecting.
 func TestEventsFollowLanguage(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -191,7 +191,7 @@ func TestEventsFollowLanguage(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// countingStore считает чтения настроек из базы.
+// countingStore counts how many times the settings are read from the database.
 type countingStore struct {
 	*store.Store
 	loads atomic.Int32
@@ -202,7 +202,7 @@ func (c *countingStore) LoadSnapshot(ctx context.Context) (*config.Snapshot, err
 	return c.Store.LoadSnapshot(ctx)
 }
 
-// Настройки лежат в памяти: страницы их из базы не читают, а изменение видно сразу.
+// The settings are kept in memory: pages do not read them from the database, and a change is visible at once.
 func TestSettingsCached(t *testing.T) {
 	var cs *countingStore
 	e := newEnv(t, "testdata/mockup.yaml", "", func(o *Options) {

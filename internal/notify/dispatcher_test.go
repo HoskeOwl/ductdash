@@ -31,10 +31,10 @@ func TestBackoff(t *testing.T) {
 	}
 }
 
-// fakeNotifier сообщает о каждой попытке в канал calls и отвечает по fail.
+// fakeNotifier reports every attempt to the calls channel and responds according to fail.
 type fakeNotifier struct {
 	mu    sync.Mutex
-	fail  map[string]bool // url → отказывать
+	fail  map[string]bool // url → whether to fail
 	calls chan call
 }
 
@@ -68,7 +68,7 @@ type rig struct {
 	clk   *clock.Fake
 	n     *fakeNotifier
 	logs  *syncBuf
-	done  chan struct{} // после каждой записанной попытки
+	done  chan struct{} // after every recorded attempt
 	quiet func(int64, time.Time) bool
 }
 
@@ -127,7 +127,7 @@ func (r *rig) enqueue(ch int, title string) {
 	}
 }
 
-// start запускает отправителя и возвращает функцию остановки.
+// start launches the sender and returns a stop function.
 func (r *rig) start() (*notify.Dispatcher, func()) {
 	d := notify.NewDispatcher(notify.DispatcherOptions{Queue: r.st, Notifier: r.n, Clock: r.clk,
 		Log: slog.New(slog.NewTextHandler(r.logs, nil)), Silent: r.quiet, Changed: func() { r.done <- struct{}{} }})
@@ -160,8 +160,8 @@ func (r *rig) noCalls(step string) {
 
 const urlA, urlB = "telegram://SECRET-A@telegram", "telegram://SECRET-B@telegram"
 
-// TestRetriesSurviveRestart — недоставленное сообщение повторяется по расписанию, переживает рестарт
-// и доставляется один раз, порядок внутри канала сохраняется, другой канал не ждёт.
+// TestRetriesSurviveRestart checks that an undelivered message is retried on schedule, survives a restart
+// and is delivered once, the order within a channel is preserved, and another channel does not wait.
 func TestRetriesSurviveRestart(t *testing.T) {
 	r := newRig(t)
 	r.n.set(urlA, true)
@@ -221,20 +221,20 @@ func TestExpires(t *testing.T) {
 	r.clk.Advance(24*time.Hour - time.Minute)
 	_, stop := r.start()
 	defer stop()
-	r.next() // неудача, следующая попытка ещё в пределах суток
+	r.next() // a failure, the next attempt is still within a day
 	r.clk.BlockUntil(1)
 	r.clk.Advance(5 * time.Second)
 	r.next()
 	r.clk.BlockUntil(1)
 	r.clk.Advance(30 * time.Second)
-	r.next() // следующая через 2 минуты — уже позже суток
+	r.next() // the next one is in 2 minutes, which is already past a day
 	_, failed, err := r.st.OpenAlerts(context.Background())
 	if err != nil || len(failed) != 1 || failed[0].Queued != 0 || failed[0].Dropped != 1 {
 		t.Errorf("после суток: %+v %v", failed, err)
 	}
 }
 
-// TestSilentAtSendTime — сообщение поставлено днём, а повтор пришёлся на тихие часы.
+// TestSilentAtSendTime: a message was queued during the day, and the retry fell into quiet hours.
 func TestSilentAtSendTime(t *testing.T) {
 	r := newRig(t)
 	night := t0.Add(3 * time.Second)
@@ -253,14 +253,14 @@ func TestSilentAtSendTime(t *testing.T) {
 	}
 }
 
-// staleQueue отдаёт список, прочитанный до конца отправки, только после её конца.
+// staleQueue returns a list read before the send finished only after it has finished.
 type staleQueue struct {
 	mu     sync.Mutex
 	items  []notify.Item
 	reads  int
-	inSend chan struct{} // отправка началась
-	resume chan struct{} // список прочитан, отправку можно закончить
-	done   chan struct{} // результат отправки записан и канал свободен
+	inSend chan struct{} // the send has started
+	resume chan struct{} // the list has been read, the send may finish
+	done   chan struct{} // the send result is recorded and the channel is free
 }
 
 func (q *staleQueue) Heads(context.Context) ([]notify.Item, error) {
@@ -300,7 +300,7 @@ func (n *countingNotifier) Send(context.Context, string, notify.Message) error {
 	return nil
 }
 
-// Очередь прочитана, пока сообщение ещё отправлялось: второй раз оно уйти не должно.
+// The queue was read while the message was still being sent: it must not go out a second time.
 func TestStaleQueueDoesNotResend(t *testing.T) {
 	q := &staleQueue{items: []notify.Item{{ID: 1, ChannelID: 1}}, inSend: make(chan struct{}), resume: make(chan struct{}), done: make(chan struct{})}
 	n := &countingNotifier{q: q}
@@ -313,7 +313,7 @@ func TestStaleQueueDoesNotResend(t *testing.T) {
 	<-q.inSend
 	d.Wake()
 	<-q.done
-	// Третье чтение значит, что устаревший список уже разобран.
+	// The third read means the stale list has already been processed.
 	for {
 		q.mu.Lock()
 		reads := q.reads
@@ -324,7 +324,7 @@ func TestStaleQueueDoesNotResend(t *testing.T) {
 		runtime.Gosched()
 	}
 	cancel()
-	<-stopped // Run ждёт начатые отправки
+	<-stopped // Run waits for the sends in progress
 	if c := n.calls.Load(); c != 1 {
 		t.Errorf("сообщение отправлено %d раз", c)
 	}

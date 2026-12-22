@@ -15,7 +15,7 @@ import (
 	"github.com/HoskeOwl/ductdash/migrations"
 )
 
-// TestMigrateStage2 — обновление базы этапа 2: у лежащей пробы появляется открытый инцидент.
+// TestMigrateStage2 covers the upgrade of a stage 2 database: a probe that is down gets an open incident.
 func TestMigrateStage2(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), FileName)
@@ -51,7 +51,7 @@ func TestMigrateStage2(t *testing.T) {
 	}
 }
 
-// flakyAlerter отказывает заданное число раз, затем открывает инцидент.
+// flakyAlerter fails the given number of times, then opens an incident.
 type flakyAlerter struct{ fails, calls, committed int }
 
 func (a *flakyAlerter) HandleTransition(ctx context.Context, tx *AlertTx, tr state.Transition) error {
@@ -67,7 +67,7 @@ func (a *flakyAlerter) HandleTransition(ctx context.Context, tx *AlertTx, tr sta
 
 func (a *flakyAlerter) Committed() { a.committed++ }
 
-// TestTransitionIsAtomic — состояние и инцидент пишутся вместе, при ошибке пачка повторяется.
+// TestTransitionIsAtomic checks that the state and the incident are written together, and on an error the batch is retried.
 func TestTransitionIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	st, err := Open(ctx, filepath.Join(t.TempDir(), FileName))

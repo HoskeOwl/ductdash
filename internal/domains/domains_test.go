@@ -24,7 +24,7 @@ func TestRegistered(t *testing.T) {
 	tests := []struct{ host, want string }{
 		{"jellyfin.example.com", "example.com"}, {"example.com", "example.com"}, {"A.B.Example.CO.UK.", "example.co.uk"},
 		{"nas.me.duckdns.org", "duckdns.org"}, {"пример.рф", "xn--e1afmkfd.xn--p1ai"}, {"site.org:8443", "site.org"},
-		// Локальная сеть: наружу не уходит.
+		// Local network: never sent out.
 		{"192.168.1.20", ""}, {"192.168.1.20:9090", ""}, {"8.8.8.8", ""}, {"[fe80::1]", ""}, {"::1", ""}, {"[fd00::1]:443", ""},
 		{"nas", ""}, {"nas:8080", ""}, {"nas.lan", ""}, {"jellyfin.home.lan", ""}, {"printer.local", ""}, {"nas.home.arpa", ""},
 		{"app.localhost", ""}, {"db.internal", ""}, {"nas.home", ""}, {"nas.myhouse", ""}, {"com", ""}, {"co.uk", ""}, {"", ""}, {"a b.com", ""},
@@ -79,7 +79,7 @@ func TestParseWhois(t *testing.T) {
 	}
 }
 
-// registry — подставные IANA, RDAP и WHOIS. Записывает все запросы.
+// registry is a fake IANA, RDAP and WHOIS. It records all requests.
 type registry struct {
 	*Client
 	asked []string
@@ -110,7 +110,7 @@ func newRegistry(t *testing.T) *registry {
 	answers := map[string]string{
 		"whois.iana.org ru":             "refer: whois.tcinet.ru\n",
 		"whois.iana.org org":            "whois:        whois.registry.org\n",
-		"whois.iana.org su":             "whois: 192.168.1.1\n", // подменённый ответ не уводит в локальную сеть
+		"whois.iana.org su":             "whois: 192.168.1.1\n", // a spoofed response does not lead into the local network
 		"whois.tcinet.ru good.ru":       "paid-till: 2027-05-06T00:00:00Z\n",
 		"whois.registry.org nodate.org": "Registry Expiry Date: 2027-07-08T00:00:00Z\n",
 	}
@@ -163,7 +163,7 @@ func TestExpires(t *testing.T) {
 	}
 }
 
-// fakeLookup считает запросы к реестрам.
+// fakeLookup counts requests to registries.
 type fakeLookup struct {
 	asked   []string
 	offline bool

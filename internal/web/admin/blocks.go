@@ -15,31 +15,31 @@ import (
 
 const pageProbes = "admin/probes"
 
-// ProbesView — страница «Пробы»: пробы по блокам в том же порядке, что и в мониторинге.
+// ProbesView is the "Probes" page: probes by block in the same order as in monitoring.
 type ProbesView struct {
 	Blocks []BlockRow
-	Named  bool  // есть хотя бы один блок: у проб вне блоков появляется заголовок
-	New    *Form // форма нового блока
+	Named  bool  // there is at least one block: probes outside blocks get a heading
+	New    *Form // new block form
 	Error  string
 }
 
-// BlockRow — блок в списке. ID 0 — пробы вне блоков, они всегда последние.
+// BlockRow is a block in the list. ID 0 means probes outside blocks, they are always last.
 type BlockRow struct {
 	ID          int64
 	Name        string
 	First, Last bool
-	Rename      *Form // не nil — открыто переименование
+	Rename      *Form // not nil means renaming is open
 	Probes      []ProbeRow
 }
 
-// ProbeRow — проба в списке.
+// ProbeRow is a probe in the list.
 type ProbeRow struct {
 	ID          int64
 	Name        string
 	Type        string // HTTP, gRPC
-	Address     string // без схемы
+	Address     string // without the scheme
 	Interval    string
-	Groups      string // группы нотификаций
+	Groups      string // notification groups
 	Status      state.Status
 	First, Last bool
 }
@@ -124,8 +124,8 @@ func (h *Handler) blockSave(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/probes")
 }
 
-// renameBlock меняет имя блока и ссылки проб на него. Если такое имя уже занято,
-// пробы остаются при своём блоке: ошибку найдёт проверка настроек, и ничего не сохранится.
+// renameBlock changes the block name and the probe references to it. If the name is already taken,
+// the probes stay with their block: settings validation finds the error and nothing is saved.
 func renameBlock(s *config.Snapshot, i int, name string) {
 	old := s.Blocks[i].Name
 	s.Blocks[i].Name = name
@@ -171,8 +171,8 @@ func (h *Handler) blockDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/probes")
 }
 
-// probeReorder меняет порядок блоков и проб. Формат запроса тот же, что у reorder:
-// move=probe-12-up, move=block-3-down или order=«блок:проба,проба;0:проба».
+// probeReorder changes the order of blocks and probes. The request format is the same as for reorder:
+// move=probe-12-up, move=block-3-down or order="block:probe,probe;0:probe".
 func (h *Handler) probeReorder(w http.ResponseWriter, r *http.Request) {
 	f, err := h.readForm(w, r)
 	if err != nil {
@@ -217,7 +217,7 @@ func applyProbeMove(s *config.Snapshot, move string) error {
 		if i < 0 {
 			return errNotFound
 		}
-		// Соседняя проба того же блока: между ними в списке могут стоять пробы других блоков.
+		// The neighboring probe of the same block: probes of other blocks may stand between them in the list.
 		for j := i + d; j >= 0 && j < len(s.Probes); j += d {
 			if s.Probes[j].Block == s.Probes[i].Block {
 				s.Probes[i], s.Probes[j] = s.Probes[j], s.Probes[i]
@@ -230,8 +230,8 @@ func applyProbeMove(s *config.Snapshot, move string) error {
 	return nil
 }
 
-// applyProbeOrder раскладывает пробы по списку. Как и в applyOrder, в списке должны быть ровно
-// все блоки и пробы. Пробы вне блоков стоят под номером 0.
+// applyProbeOrder arranges the probes according to the list. As in applyOrder, the list must contain exactly
+// all blocks and probes. Probes outside blocks are under number 0.
 func applyProbeOrder(s *config.Snapshot, order string) error {
 	parts, err := parseOrder(order)
 	if err != nil {
@@ -273,10 +273,10 @@ func applyProbeOrder(s *config.Snapshot, order string) error {
 	return nil
 }
 
-// newBlock — значение списка блоков в форме пробы, при котором имя лежит в поле new_block.
+// newBlock is the value of the block list in the probe form that means the name is in the new_block field.
 const newBlock = "new"
 
-// setBlock ставит пробу в блок, выбранный в форме, и при необходимости создаёт его.
+// setBlock puts the probe in the block selected in the form and creates the block if necessary.
 func setBlock(s *config.Snapshot, f *Form, p *config.Probe) {
 	if !f.Values.Has("block") {
 		return

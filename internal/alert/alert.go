@@ -1,5 +1,5 @@
-// Package alert превращает смены состояний проб в инциденты и сообщения:
-// дедупликация, тихие часы, сводка и напоминания.
+// Package alert turns probe state changes into incidents and messages:
+// deduplication, quiet hours, digest and reminders.
 package alert
 
 import (
@@ -18,25 +18,25 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// TickInterval — как часто проверяются напоминания и конец тихих часов.
+// TickInterval is how often reminders and the end of quiet hours are checked.
 const TickInterval = 10 * time.Second
 
-// Options — зависимости Engine.
+// Options holds the Engine dependencies.
 type Options struct {
 	Store  *store.Store
 	Config func() *config.Snapshot
-	// Locale — язык сообщений, выбранный сейчас. Без него сообщения английские.
+	// Locale is the currently selected message language. Without it messages are in English.
 	Locale func() *i18n.Locale
 	Clock  clock.Clock
 	Log    *slog.Logger
-	// Changed вызывается, когда в базе появились инциденты или сообщения.
+	// Changed is called when incidents or messages have appeared in the database.
 	Changed func()
 }
 
-// Engine ведёт инциденты и ставит сообщения в очередь.
+// Engine keeps incidents and queues messages.
 type Engine struct{ o Options }
 
-// New создаёт Engine.
+// New creates an Engine.
 func New(o Options) *Engine {
 	if o.Changed == nil {
 		o.Changed = func() {}
@@ -49,10 +49,10 @@ func New(o Options) *Engine {
 
 var _ store.Alerter = (*Engine)(nil)
 
-// Committed реализует store.Alerter.
+// Committed implements store.Alerter.
 func (e *Engine) Committed() { e.o.Changed() }
 
-// Run отправляет напоминания и сводки до отмены ctx.
+// Run sends reminders and digests until ctx is canceled.
 func (e *Engine) Run(ctx context.Context) {
 	for {
 		if err := e.Tick(ctx); err != nil && ctx.Err() == nil {
@@ -68,8 +68,8 @@ func (e *Engine) Run(ctx context.Context) {
 	}
 }
 
-// Tick ставит в очередь сводки, для которых закончились тихие часы, наступившие напоминания
-// и предупреждения о сроках сертификатов и доменов.
+// Tick queues the digests whose quiet hours have ended, the reminders that are due
+// and the warnings about certificate and domain expiry.
 func (e *Engine) Tick(ctx context.Context) error {
 	snap, now := e.o.Config(), e.o.Clock.Now()
 	changed, err := e.o.Store.UpdateAlerts(ctx, func(tx *store.AlertTx) error {
@@ -87,7 +87,7 @@ func (e *Engine) Tick(ctx context.Context) error {
 	return err
 }
 
-// Silent сообщает, что у группы идут тихие часы. Отправитель проверяет это в момент отправки.
+// Silent reports whether the group is in quiet hours. The sender checks this at send time.
 func (e *Engine) Silent(groupID int64, now time.Time) bool {
 	snap := e.o.Config()
 	for _, g := range snap.Groups {
@@ -99,10 +99,10 @@ func (e *Engine) Silent(groupID int64, now time.Time) bool {
 	return false
 }
 
-// HandleTransition реализует store.Alerter по таблице «Состояния пробы».
+// HandleTransition implements store.Alerter following the "Probe states" table.
 func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr state.Transition) error {
 	snap := e.o.Config()
-	// Сводка за закончившиеся тихие часы должна уйти раньше нового события.
+	// The digest for quiet hours that have ended must go out before the new event.
 	if err := e.flushDeferred(ctx, tx, snap, e.o.Clock.Now()); err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 	}
 	i := slices.IndexFunc(snap.Probes, func(p config.Probe) bool { return p.ID == tr.ProbeID })
 	if i < 0 {
-		return nil // пробу удалили, её инциденты удалит база
+		return nil // the probe was deleted, the database will delete its incidents
 	}
 	p, loc := snap.Probes[i], snap.Settings.Location()
 
@@ -151,7 +151,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 		}
 		return e.recover(ctx, tx, snap, p, *in, tr.At, false)
 
-	default: // PAUSED и сброс в UNKNOWN: инцидент закрывается без сообщения
+	default: // PAUSED and a reset to UNKNOWN: the incident is closed without a message
 		if in == nil {
 			return nil
 		}
@@ -159,7 +159,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 	}
 }
 
-// seconds — «1.9 s» для текста сообщения.
+// seconds formats a duration for the message text: "1.9 s".
 func seconds(d time.Duration) string {
 	if d < time.Second {
 		return strconv.FormatInt(d.Milliseconds(), 10) + " ms"
@@ -167,7 +167,7 @@ func seconds(d time.Duration) string {
 	return strings.TrimSuffix(strconv.FormatFloat(d.Seconds(), 'f', 1, 64), ".0") + " s"
 }
 
-// recover закрывает инцидент и сообщает об этом туда, куда ушло «упал» или «медленно».
+// recover closes the incident and reports it wherever "down" or "slow" was sent.
 func (e *Engine) recover(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, p config.Probe, in store.Incident, at time.Time, slow bool) error {
 	if err := tx.CloseIncident(ctx, in.ID, at); err != nil {
 		return err
@@ -191,7 +191,7 @@ type recipient struct {
 	channelID int64
 }
 
-// subscribers возвращает группы пробы, которые подписаны на событие, вместе с каналами.
+// subscribers returns the probe groups subscribed to the event, together with their channels.
 func (e *Engine) subscribers(snap *config.Snapshot, p config.Probe, kind string) []recipient {
 	var out []recipient
 	for _, g := range snap.Groups {
@@ -207,9 +207,9 @@ func (e *Engine) subscribers(snap *config.Snapshot, p config.Probe, kind string)
 	return out
 }
 
-// send отмечает событие для каждой группы и ставит сообщения в очередь. Если один канал стоит
-// в нескольких группах, сообщение в него уходит одно — по самой «громкой» группе:
-// со звуком, затем без звука, затем отложенное в сводку.
+// send marks the event for each group and queues the messages. If one channel belongs
+// to several groups, it gets a single message, following the "loudest" group:
+// with sound, then silent, then deferred to the digest.
 func (e *Engine) send(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, incidentID int64, to []recipient, m notify.Message) error {
 	now, loc := e.o.Clock.Now(), snap.Settings.Location()
 	type plan struct {
@@ -255,7 +255,7 @@ func (e *Engine) send(ctx context.Context, tx *store.AlertTx, snap *config.Snaps
 	return nil
 }
 
-// flushDeferred собирает сводки: одну на группу и канал.
+// flushDeferred builds the digests: one per group and channel.
 func (e *Engine) flushDeferred(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, now time.Time) error {
 	events, err := tx.DueDeferred(ctx, now)
 	if err != nil {
@@ -276,7 +276,7 @@ func (e *Engine) flushDeferred(ctx context.Context, tx *store.AlertTx, snap *con
 			return err
 		}
 		for _, ev := range part {
-			// Сводка уже сказала, что проба лежит: следующее напоминание через полный интервал.
+			// The digest has already said that the probe is down: the next reminder comes after a full interval.
 			if ev.Incident.EndedAt == nil {
 				if err := tx.MarkReminded(ctx, ev.Incident.ID, ev.ChannelID, now); err != nil {
 					return err
@@ -287,7 +287,7 @@ func (e *Engine) flushDeferred(ctx context.Context, tx *store.AlertTx, snap *con
 	return nil
 }
 
-// remind ставит в очередь напоминания по открытым инцидентам.
+// remind queues reminders for open incidents.
 func (e *Engine) remind(ctx context.Context, tx *store.AlertTx, snap *config.Snapshot, now time.Time) error {
 	if !slices.ContainsFunc(snap.Groups, func(g config.Group) bool { return g.RemindEvery > 0 }) {
 		return nil
@@ -302,7 +302,7 @@ func (e *Engine) remind(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 	for _, r := range targets {
 		k := key{r.Incident.ID, r.ChannelID}
 		i := slices.IndexFunc(snap.Groups, func(g config.Group) bool { return g.ID == r.GroupID })
-		// Пока в канале есть недоставленные сообщения, напоминания только удлинили бы очередь.
+		// While the channel has undelivered messages, reminders would only make the queue longer.
 		if i < 0 || done[k] || r.QueueBusy {
 			continue
 		}

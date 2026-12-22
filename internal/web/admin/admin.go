@@ -1,4 +1,4 @@
-// Package admin — хендлеры админки: карточки, пробы, уведомления, импорт, настройки и вход.
+// Package admin contains the admin panel handlers: cards, probes, notifications, import, settings and login.
 package admin
 
 import (
@@ -22,13 +22,13 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// Renderer рисует страницу или один её блок в варианте разметки запроса.
+// Renderer renders a page or one of its blocks in the markup variant of the request.
 type Renderer interface {
 	Render(w http.ResponseWriter, r *http.Request, status int, page, active string, data any)
 	Fragment(r *http.Request, page, block string, data any) (string, error)
 }
 
-// Store — то, что админке нужно от базы помимо настроек.
+// Store is what the admin panel needs from the database besides the settings.
 type Store interface {
 	OpenAlerts(ctx context.Context) ([]store.DownAlert, []store.ChannelAlert, error)
 	RecentNotifications(ctx context.Context, limit int) ([]store.RecentNotification, error)
@@ -39,20 +39,20 @@ type Store interface {
 	Backup(ctx context.Context, dst string) error
 }
 
-// Tracker — состояние проб и сигнал открытым страницам.
+// Tracker provides probe states and a signal to open pages.
 type Tracker interface {
 	Get(id int64) (state.ProbeView, bool)
 	ReloadPages()
 	Touch()
 }
 
-// ChatFinder ищет id чатов по токену бота.
+// ChatFinder finds chat ids by a bot token.
 type ChatFinder interface {
 	Start(ctx context.Context, token string) (notify.ChatList, error)
 	Poll(ctx context.Context, id string) (notify.ChatList, bool)
 }
 
-// Options — зависимости админки.
+// Options holds the admin panel dependencies.
 type Options struct {
 	Config    *config.Holder
 	Locales   *i18n.Catalog
@@ -66,17 +66,17 @@ type Options struct {
 	Notifier  notify.Notifier
 	Chats     ChatFinder
 	Getenv    func(string) string
-	// WakeOutbox просит отправителя разобрать очередь сразу.
+	// WakeOutbox asks the sender to process the queue right away.
 	WakeOutbox func()
-	// Cleanup просит удалить данные старше новых сроков хранения, не дожидаясь часовой задачи.
+	// Cleanup asks to delete data older than the new retention periods without waiting for the hourly job.
 	Cleanup func()
-	// Go запускает долгую работу, которая завершается по контексту при остановке сервиса.
+	// Go starts long-running work that ends through its context when the service stops.
 	Go func(func(ctx context.Context))
-	// TempDir — каталог для временной копии базы при бэкапе.
+	// TempDir is the directory for the temporary database copy during a backup.
 	TempDir string
 }
 
-// Handler — админка.
+// Handler is the admin panel.
 type Handler struct {
 	Options
 	sessions sessions
@@ -84,7 +84,7 @@ type Handler struct {
 	secrets  stash[string]
 }
 
-// New создаёт админку.
+// New creates the admin panel.
 func New(o Options) *Handler {
 	if o.WakeOutbox == nil {
 		o.WakeOutbox = func() {}
@@ -101,11 +101,11 @@ func New(o Options) *Handler {
 	return h
 }
 
-// loc — язык сайта сейчас.
+// loc is the current site language.
 func (h *Handler) loc() *i18n.Locale { return h.Locales.Pick(h.Config.Get().Settings.Language) }
 
-// Routes добавляет маршруты /admin/*. timeout — общий таймаут запроса: на выгрузку бэкапа
-// он не действует.
+// Routes adds the /admin/* routes. timeout is the general request timeout: it does not apply
+// to the backup download.
 func (h *Handler) Routes(r chi.Router, timeout func(http.Handler) http.Handler) {
 	r.Use(h.checkOrigin, h.requireLogin)
 	r.Get("/backup", h.backup)
@@ -180,8 +180,8 @@ func (h *Handler) Routes(r chi.Router, timeout func(http.Handler) http.Handler) 
 	})
 }
 
-// update сохраняет настройки и удаляет с диска свои иконки, на которые больше нет ссылок:
-// карточку удалили, иконку заменили или вернули встроенную.
+// update saves the settings and deletes from disk the custom icons that are no longer referenced:
+// the card was deleted, the icon was replaced or switched back to a built-in one.
 func (h *Handler) update(ctx context.Context, fn func(s *config.Snapshot) error) (*config.Snapshot, error) {
 	var before map[string]bool
 	next, err := h.Config.Update(ctx, func(s *config.Snapshot) error {
@@ -214,10 +214,10 @@ func ownIcons(s *config.Snapshot) map[string]bool {
 	return m
 }
 
-// errNotFound — элемента уже нет: его удалили в другой вкладке.
+// errNotFound means the item no longer exists: it was deleted in another tab.
 var errNotFound = errors.New("not found")
 
-// fail отвечает на ошибку, которую нельзя показать в форме.
+// fail responds to an error that cannot be shown in a form.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, errNotFound) {
 		h.notFound(w, r)
@@ -243,13 +243,13 @@ type badRequest string
 
 func (b badRequest) Error() string { return string(b) }
 
-// invalid показывает форму с ошибками. Адрес в браузере не меняется.
+// invalid shows the form with errors. The address in the browser does not change.
 func (h *Handler) invalid(w http.ResponseWriter, r *http.Request, page, active string, data any) {
 	w.Header().Set("HX-Push-Url", "false")
 	h.Render.Render(w, r, http.StatusUnprocessableEntity, page, active, data)
 }
 
-// fragment отвечает одним блоком страницы.
+// fragment responds with a single block of the page.
 func (h *Handler) fragment(w http.ResponseWriter, r *http.Request, page, block string, data any) {
 	s, err := h.Render.Fragment(r, page, block, data)
 	if err != nil {
@@ -261,19 +261,19 @@ func (h *Handler) fragment(w http.ResponseWriter, r *http.Request, page, block s
 	_, _ = w.Write([]byte(s))
 }
 
-// isHTMX — запрос пришёл от htmx и ждёт фрагмент.
+// isHTMX means the request came from htmx and expects a fragment.
 func isHTMX(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-History-Restore-Request") != "true"
 }
 
-// forDialog — ответ попадёт в окно <dialog>.
+// forDialog means the response goes into a <dialog>.
 func forDialog(r *http.Request) bool { return isHTMX(r) && r.Header.Get("HX-Target") == "dialog" }
 
 func seeOther(w http.ResponseWriter, r *http.Request, to string) {
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
 
-// pathID читает {id}; для /new возвращает 0.
+// pathID reads {id}; for /new it returns 0.
 func pathID(r *http.Request) (int64, bool) {
 	s := chi.URLParam(r, "id")
 	if s == "" {
@@ -283,7 +283,7 @@ func pathID(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// byID ищет элемент по id.
+// byID finds an item by id.
 func byID[T any](xs []T, id int64, get func(T) int64) int {
 	if id == 0 {
 		return -1
@@ -296,7 +296,7 @@ func channelIDOf(c config.Channel) int64 { return c.ID }
 func groupIDOf(g config.Group) int64     { return g.ID }
 func sectionIDOf(s config.Section) int64 { return s.ID }
 
-// findCard ищет карточку по id: номер раздела и номер карточки в нём.
+// findCard finds a card by id: the section index and the card index within it.
 func findCard(s *config.Snapshot, id int64) (sec, card int, ok bool) {
 	for i := range s.Sections {
 		if j := byID(s.Sections[i].Cards, id, func(c config.Card) int64 { return c.ID }); j >= 0 {
@@ -306,7 +306,7 @@ func findCard(s *config.Snapshot, id int64) (sec, card int, ok bool) {
 	return 0, 0, false
 }
 
-// Confirm — окно подтверждения. Без JavaScript та же разметка открывается страницей.
+// Confirm is a confirmation dialog. Without JavaScript the same markup opens as a page.
 type Confirm struct {
 	Title  string
 	Text   string
@@ -316,7 +316,7 @@ type Confirm struct {
 	Hidden []HiddenField
 }
 
-// HiddenField — значение, которое уходит вместе с подтверждением.
+// HiddenField is a value sent together with the confirmation.
 type HiddenField struct{ Name, Value string }
 
 func (h *Handler) confirm(w http.ResponseWriter, r *http.Request, active string, c Confirm) {
@@ -327,7 +327,7 @@ func (h *Handler) confirm(w http.ResponseWriter, r *http.Request, active string,
 	h.Render.Render(w, r, http.StatusOK, "admin/confirm", active, c)
 }
 
-// Notice — сообщение над формой о результате действия.
+// Notice is a message above the form about the result of an action.
 type Notice struct {
 	Kind  string // info, up, degraded, down
 	Title string
@@ -344,11 +344,11 @@ func quoted(l *i18n.Locale, names []string) string {
 	return l.List(out)
 }
 
-// confirmOver спрашивает подтверждение в ответ на отправку формы: окном поверх неё,
-// а без JavaScript отдельной страницей.
+// confirmOver asks for confirmation in response to a form submission: in a dialog over the form,
+// or on a separate page without JavaScript.
 func (h *Handler) confirmOver(w http.ResponseWriter, r *http.Request, active string, c Confirm) {
 	if isHTMX(r) {
-		// Форма осталась на месте с введёнными значениями, ответ открывается окном поверх неё.
+		// The form stays in place with the entered values, the response opens in a dialog over it.
 		w.Header().Set("HX-Retarget", "#dialog")
 		w.Header().Set("HX-Reswap", "innerHTML")
 		w.Header().Set("HX-Push-Url", "false")

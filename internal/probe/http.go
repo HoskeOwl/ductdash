@@ -16,20 +16,20 @@ import (
 	"time"
 )
 
-// maxBody — сколько байт тела читается для проверки текста.
+// maxBody is how many bytes of the body are read for the text check.
 const maxBody = 64 << 10
 
-// errTooManyRedirects — цепочка редиректов длиннее max_redirects.
+// errTooManyRedirects means the redirect chain is longer than max_redirects.
 var errTooManyRedirects = errors.New("too many redirects")
 
-// Transports — общие на все HTTP-пробы транспорты: обычный и без проверки сертификата.
+// Transports holds the transports shared by all HTTP probes: a regular one and one without certificate verification.
 type Transports struct {
 	verify   *http.Transport
 	insecure *http.Transport
 }
 
-// NewTransports создаёт общие транспорты. Прокси из окружения не используется:
-// пробы ходят к сервисам локальной сети напрямую.
+// NewTransports creates the shared transports. The proxy from the environment is not used:
+// probes reach local network services directly.
 func NewTransports() *Transports {
 	mk := func(skip bool) *http.Transport {
 		return &http.Transport{
@@ -41,19 +41,19 @@ func NewTransports() *Transports {
 			IdleConnTimeout:       90 * time.Second,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ExpectContinueTimeout: time.Second,
-			TLSClientConfig:       &tls.Config{InsecureSkipVerify: skip}, //nolint:gosec // включается в пробе явно
+			TLSClientConfig:       &tls.Config{InsecureSkipVerify: skip}, //nolint:gosec // enabled explicitly in the probe
 		}
 	}
 	return &Transports{verify: mk(false), insecure: mk(true)}
 }
 
-// CloseIdle закрывает простаивающие соединения.
+// CloseIdle closes idle connections.
 func (t *Transports) CloseIdle() {
 	t.verify.CloseIdleConnections()
 	t.insecure.CloseIdleConnections()
 }
 
-// HTTPOptions — настройки HTTP-пробы.
+// HTTPOptions holds the HTTP probe settings.
 type HTTPOptions struct {
 	ProbeID       int64
 	URL           string
@@ -61,19 +61,19 @@ type HTTPOptions struct {
 	Headers       map[string]string
 	Codes         HTTPCodes
 	BodyContains  string
-	Degraded      time.Duration // 0 — порог выключен
-	MaxRedirects  int           // 0 — не следовать редиректам
+	Degraded      time.Duration // 0 means the threshold is off
+	MaxRedirects  int           // 0 means do not follow redirects
 	TLSSkipVerify bool
 }
 
-// HTTP — проба HTTP(S).
+// HTTP is an HTTP(S) probe.
 type HTTP struct {
 	o      HTTPOptions
 	client *http.Client
 	now    func() time.Time
 }
 
-// NewHTTP создаёт пробу. now задаёт часы для времени проверки и отклика.
+// NewHTTP creates a probe. now provides the clock for the check time and latency.
 func NewHTTP(o HTTPOptions, t *Transports, now func() time.Time) *HTTP {
 	if o.Method == "" {
 		o.Method = http.MethodGet
@@ -101,7 +101,7 @@ func NewHTTP(o HTTPOptions, t *Transports, now func() time.Time) *HTTP {
 	return &HTTP{o: o, client: c, now: now}
 }
 
-// Check выполняет запрос. Таймаут берётся из ctx и покрывает всю цепочку редиректов.
+// Check performs the request. The timeout comes from ctx and covers the whole redirect chain.
 func (p *HTTP) Check(ctx context.Context) Result {
 	start := p.now()
 	r := Result{ProbeID: p.o.ProbeID, At: start}
@@ -149,7 +149,7 @@ func (p *HTTP) Check(ctx context.Context) Result {
 	return finish(r, start, end, p.o.Degraded)
 }
 
-// describeErr переводит ошибку клиента в короткую причину без адреса запроса.
+// describeErr turns a client error into a short cause without the request address.
 func describeErr(ctx context.Context, err error) string {
 	var (
 		ue      *url.Error
@@ -189,7 +189,7 @@ func describeErr(ctx context.Context, err error) string {
 	case errors.As(err, &recErr):
 		return "TLS error: the server did not respond over TLS"
 	case errors.As(err, &ue):
-		// В url.Error есть адрес запроса, его не показываем.
+		// url.Error contains the request address, we do not show it.
 		return "connection error: " + ue.Err.Error()
 	}
 	return "connection error: " + err.Error()

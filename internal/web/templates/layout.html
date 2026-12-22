@@ -16,7 +16,7 @@
 <script src="{{static "js/app.js"}}" defer></script>
 </head>
 <body hx-boost="true" hx-target="#content" hx-swap="innerHTML show:window:top" hx-ext="sse">
-{{- /* Поток /events живёт, пока открыта вкладка: htmx меняет только #content и меню. */}}
+{{- /* The /events stream lives while the tab is open: htmx changes only #content and the menu. */}}
 {{- if .Mobile}}
 <div class="app-m" sse-connect="/events">
 <div id="content" class="content-m">
@@ -38,7 +38,7 @@
 </html>
 {{end}}
 
-{{/* Ответ на запрос htmx: только содержимое main, заголовок и меню для замены вне основной цели. */}}
+{{/* Response to an htmx request: only the main contents, the title and the menu to replace outside the main target. */}}
 {{define "partial"}}<title>{{template "title" .}}</title>
 {{template "content" .}}
 {{if .Mobile}}{{template "nav-mobile" .}}{{else}}{{template "nav-desktop" .}}{{end}}

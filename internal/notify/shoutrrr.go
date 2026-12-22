@@ -18,32 +18,32 @@ import (
 )
 
 const (
-	// httpTimeout ограничивает один HTTP-запрос shoutrrr: библиотека не принимает контекст.
+	// httpTimeout limits a single shoutrrr HTTP request: the library does not accept a context.
 	httpTimeout = 10 * time.Second
-	// maxBytes — предел текста. Telegram в shoutrrr отклоняет больше 4096 байт.
+	// maxBytes is the text limit. Telegram in shoutrrr rejects anything over 4096 bytes.
 	maxBytes = 3900
 )
 
-// Shoutrrr отправляет сообщения через библиотеку shoutrrr.
+// Shoutrrr sends messages through the shoutrrr library.
 type Shoutrrr struct {
 	getenv func(string) string
 }
 
-// NewShoutrrr создаёт отправителя. Вызывается один раз при старте: shoutrrr ходит в сеть через
-// http.DefaultClient, поэтому таймаут задаётся ему. Пробы этот клиент не используют.
+// NewShoutrrr creates a sender. It is called once at startup: shoutrrr accesses the network through
+// http.DefaultClient, so the timeout is set on that client. Probes do not use it.
 func NewShoutrrr() *Shoutrrr {
 	http.DefaultClient.Timeout = httpTimeout
 	return &Shoutrrr{getenv: os.Getenv}
 }
 
-// Send реализует Notifier. URL вида env:ИМЯ берётся из переменной окружения при каждой отправке.
+// Send implements Notifier. A URL of the form env:NAME is read from the environment variable on every send.
 func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 	if name, ok := strings.CutPrefix(rawURL, "env:"); ok {
 		if rawURL = strings.TrimSpace(s.getenv(name)); rawURL == "" {
 			return fmt.Errorf("environment variable %s is not set", name)
 		}
 	}
-	// Логгер не передаём: shoutrrr пишет в него URL вместе с токеном.
+	// We do not pass a logger: shoutrrr writes the URL with the token to it.
 	svc, err := (&router.ServiceRouter{}).Locate(rawURL)
 	if err != nil {
 		return redact(rawURL, err)
@@ -53,8 +53,8 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 		text += "\n" + m.Text
 	}
 	params := types.Params{}
-	// Заголовок и отправка без звука есть не у всех каналов, а на незнакомый параметр
-	// часть сервисов отвечает ошибкой. Остальные каналы получают обычный текст.
+	// Not every channel supports a title and silent sending, and some services respond to an unknown
+	// parameter with an error. The other channels get plain text.
 	if isTelegram(rawURL) {
 		if m.Text != "" {
 			params.SetTitle(m.Title)
@@ -84,7 +84,7 @@ func isTelegram(rawURL string) bool {
 	return strings.EqualFold(scheme, "telegram")
 }
 
-// truncate обрезает текст до n байт по границе символа.
+// truncate cuts the text to n bytes at a character boundary.
 func truncate(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -97,14 +97,14 @@ func truncate(s string, n int) string {
 	return s[:n] + tail
 }
 
-// hidden заменяет секреты в тексте ошибки.
+// hidden replaces secrets in the error text.
 const hidden = "•••"
 
-// urlRe находит адреса в тексте ошибки: у многих сервисов токен стоит в пути запроса.
+// urlRe finds addresses in the error text: many services have the token in the request path.
 var urlRe = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>]+`)
 
-// redact убирает из ошибки адреса и все части URL канала. Исходная ошибка намеренно
-// не оборачивается: через %w её текст с токеном можно было бы достать.
+// redact removes addresses and all parts of the channel URL from an error. The original error is deliberately
+// not wrapped: with %w its text, token included, could be retrieved.
 func redact(rawURL string, err error) error {
 	msg := urlRe.ReplaceAllString(err.Error(), hidden)
 	for _, s := range secrets(rawURL) {
@@ -113,7 +113,7 @@ func redact(rawURL string, err error) error {
 	return errors.New(truncate(msg, 300))
 }
 
-// secrets возвращает части URL, которые нельзя показывать, начиная с самых длинных.
+// secrets returns the URL parts that must not be shown, starting with the longest.
 func secrets(rawURL string) []string {
 	set := map[string]bool{rawURL: true}
 	if _, rest, ok := strings.Cut(rawURL, "://"); ok {
@@ -139,7 +139,7 @@ func secrets(rawURL string) []string {
 	}
 	var out []string
 	for s := range set {
-		// Короткие значения вроде «yes» встречаются в обычном тексте и секретом не бывают.
+		// Short values like "yes" occur in ordinary text and are never secrets.
 		if len(s) < 5 {
 			continue
 		}

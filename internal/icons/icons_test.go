@@ -6,14 +6,14 @@ func TestTileForeground(t *testing.T) {
 	tests := []struct {
 		bg, want string
 	}{
-		{"#a1dbff", "#17172b"}, // светлая плитка из палитры
+		{"#a1dbff", "#17172b"}, // a light tile from the palette
 		{"#ffe08a", "#17172b"},
 		{"#ffffff", "#17172b"},
 		{"#000000", "#ffffff"},
 		{"#151631", "#ffffff"},
 		{"#7b5cff", "#ffffff"},
-		{"", "#17172b"},        // цвет не задан
-		{"#zzzzzz", "#17172b"}, // мусор
+		{"", "#17172b"},        // the color is not set
+		{"#zzzzzz", "#17172b"}, // garbage
 	}
 	for _, tt := range tests {
 		if got := TileForeground(tt.bg); got != tt.want {

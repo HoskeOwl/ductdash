@@ -1,6 +1,6 @@
 {{define "title"}}{{.Data.Title}}{{end}}
 
-{{/* Одна разметка для окна и для страницы без JavaScript. */}}
+{{/* The same markup for the dialog and for the page without JavaScript. */}}
 {{define "confirm"}}<div class="dialog-body"><h2 class="section-title" id="dialog-title">{{.Title}}</h2><p class="muted" id="dialog-text">{{.Text}}</p><form class="actions" method="post" action="{{.Action}}">{{template "hidden" .Hidden}}<button type="submit" class="btn btn-danger">{{.Button}}</button><a class="btn btn-secondary" href="{{.Back}}" data-close>{{t "Cancel"}}</a></form></div>{{end}}
 
 {{define "admin"}}<header class="page-head"><div><h1 class="page-title">{{t "Confirmation"}}</h1></div></header>

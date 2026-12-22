@@ -7,14 +7,14 @@ import (
 )
 
 const (
-	// memoryLimit — мягкий лимит памяти Go, если GOMEMLIMIT не задан.
+	// memoryLimit is the soft Go memory limit used when GOMEMLIMIT is not set.
 	memoryLimit = 40 << 20
-	// gcPercent — сборка чаще обычной, если GOGC не задан. Живых данных около 6 МБ,
-	// поэтому лишние сборки почти не видны на процессоре, а куча растёт заметно меньше.
+	// gcPercent makes collections more frequent than usual when GOGC is not set. Live data is about 6 MB,
+	// so the extra collections barely show on the CPU, while the heap grows noticeably less.
 	gcPercent = 50
 )
 
-// tuneMemory настраивает процесс под бюджет памяти из spec.md. Переменные GOMEMLIMIT и GOGC важнее.
+// tuneMemory fits the process into the memory budget from spec.md. GOMEMLIMIT and GOGC take precedence.
 func tuneMemory(log *slog.Logger) {
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(memoryLimit)

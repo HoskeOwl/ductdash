@@ -1,14 +1,14 @@
-{{/* Баннер со списком полей, которые нужно исправить. */}}
+{{/* Banner with the list of fields to fix. */}}
 {{define "form-errors"}}{{if not .OK}}<div role="alert" class="banner banner-down">{{ui "status-down" 18}}<p><strong>{{.Title}}</strong> {{.List}}</p></div>{{end}}{{end}}
 
-{{/* Поле ввода: подпись сверху, подсказка или ошибка снизу. */}}
+{{/* Input field: label above, hint or error below. */}}
 {{define "field"}}<div class="field field-{{.Size}}"><label for="{{.ID}}">{{.Label}}</label><input class="input" id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}" autocomplete="{{.Autocomplete}}"{{with .Placeholder}} placeholder="{{.}}"{{end}}{{with .InputMode}} inputmode="{{.}}"{{end}}{{if .Error}} aria-invalid="true"{{end}}{{if or .Error .Hint}} aria-describedby="{{.ID}}-h"{{end}}>
 {{- if .Error}}<span class="field-error" id="{{.ID}}-h">{{.Error}}</span>{{else if .Hint}}<span class="hint" id="{{.ID}}-h">{{.Hint}}</span>{{end}}</div>{{end}}
 
-{{/* Ошибка группы галочек. */}}
+{{/* Error of a checkbox group. */}}
 {{define "group-error"}}{{with .}}<span class="field-error">{{.}}</span>{{end}}{{end}}
 
 {{define "hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
 
-{{/* Пара стрелок порядка. Отправляют форму #reorder. */}}
+{{/* A pair of order arrows. They submit the #reorder form. */}}
 {{define "move"}}<button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-up" name="move" value="{{.ID}}-up" aria-label="{{t "Move up {name}" "name" .Name}}"{{if .First}} disabled{{end}}>{{ui "arrow-up" 18}}</button><button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-down" name="move" value="{{.ID}}-down" aria-label="{{t "Move down {name}" "name" .Name}}"{{if .Last}} disabled{{end}}>{{ui "arrow-down" 18}}</button>{{end}}

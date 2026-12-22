@@ -1,35 +1,35 @@
-{{/* Переключатель темы на телефоне: одна кнопка, которая предлагает противоположную тему. */}}
+{{/* Theme switch on the phone: a single button that offers the opposite theme. */}}
 {{define "theme-toggle"}}<form class="theme-toggle-form" method="post" action="/prefs" hx-boost="false" data-theme-form>
 <input type="hidden" name="back" value="{{.Path}}">
 {{if eq .Theme "light"}}<button type="submit" class="theme-toggle" name="theme" value="dark" data-toggle-theme data-dark="{{t "theme|Dark"}}" data-light="{{t "theme|Light"}}">{{t "theme|Dark"}}</button>
 {{- else}}<button type="submit" class="theme-toggle" name="theme" value="light" data-toggle-theme data-dark="{{t "theme|Dark"}}" data-light="{{t "theme|Light"}}">{{t "theme|Light"}}</button>{{end}}
 </form>{{end}}
 
-{{/* Плитка иконки карточки: фон — цвет карточки, встроенная иконка цветом по контрасту. */}}
+{{/* Card icon tile: the background is the card color, the built-in icon is colored for contrast. */}}
 {{define "tile"}}<span class="tile{{if .Mobile}} tile-m{{end}}" style="background: {{.Card.Color}}; color: {{.Card.Foreground}}">
 {{- if .Card.ImageURL}}<img src="{{.Card.ImageURL}}" alt="">{{else}}{{.Card.SVG}}{{end -}}
 </span>{{end}}
 
-{{/* Главная без карточек: одинаково на десктопе и телефоне. */}}
+{{/* Home page without cards: the same on desktop and phone. */}}
 {{define "dashboard-empty"}}<section class="empty"><h2 class="section-title">{{t "Add your first card"}}</h2><p>{{t "Enter a name and a link, and choose an icon. The card will appear here and open the link when clicked."}}</p><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">{{t "Add card"}}</a><a class="btn btn-secondary" href="/admin/import">{{t "Upload YAML"}}</a></div></section>{{end}}
 
-{{/* Шапка страниц на телефоне, кроме главной: название и переключатель темы. */}}
+{{/* Page header on the phone, except the home page: the title and the theme switch. */}}
 {{define "top-m"}}<header class="top-m"><a class="brand-m" href="/"><img src="{{static "favicon.svg"}}" width="24" height="24" alt="">Ductdash</a>{{template "theme-toggle" .}}</header>{{end}}
 
-{{/* Плашка статуса: значок и слово, только цвета мало. */}}
+{{/* Status badge: an icon and a word, color alone is not enough. */}}
 {{define "chip"}}<span class="chip chip-{{statusClass .}}">{{ui (statusIcon .) 11}}{{statusWord .}}</span>{{end}}
 
-{{/* Мониторинг без проб. */}}
+{{/* Monitoring without probes. */}}
 {{define "status-empty"}}<section class="empty"><h2 class="section-title">{{t "Add your first probe"}}</h2><p>{{t "A probe checks a service's address on a schedule and shows its status here. Set up probes in the admin panel or load them from YAML."}}</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">{{t "Add probe"}}</a><a class="btn btn-secondary" href="/admin/import">{{t "Upload YAML"}}</a></div></section>{{end}}
 
-{{/* Баннеры над таблицей проб. Тот же блок приходит по SSE событием banners. */}}
+{{/* Banners above the probe table. The same block comes over SSE as the banners event. */}}
 {{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p><a href="{{.Link}}">{{.LinkText}}</a></div>
 {{end}}{{end}}
 
-{{/* Настройки изменились: страница запрашивает себя заново. На формах админки этого нет, чтобы не потерять ввод. */}}
+{{/* The settings have changed: the page requests itself again. Admin forms do not have this, so as not to lose the input. */}}
 {{define "reload"}}<div hidden hx-get="{{.Path}}" hx-trigger="sse:reload" hx-target="#content" hx-swap="innerHTML"></div>{{end}}
 
-{{/* Сколько осталось до окончания срока. */}}
+{{/* How much time is left before expiry. */}}
 {{define "term"}}{{if .Warn}}<span class="term">{{ui "status-degraded" 11}}{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
 
 {{define "terms-note"}}<p class="muted no-margin">{{t "Certificate and domain: time left until expiry. Warnings are sent {cert} and {domain} days before, respectively." "cert" .CertDays "domain" .DomainDays}}</p>{{end}}

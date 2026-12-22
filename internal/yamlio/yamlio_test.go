@@ -51,7 +51,7 @@ func exportYAML(t *testing.T, st *store.Store) string {
 	return buf.String()
 }
 
-// Экспорт сразу после импорта даёт те же настройки, а повторный импорт экспорта ничего не меняет.
+// An export right after an import gives the same settings, and importing the export again changes nothing.
 func TestRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t)
@@ -64,7 +64,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	first := exportYAML(t, st)
 
-	// Тот же экспорт в чистую базу.
+	// The same export into a clean database.
 	st2 := openStore(t)
 	doc, err := Decode(strings.NewReader(first))
 	if err != nil {
@@ -77,7 +77,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("экспорт после повторного импорта отличается:\n--- первый\n%s\n--- второй\n%s", first, second)
 	}
 
-	// Повторный импорт того же файла в обоих режимах ничего не меняет.
+	// Importing the same file again changes nothing in either mode.
 	for _, mode := range []Mode{ModeMerge, ModeReplace} {
 		ch, err := Import(ctx, st, decodeFile(t, "full.yaml"), mode)
 		if err != nil {
@@ -88,7 +88,7 @@ func TestRoundTrip(t *testing.T) {
 		}
 	}
 
-	// Значения из файла дошли до снапшота.
+	// The values from the file reached the snapshot.
 	snap, _ := st.LoadSnapshot(ctx)
 	if snap.Settings.Title != "Домашний сервер" || snap.Settings.Timezone != "Europe/Moscow" {
 		t.Errorf("settings = %+v", snap.Settings)
@@ -166,7 +166,7 @@ dashboard:
 		t.Errorf("merge удалил пробы или группы: %d, %d", len(after.Probes), len(after.Groups))
 	}
 
-	// replace оставляет только то, что в файле.
+	// replace keeps only what is in the file.
 	if _, err := Import(ctx, st, doc, ModeReplace); err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ dashboard:
 	}
 }
 
-// TestImportBlocks — перестановка блоков и проб видна в разнице, а файл без блоков их не стирает.
+// TestImportBlocks checks that reordering blocks and probes is visible in the diff, and a file without blocks does not erase them.
 func TestImportBlocks(t *testing.T) {
 	probe := func(name, block string) config.Probe {
 		return config.Probe{Name: name, Type: config.ProbeHTTP, Target: "https://x.lan", Block: block}
@@ -253,7 +253,7 @@ probes:
 	}
 }
 
-// Токен канала не попадает в экспорт, а скрытый URL при импорте берётся из базы.
+// The channel token does not get into the export, and a hidden URL is taken from the database on import.
 func TestChannelTokenMasked(t *testing.T) {
 	ctx := context.Background()
 	st := openStore(t)
@@ -288,7 +288,7 @@ notifications:
 	if snap.Channels[0].URL != secret {
 		t.Errorf("URL канала потерян при повторном импорте")
 	}
-	// В чистую базу скрытый URL не импортируется, и ошибка не содержит токена.
+	// A hidden URL is not imported into a clean database, and the error does not contain the token.
 	_, err = Import(ctx, openStore(t), doc2, ModeMerge)
 	if err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Errorf("ожидалась ошибка без токена, получено %v", err)

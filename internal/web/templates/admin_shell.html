@@ -1,4 +1,4 @@
-{{/* Каркас админки: на телефоне шапка и лента разделов, на десктопе разделы стоят в боковом меню. */}}
+{{/* Admin panel layout: a header and a strip of sections on the phone, sections in the side menu on the desktop. */}}
 {{define "content"}}{{if .Mobile}}{{template "top-m" .}}<nav class="admin-tabs" aria-label="{{t "Admin sections"}}">
 {{- template "admin-link" (link . "/admin" "index" (t "Overview"))}}
 {{- template "admin-link" (link . "/admin/cards" "cards" (t "Cards"))}}
@@ -12,7 +12,7 @@
 </main>{{else}}{{template "admin" .}}
 {{template "app-version" .}}{{end}}{{end}}
 
-{{/* Версия видна только после входа: у страницы входа раздела нет. */}}
+{{/* The version is visible only after login: the login page has no section. */}}
 {{define "app-version"}}{{if and .Sub version}}<footer class="hint app-version">Ductdash {{version}}</footer>{{end}}{{end}}
 
 {{define "notice"}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "up"}}{{ui "status-up" 18}}{{else if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p>{{if .Link}}<a href="{{.Link}}">{{.Label}}</a>{{end}}</div>{{end}}

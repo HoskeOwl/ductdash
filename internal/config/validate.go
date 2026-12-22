@@ -16,13 +16,13 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/probe"
 )
 
-// FieldError — ошибка одного поля настроек.
+// FieldError is an error in a single settings field.
 type FieldError struct {
-	Path string // например: dashboard.sections[Медиа].cards[Jellyfin].url
+	Path string // for example: dashboard.sections[Media].cards[Jellyfin].url
 	Msg  i18n.Msg
 }
 
-// ValidationError собирает все ошибки снапшота, а не только первую.
+// ValidationError collects all snapshot errors, not just the first one.
 type ValidationError []FieldError
 
 func (e ValidationError) Error() string {
@@ -33,7 +33,7 @@ func (e ValidationError) Error() string {
 	return "invalid settings: " + strings.Join(parts, "; ")
 }
 
-// События групп нотификаций.
+// Notification group events.
 var Events = []string{"down", "up", "degraded", "cert", "domain"}
 
 var (
@@ -43,20 +43,20 @@ var (
 	envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// Пределы интервала пробы.
+// Probe interval limits.
 const (
 	MinIntervalS = 1
 	MaxIntervalS = 24 * 60 * 60
 )
 
-// Пределы сроков хранения в днях.
+// Retention period limits in days.
 const (
 	MaxRawDays  = 3 * 365
 	MinLongDays = 7
 	MaxLongDays = 5 * 365
 )
 
-// Validate проверяет снапшот целиком и возвращает ValidationError или nil.
+// Validate checks the whole snapshot and returns a ValidationError or nil.
 func Validate(s *Snapshot) error {
 	var errs ValidationError
 	addMsg := func(path string, m i18n.Msg) { errs = append(errs, FieldError{Path: path, Msg: m}) }
@@ -273,11 +273,11 @@ func Validate(s *Snapshot) error {
 	return errs
 }
 
-// ValidColor проверяет цвет плитки вида #rrggbb.
+// ValidColor checks a tile color of the form #rrggbb.
 func ValidColor(s string) bool { return colorRe.MatchString(s) }
 
-// NormalizeColor приводит запись #RGB или #RRGGBB к виду #rrggbb. Остальное возвращает
-// в нижнем регистре как есть, ошибку найдёт проверка настроек.
+// NormalizeColor converts #RGB or #RRGGBB to #rrggbb. Anything else is returned
+// in lower case as is, settings validation will find the error.
 func NormalizeColor(s string) string {
 	s = strings.ToLower(s)
 	if len(s) == 4 && s[0] == '#' {
@@ -300,7 +300,7 @@ func validLink(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
-// asMsg достаёт сообщение для перевода из ошибки разбора кодов.
+// asMsg extracts the translatable message from a code parsing error.
 func asMsg(err error) i18n.Msg {
 	var m i18n.Msg
 	if errors.As(err, &m) {
@@ -309,7 +309,7 @@ func asMsg(err error) i18n.Msg {
 	return i18n.M(err.Error())
 }
 
-// checkChannelURL проверяет URL канала. Сообщение не содержит сам URL: в нём токен.
+// checkChannelURL validates a channel URL. The message does not contain the URL itself: it holds a token.
 func checkChannelURL(s string) i18n.Msg {
 	if name, ok := strings.CutPrefix(s, "env:"); ok {
 		if !envNameRe.MatchString(name) {
@@ -327,10 +327,10 @@ func checkChannelURL(s string) i18n.Msg {
 	return i18n.Msg{}
 }
 
-// HiddenSecret заменяет в экспорте всё, что идёт после схемы в URL канала.
+// HiddenSecret replaces everything after the scheme of a channel URL in the export.
 const HiddenSecret = "hidden-secret"
 
-// MaskURL прячет токен канала. env:ИМЯ секрета не содержит и остаётся как есть.
+// MaskURL hides the channel token. env:NAME contains no secret and stays as is.
 func MaskURL(s string) string {
 	if strings.HasPrefix(s, "env:") {
 		return s
@@ -342,8 +342,8 @@ func MaskURL(s string) string {
 	return scheme + "://" + HiddenSecret
 }
 
-// DisplayURL — адрес канала для админки. У Telegram видны только id чатов,
-// у остальных каналов секрет может стоять где угодно, поэтому видна только схема.
+// DisplayURL is the channel address for the admin panel. For Telegram only the chat ids are visible,
+// in other channels the secret may be anywhere, so only the scheme is visible.
 func DisplayURL(s string) string {
 	if strings.HasPrefix(s, "env:") {
 		return s
@@ -358,11 +358,11 @@ func DisplayURL(s string) string {
 	return scheme + "://••••••"
 }
 
-// Telegram — части адреса telegram://TOKEN@telegram?chats=…
+// Telegram holds the parts of the address telegram://TOKEN@telegram?chats=…
 type Telegram struct {
-	Token string // секрет
+	Token string // secret
 	Chats []string
-	Extra url.Values // остальные параметры shoutrrr: preview, parsemode и так далее
+	Extra url.Values // other shoutrrr parameters: preview, parsemode and so on
 }
 
 var (
@@ -370,13 +370,13 @@ var (
 	tgChatRe  = regexp.MustCompile(`^(-?[0-9]+|@[A-Za-z0-9_]+)$`)
 )
 
-// ValidTelegramToken проверяет вид токена бота.
+// ValidTelegramToken checks the format of a bot token.
 func ValidTelegramToken(s string) bool { return tgTokenRe.MatchString(s) }
 
-// ValidTelegramChat проверяет id чата или @имя канала.
+// ValidTelegramChat checks a chat id or a channel @name.
 func ValidTelegramChat(s string) bool { return tgChatRe.MatchString(s) }
 
-// ParseTelegramURL разбирает адрес канала Telegram. Ошибка намеренно без текста: в адресе токен.
+// ParseTelegramURL parses a Telegram channel address. The error deliberately has no text: the address contains a token.
 func ParseTelegramURL(s string) (Telegram, bool) {
 	scheme, _, _ := strings.Cut(s, "://")
 	if !strings.EqualFold(scheme, "telegram") {
@@ -403,7 +403,7 @@ func ParseTelegramURL(s string) (Telegram, bool) {
 	return t, ValidTelegramToken(t.Token)
 }
 
-// URL собирает адрес shoutrrr.
+// URL builds the shoutrrr address.
 func (t Telegram) URL() string {
 	s := "telegram://" + t.Token + "@telegram?chats=" + strings.Join(t.Chats, ",")
 	if len(t.Extra) > 0 {
@@ -412,7 +412,7 @@ func (t Telegram) URL() string {
 	return s
 }
 
-// IsMasked сообщает, что URL получен из MaskURL и настоящего значения в нём нет.
+// IsMasked reports that the URL came from MaskURL and does not contain the real value.
 func IsMasked(s string) bool {
 	return s == HiddenSecret || strings.HasSuffix(s, "://"+HiddenSecret)
 }

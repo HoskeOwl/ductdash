@@ -12,7 +12,7 @@ import (
 
 var _ notify.Queue = (*Store)(nil)
 
-// Heads возвращает первое сообщение каждого канала.
+// Heads returns the first message of each channel.
 func (s *Store) Heads(ctx context.Context) ([]notify.Item, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT o.id, o.channel_id, c.name, c.url, o.group_id, o.payload, o.created_at, o.attempts, o.next_at
 		FROM outbox o JOIN notify_channels c ON c.id = o.channel_id
@@ -43,7 +43,7 @@ func (s *Store) Heads(ctx context.Context) ([]notify.Item, error) {
 	return out, nil
 }
 
-// Delivered удаляет сообщение, отмечает время отправки его событий и снимает сбой канала.
+// Delivered deletes the message, records the send time of its events and clears the channel failure.
 func (s *Store) Delivered(ctx context.Context, it notify.Item, at time.Time) error {
 	return s.outboxTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE notifications SET sent_at = ? WHERE outbox_id = ?", at.Unix(), it.ID); err != nil {
@@ -57,7 +57,7 @@ func (s *Store) Delivered(ctx context.Context, it notify.Item, at time.Time) err
 	})
 }
 
-// Failed записывает неудачную попытку.
+// Failed records a failed attempt.
 func (s *Store) Failed(ctx context.Context, it notify.Item, at, next time.Time, reason string) error {
 	return s.outboxTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE outbox SET attempts = attempts + 1, next_at = ?, last_error = ? WHERE id = ?",
@@ -68,7 +68,7 @@ func (s *Store) Failed(ctx context.Context, it notify.Item, at, next time.Time, 
 	})
 }
 
-// Expired удаляет сообщение, которое не доставили за сутки.
+// Expired deletes a message that was not delivered within a day.
 func (s *Store) Expired(ctx context.Context, it notify.Item, at time.Time, reason string) error {
 	return s.outboxTx(ctx, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM outbox WHERE id = ?", it.ID); err != nil {
@@ -79,7 +79,7 @@ func (s *Store) Expired(ctx context.Context, it notify.Item, at time.Time, reaso
 }
 
 func markFailure(ctx context.Context, tx *sql.Tx, channelID int64, at time.Time, reason string, dropped int) error {
-	// Канал могли удалить, пока шла отправка.
+	// The channel may have been deleted while the send was in progress.
 	_, err := tx.ExecContext(ctx, `INSERT INTO channel_failures (channel_id, since, last_error, dropped)
 		SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM notify_channels WHERE id = ?)
 		ON CONFLICT (channel_id) DO UPDATE SET last_error = excluded.last_error, dropped = dropped + excluded.dropped`,

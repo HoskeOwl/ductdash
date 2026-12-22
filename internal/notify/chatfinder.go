@@ -16,22 +16,22 @@ import (
 
 const (
 	telegramAPI = "https://api.telegram.org"
-	// finderTTL — сколько живёт поиск. Токен в памяти дольше не держим.
+	// finderTTL is how long a search lives. We do not keep the token in memory any longer.
 	finderTTL = 30 * time.Minute
-	// finderMax — сколько поисков открыто одновременно; самый старый вытесняется.
+	// finderMax is how many searches are open at the same time; the oldest one is evicted.
 	finderMax = 8
-	// finderGap — не чаще одного запроса к Telegram за это время, сколько бы вкладок ни спрашивало.
+	// finderGap allows at most one request to Telegram per this period, no matter how many tabs ask.
 	finderGap = 900 * time.Millisecond
-	// finderBatch — предел Telegram на один ответ getUpdates.
+	// finderBatch is the Telegram limit for a single getUpdates response.
 	finderBatch = 100
 )
 
-// FinderError — ошибка поиска чатов, которую можно показать: токена в ней нет.
+// FinderError is a chat search error that can be shown: it contains no token.
 type FinderError string
 
 func (e FinderError) Error() string { return string(e) }
 
-// Ошибки поиска чатов.
+// Chat search errors.
 const (
 	ErrBotToken   = FinderError("Telegram rejected the token. Check it in @BotFather")
 	ErrBotWebhook = FinderError("The bot has a webhook, so its messages cannot be listed. Disable the webhook or enter the chat ID manually")
@@ -39,30 +39,30 @@ const (
 	ErrBotNetwork = FinderError("Telegram is not responding. Check the server's internet connection, the request will be retried automatically")
 )
 
-// Chat — чат, в котором бот видел сообщения.
+// Chat is a chat where the bot has seen messages.
 type Chat struct {
 	ID       int64
-	Title    string // пусто, если Telegram не прислал названия
+	Title    string // empty if Telegram did not send a title
 	Username string
 	Type     string // private, group, supergroup, channel
-	Messages int    // сколько сообщений пришло после начала поиска
+	Messages int    // how many messages arrived after the search started
 }
 
-// ChatList — состояние поиска. Version растёт, когда меняется то, что видит пользователь.
+// ChatList is the search state. Version grows when something visible to the user changes.
 type ChatList struct {
 	ID      string
-	Bot     string // @имя бота без собаки
+	Bot     string // bot @name without the at sign
 	Chats   []Chat
 	Version int
 	Err     error
 }
 
-// ChatFinder узнаёт id чатов по токену бота: читает getUpdates и считает сообщения.
+// ChatFinder finds chat ids by a bot token: it reads getUpdates and counts messages.
 //
-// Полученные обновления не подтверждаются (offset не передаётся), поэтому поиск не забирает
-// сообщения у других программ, а открытый заново сразу видит чаты за последние сутки.
-// Сообщения, которые пришли до начала поиска, показывают чат, но в счёт не идут.
-// Исключение — полная порция из 100 обновлений: без подтверждения Telegram не отдаст следующие.
+// Received updates are not confirmed (offset is not passed), so the search does not take
+// messages away from other programs, and a reopened one immediately sees the chats of the last day.
+// Messages that arrived before the search started reveal the chat but are not counted.
+// The exception is a full batch of 100 updates: without a confirmation Telegram will not return the next ones.
 type ChatFinder struct {
 	base   string
 	client *http.Client
@@ -77,15 +77,15 @@ type search struct {
 	created time.Time
 
 	mu     sync.Mutex
-	busy   bool // запрос к Telegram уже идёт
+	busy   bool // a request to Telegram is already in progress
 	list   ChatList
-	nextAt time.Time // раньше этого времени к Telegram не ходим
+	nextAt time.Time // we do not contact Telegram before this time
 	offset int64
 	lastID int64
-	ready  bool // накопленное до начала поиска прочитано, дальше считаем сообщения
+	ready  bool // the backlog from before the search has been read, from now on we count messages
 }
 
-// NewChatFinder создаёт поиск чатов.
+// NewChatFinder creates a chat search.
 func NewChatFinder(now func() time.Time) *ChatFinder {
 	return newChatFinder(telegramAPI, now)
 }
@@ -94,7 +94,7 @@ func newChatFinder(base string, now func() time.Time) *ChatFinder {
 	return &ChatFinder{base: base, client: &http.Client{Timeout: 10 * time.Second}, now: now, searches: map[string]*search{}}
 }
 
-// Start проверяет токен, открывает поиск и делает первый запрос сообщений.
+// Start checks the token, opens a search and makes the first request for messages.
 func (f *ChatFinder) Start(ctx context.Context, token string) (ChatList, error) {
 	var me struct {
 		Username string `json:"username"`
@@ -119,7 +119,7 @@ func (f *ChatFinder) Start(ctx context.Context, token string) (ChatList, error) 
 	return f.poll(ctx, s), nil
 }
 
-// Poll запрашивает новые сообщения и возвращает список чатов. false — поиск закончился.
+// Poll requests new messages and returns the list of chats. false means the search has ended.
 func (f *ChatFinder) Poll(ctx context.Context, id string) (ChatList, bool) {
 	f.mu.Lock()
 	f.expire()
@@ -131,7 +131,7 @@ func (f *ChatFinder) Poll(ctx context.Context, id string) (ChatList, bool) {
 	return f.poll(ctx, s), true
 }
 
-// expire удаляет старые поиски. Вызывается под mu.
+// expire deletes old searches. It is called with mu held.
 func (f *ChatFinder) expire() {
 	for id, s := range f.searches {
 		if f.now().Sub(s.created) > finderTTL {
@@ -144,7 +144,7 @@ type update struct {
 	ID          int64    `json:"update_id"`
 	Message     *message `json:"message"`
 	ChannelPost *message `json:"channel_post"`
-	// Бота добавили в чат: чат виден ещё до первого сообщения.
+	// The bot was added to a chat: the chat is visible even before the first message.
 	Member *struct {
 		Chat chat `json:"chat"`
 		New  struct {
@@ -179,7 +179,7 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 	}
 	s.mu.Unlock()
 
-	// allowed_updates не передаём: Telegram запоминает его и изменил бы настройку бота.
+	// We do not pass allowed_updates: Telegram remembers it, and that would change the bot's settings.
 	var updates []update
 	retry, err := f.call(ctx, s.token, method, &updates)
 
@@ -188,7 +188,7 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 	s.busy = false
 	s.nextAt = f.now().Add(max(finderGap, retry))
 	if ctx.Err() != nil {
-		return s.snapshot() // окно закрыли посреди запроса
+		return s.snapshot() // the dialog was closed in the middle of the request
 	}
 	if !errors.Is(err, s.list.Err) {
 		s.list.Version++
@@ -230,7 +230,7 @@ func (f *ChatFinder) poll(ctx context.Context, s *search) ChatList {
 	return s.snapshot()
 }
 
-// add учитывает сообщение. Порядок чатов не меняется, чтобы строки не прыгали под курсором.
+// add takes a message into account. The order of chats does not change, so that rows do not jump under the cursor.
 func (s *search) add(c chat, messages int) {
 	title := c.Title
 	if title == "" {
@@ -252,8 +252,8 @@ func (s *search) snapshot() ChatList {
 	return l
 }
 
-// call выполняет запрос к Bot API. Токен стоит в адресе, а адрес попадает в ошибки net/http,
-// поэтому исходная ошибка наружу не отдаётся.
+// call performs a Bot API request. The token is in the address, and the address gets into net/http errors,
+// so the original error is not passed on.
 func (f *ChatFinder) call(ctx context.Context, token, method string, result any) (retry time.Duration, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.base+"/bot"+token+"/"+method, nil)
 	if err != nil {

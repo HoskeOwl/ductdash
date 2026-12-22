@@ -11,7 +11,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
-// samples — по одному сообщению каждого вида.
+// samples has one message of each kind.
 func samples(l *i18n.Locale) []notify.Message {
 	end := day.Add(200 * time.Minute)
 	down := store.Incident{ID: 1, Kind: store.IncidentDown, StartedAt: day, Cause: "code 502 is not a success code"}
@@ -67,7 +67,7 @@ func TestMessagesInRussian(t *testing.T) {
 	}
 }
 
-// Ни в одном языке не остаётся английских слов и незаполненных подстановок.
+// No language has leftover English words or unfilled placeholders.
 func TestMessagesInEveryLanguage(t *testing.T) {
 	leftover := regexp.MustCompile(`\{[a-z]+\}|\b(?:Since|Cause:|down|slow|Downtime|Valid|Registered|Certificate for|success code|more)(?:\W|$)`)
 	c := i18n.Builtin()
@@ -83,7 +83,7 @@ func TestMessagesInEveryLanguage(t *testing.T) {
 	}
 }
 
-// Язык берётся в момент события: смена в настройках действует на следующее сообщение.
+// The language is taken at the moment of the event: a change in the settings applies to the next message.
 func TestLanguageSwitch(t *testing.T) {
 	r := newRig(t, day, group("a"))
 	c := i18n.Builtin()
