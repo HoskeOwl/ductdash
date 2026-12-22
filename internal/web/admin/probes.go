@@ -67,6 +67,7 @@ type ProbeFormView struct {
 type GroupChoice struct {
 	Value, Name, Note string
 	Checked           bool
+	NoSilent          bool // a channel that cannot receive messages silently
 }
 
 // CheckView is the result of a trial check.

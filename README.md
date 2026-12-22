@@ -143,7 +143,7 @@ export DUCTDASH_SLACK_URL='https://hooks.slack.com/services/T…/B…/…'
 
 With Docker Compose, also list the variable under `environment` in `compose.yaml`. To write to a Discord thread, add `?thread_id=ID` to the URL.
 
-During quiet hours, Discord messages arrive without a notification sound, as in Telegram. Slack has no silent messages, so they arrive there as usual; to avoid that, choose the morning digest in the group.
+During quiet hours, Discord messages arrive without a notification sound, as in Telegram. Slack has no silent messages, so they arrive there as usual; so when you select a Slack channel in a group, the form switches quiet hours to the morning digest. You can still switch back.
 
 ## After changing channels
 

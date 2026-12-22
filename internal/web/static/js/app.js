@@ -123,6 +123,24 @@
     if (name) name.textContent = input.files[0].name;
   });
 
+  // Slack has no messages without sound: selecting its first channel in a group switches quiet hours to the digest.
+  // The previous mode returns with the channel cleared, unless the mode was changed by hand.
+  document.addEventListener('change', function (e) {
+    var form = e.target.form;
+    if (!form || form.id !== 'group-form') return;
+    if (e.target.name === 'quiet_mode') { delete form.dataset.autoDigest; return; }
+    if (!e.target.matches('[data-no-silent]')) return;
+    var count = form.querySelectorAll('[data-no-silent]:checked').length;
+    var silent = form.querySelector('[name=quiet_mode][value=silent]');
+    if (count === 1 && e.target.checked && silent.checked) {
+      form.querySelector('[name=quiet_mode][value=defer]').checked = true;
+      form.dataset.autoDigest = '1';
+    } else if (!count && form.dataset.autoDigest) {
+      silent.checked = true;
+      delete form.dataset.autoDigest;
+    }
+  });
+
   // 5. Order of cards and probes by dragging. The arrows work without the script too.
   var dragged = null;
   var before = '';

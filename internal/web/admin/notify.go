@@ -80,6 +80,12 @@ func (h *Handler) serviceName(c config.Channel) string {
 	return upperFirst(s)
 }
 
+// noSilent reports that the channel service has no messages without sound. For such a channel the form
+// selects the digest for quiet hours.
+func (h *Handler) noSilent(c config.Channel) bool {
+	return h.serviceName(c) == upperFirst(config.ServiceSlack)
+}
+
 // resolve substitutes the environment variable for env:NAME and brings a copied webhook address
 // to the shoutrrr form. The result contains a token.
 func (h *Handler) resolve(raw string) string {
@@ -156,17 +162,20 @@ func (h *Handler) firstGroup() *GroupFormView {
 	if len(s.Groups) == 0 {
 		return nil
 	}
-	return h.groupFormView(s.Groups[0].ID, groupValues(s, s.Groups[0]))
+	return h.groupFormView(s.Groups[0].ID, h.groupValues(s, s.Groups[0]))
 }
 
 func (h *Handler) notifyPage(w http.ResponseWriter, r *http.Request) {
 	h.renderNotify(w, r, http.StatusOK, h.firstGroup(), nil)
 }
 
-func groupValues(s *config.Snapshot, g config.Group) *Form {
+func (h *Handler) groupValues(s *config.Snapshot, g config.Group) *Form {
 	f := newForm("name", g.Name, "quiet_from", g.QuietFrom, "quiet_to", g.QuietTo, "quiet_mode", g.QuietMode)
 	if g.QuietMode == "" {
 		f.Values.Set("quiet_mode", "silent")
+		if slices.ContainsFunc(s.Channels, func(c config.Channel) bool { return slices.Contains(g.Channels, c.Name) && h.noSilent(c) }) {
+			f.Values.Set("quiet_mode", "defer")
+		}
 	}
 	if g.RemindEvery > 0 {
 		f.Values.Set("remind", decimal(float64(g.RemindEvery)/60))
@@ -194,7 +203,7 @@ func (h *Handler) groupFormView(id int64, f *Form) *GroupFormView {
 	}
 	for _, c := range s.Channels {
 		cid := strconv.FormatInt(c.ID, 10)
-		v.Channels = append(v.Channels, GroupChoice{Value: cid, Name: c.Name, Checked: f.Has("channel", cid)})
+		v.Channels = append(v.Channels, GroupChoice{Value: cid, Name: c.Name, Checked: f.Has("channel", cid), NoSilent: h.noSilent(c)})
 	}
 	for _, p := range s.Probes {
 		pid := strconv.FormatInt(p.ID, 10)
@@ -217,10 +226,13 @@ func (h *Handler) groupForm(w http.ResponseWriter, r *http.Request) {
 	f.Values["event"] = slices.Clone(config.Events)
 	if len(s.Channels) == 1 {
 		f.Values.Set("channel", strconv.FormatInt(s.Channels[0].ID, 10))
+		if h.noSilent(s.Channels[0]) {
+			f.Values.Set("quiet_mode", "defer")
+		}
 	}
 	if id != 0 {
 		if i := byID(s.Groups, id, groupIDOf); i >= 0 {
-			f = groupValues(s, s.Groups[i])
+			f = h.groupValues(s, s.Groups[i])
 		} else {
 			ok = false
 		}

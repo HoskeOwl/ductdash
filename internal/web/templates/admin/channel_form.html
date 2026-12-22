@@ -14,7 +14,7 @@
 </div>
 <div class="mode mode-slack">
 <div class="fields">{{if $f.Get "slack_ref"}}{{template "field" (field $f "lg" "slack" "Webhook URL" "type=password" "example=saved, no need to re-enter" "autocomplete=new-password")}}{{else if .SlackSaved}}{{template "field" (field $f "lg" "slack" "Webhook URL" "type=password" "placeholder=••••••" "hint=Leave empty to keep the current one" "autocomplete=new-password")}}{{else}}{{template "field" (field $f "lg" "slack" "Webhook URL" "type=password" "hint=At api.slack.com/apps: your app, Incoming Webhooks, Add New Webhook to Workspace" "autocomplete=new-password")}}{{end}}</div>
-<p class="muted no-margin">{{t "Slack cannot receive messages silently: during quiet hours they arrive as usual. To avoid that, choose the morning digest in the group."}}</p>
+<p class="muted no-margin">{{t "Slack cannot receive messages silently, so when you add this channel to a group, the morning digest is selected for quiet hours."}}</p>
 </div>
 <div class="mode mode-url">
 <div class="fields">{{if $f.Get "url_ref"}}{{template "field" (field $f "lg" "url" "Address" "example=saved, no need to re-enter" "hint=A shoutrrr URL or env:NAME")}}{{else if .URLSaved}}{{template "field" (field $f "lg" "url" "Address" (printf "placeholder=%s" .URLSaved) "hint=Leave empty to keep the current one")}}{{else}}{{template "field" (field $f "lg" "url" "Address" "placeholder=env:DUCTDASH_TG_URL" "hint=A shoutrrr URL or env:NAME. Environment variables are left out of exports and backups")}}{{end}}</div>

@@ -775,6 +775,50 @@ func TestGroupForm(t *testing.T) {
 	}
 }
 
+// Slack has no messages without sound, so the digest is selected for its groups until the user decides otherwise.
+func TestSlackGroupDigest(t *testing.T) {
+	const digest, note = `value="defer" checked`, "Slack cannot receive messages silently"
+	const slack = "slack://hook:T00000000-B00000000-ExampleSlackSecret0123456789@webhook"
+	tests := []struct {
+		name, url, saved string
+		digest, mark     bool
+	}{
+		{"slack", slack, "", true, true},
+		{"slack, выбрано без звука", slack, "silent", false, true},
+		{"discord", "discord://Example-Secret@123456", "", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t, "testdata/status.yaml", "")
+			_, err := e.cfg.Update(context.Background(), func(s *config.Snapshot) error {
+				s.Channels = []config.Channel{{Name: "Hook", URL: tt.url}}
+				g := config.Group{Name: "Team", Channels: []string{"Hook"}, Events: []string{"down"}, QuietMode: tt.saved}
+				if tt.saved != "" {
+					g.QuietFrom, g.QuietTo = "23:00", "08:00"
+				}
+				s.Groups = []config.Group{g}
+				for i := range s.Probes {
+					s.Probes[i].Notify = nil
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, body := get(t, fmt.Sprintf("%s/admin/notify/groups/%d", e.srv.URL, e.cfg.Get().Groups[0].ID), nil)
+			wantText(t, body, note)
+			if strings.Contains(body, digest) != tt.digest || strings.Contains(body, "data-no-silent") != tt.mark {
+				t.Errorf("сводка %v, отметка канала %v", strings.Contains(body, digest), strings.Contains(body, "data-no-silent"))
+			}
+			// A new group selects the only channel by itself.
+			_, body = get(t, e.srv.URL+"/admin/notify/groups/new", nil)
+			if strings.Contains(body, digest) != tt.mark {
+				t.Errorf("новая группа: сводка %v", strings.Contains(body, digest))
+			}
+		})
+	}
+}
+
 func TestImport(t *testing.T) {
 	e := newEnv(t, "testdata/mockup.yaml", "")
 	yaml, err := os.ReadFile("testdata/status.yaml")

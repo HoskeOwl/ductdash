@@ -271,6 +271,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .fields-button { align-items: flex-start; gap: var(--space-3); }
 .btn-field { margin-top: 26px; }
 #channel-form:has(input[value="telegram"]:checked) .mode:not(.mode-telegram), #channel-form:has(input[value="discord"]:checked) .mode:not(.mode-discord), #channel-form:has(input[value="slack"]:checked) .mode:not(.mode-slack), #channel-form:has(input[value="url"]:checked) .mode:not(.mode-url) { display: none; }
+#group-form:not(:has([data-no-silent]:checked)) .no-silent { display: none; }
 .mode { display: flex; flex-direction: column; gap: 18px; }
 
 /* Admin panel: overview */
