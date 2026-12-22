@@ -285,7 +285,7 @@ type CardFormView struct {
 	Sections []config.Section
 	Icons    []IconChoice
 	Colors   []ColorChoice
-	Custom   string // цвет не из палитры, например из YAML
+	Custom   CustomColor
 	Own      *OwnIcon
 	Preview  dashboard.Card
 }
@@ -298,6 +298,26 @@ type IconChoice struct {
 
 // ColorChoice — готовый цвет плитки.
 type ColorChoice struct{ Value, Label string }
+
+// CustomColor — цвет не из палитры.
+type CustomColor struct {
+	Checked bool
+	Swatch  string // #rrggbb или пусто, если своего цвета ещё нет
+	Text    string // запись выбранного цвета в текстовом поле
+}
+
+// customColor — значение переключателя цвета, при котором сам цвет лежит в текстовом поле.
+// Скрипт подставляет вместо него готовый #rrggbb: запись вида rgb() или tomato разбирает браузер.
+const customColor = "custom"
+
+// formColor возвращает цвет плитки из формы. Верность записи не проверяется.
+func formColor(f *Form) string {
+	c := f.Get("color")
+	if c == customColor {
+		c = f.Get("color_css")
+	}
+	return config.NormalizeColor(c)
+}
 
 // OwnIcon — своя иконка карточки.
 type OwnIcon struct {
@@ -341,8 +361,15 @@ func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 		v.Icons = append(v.Icons, IconChoice{Value: icons.BuiltinPrefix + ic.name, Label: ic.label,
 			Tile: dashboard.NewCard(config.Card{Icon: icons.BuiltinPrefix + ic.name}, h.Icons)})
 	}
-	if c := strings.ToLower(f.Get("color")); c != "" && !slices.ContainsFunc(palette, func(p ColorChoice) bool { return p.Value == c }) {
-		v.Custom = c
+	c := formColor(f)
+	v.Custom.Text = c
+	if f.Get("color") == customColor {
+		v.Custom.Checked, v.Custom.Text = true, f.Get("color_css")
+	} else {
+		v.Custom.Checked = c != "" && !slices.ContainsFunc(palette, func(p ColorChoice) bool { return p.Value == c })
+	}
+	if v.Custom.Checked && config.ValidColor(c) {
+		v.Custom.Swatch = c
 	}
 	v.Preview = h.preview(f)
 	return v
@@ -350,7 +377,7 @@ func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 
 // preview рисует карточку так, как она будет выглядеть на главной.
 func (h *Handler) preview(f *Form) dashboard.Card {
-	c := config.Card{Name: f.Get("name"), Description: f.Get("description"), Color: strings.ToLower(f.Get("color")), Icon: f.Get("icon")}
+	c := config.Card{Name: f.Get("name"), Description: f.Get("description"), Color: formColor(f), Icon: f.Get("icon")}
 	if c.Name == "" {
 		c.Name = "Name"
 	}
@@ -430,11 +457,14 @@ func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 // saveCard проверяет форму и сохраняет карточку. Ошибки полей остаются в f.
 func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) error {
 	ctx := r.Context()
-	card := config.Card{Name: f.Get("name"), URL: f.Get("url"), Description: f.Get("description"), Color: strings.ToLower(f.Get("color"))}
+	card := config.Card{Name: f.Get("name"), URL: f.Get("url"), Description: f.Get("description"), Color: formColor(f)}
 	if card.Name == "" {
 		f.Fail("name", "name", "Enter a name")
 	}
 	checkLink(f, label{"url", "link"})
+	if f.Get("color") == customColor && !config.ValidColor(card.Color) {
+		f.Fail("color", "color", "Enter a color like #7b5cff")
+	}
 	secID, _ := strconv.ParseInt(f.Get("section"), 10, 64)
 	newSection := f.Get("new_section")
 

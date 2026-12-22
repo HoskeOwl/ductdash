@@ -257,6 +257,16 @@ func Validate(s *Snapshot) error {
 // ValidColor проверяет цвет плитки вида #rrggbb.
 func ValidColor(s string) bool { return colorRe.MatchString(s) }
 
+// NormalizeColor приводит запись #RGB или #RRGGBB к виду #rrggbb. Остальное возвращает
+// в нижнем регистре как есть, ошибку найдёт проверка настроек.
+func NormalizeColor(s string) string {
+	s = strings.ToLower(s)
+	if len(s) == 4 && s[0] == '#' {
+		return string([]byte{'#', s[1], s[1], s[2], s[2], s[3], s[3]})
+	}
+	return s
+}
+
 func validHostPort(s string) bool {
 	host, port, err := net.SplitHostPort(s)
 	if err != nil || host == "" || strings.ContainsAny(host, "/?#@") {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -304,6 +305,44 @@ func cardOf(t *testing.T, e *env, name string) config.Card {
 	}
 	t.Fatalf("нет карточки %s", name)
 	return config.Card{}
+}
+
+// TestCardColor — цвет из палитры, свой цвет из текстового поля и ошибка в записи.
+func TestCardColor(t *testing.T) {
+	e := newEnv(t, "testdata/mockup.yaml", "")
+	c := cardOf(t, e, "Nextcloud")
+	path := fmt.Sprintf("/admin/cards/%d", c.ID)
+	section := fmt.Sprint(e.cfg.Get().Sections[0].ID)
+	tests := []struct{ name, color, css, want string }{
+		{"палитра важнее текста", "#a1dbff", "#123456", "#a1dbff"},
+		{"текст", "custom", "#7B5CFF", "#7b5cff"},
+		{"короткая запись", "custom", " #F0a ", "#ff00aa"},
+		{"готовое значение от скрипта", "#102030", "tomato", "#102030"},
+		{"не цвет", "custom", "nope<", ""},
+		{"пусто", "custom", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := cardOf(t, e, "Nextcloud").Color
+			form := url.Values{"name": {"Nextcloud"}, "section": {section}, "url": {"https://example.com/x"}, "icon": {"builtin:folder"},
+				"color": {tt.color}, "color_css": {tt.css}}
+			resp, body := e.upload(t, path, form, "", nil)
+			if tt.want == "" {
+				wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+				wantText(t, body, "Enter a color like #7b5cff", `value="`+html.EscapeString(tt.css)+`"`, "data-color-custom checked")
+				if got := cardOf(t, e, "Nextcloud").Color; got != before {
+					t.Errorf("сохранён цвет %q", got)
+				}
+				return
+			}
+			wantStatus(t, resp, body, http.StatusSeeOther)
+			if got := cardOf(t, e, "Nextcloud").Color; got != tt.want {
+				t.Errorf("цвет %q, ожидался %q", got, tt.want)
+			}
+			_, body = get(t, e.srv.URL+path, nil)
+			wantText(t, body, `name="color_css" type="text" value="`+tt.want+`"`)
+		})
+	}
 }
 
 func files(t *testing.T, d icons.Dir) []string {

@@ -183,4 +183,148 @@
     if (other && other.value.trim()) list.push(other.value.trim());
     box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'none selected';
   });
+
+  // 8. Свой цвет карточки: круг, яркость и текстовое поле показывают один и тот же цвет.
+  //    Без скрипта круг скрыт, а сервер читает #rrggbb из текстового поля.
+  function colorParts(el) {
+    var box = el && el.closest && el.closest('[data-color]');
+    return box && {
+      box: box,
+      custom: box.querySelector('[data-color-custom]'),
+      text: box.querySelector('[data-color-text]'),
+      wheel: box.querySelector('[data-color-wheel]'),
+      level: box.querySelector('[data-color-level]')
+    };
+  }
+
+  // Любую запись CSS разбирает сам браузер. Прозрачный цвет плитке не подходит.
+  function parseColor(css) {
+    var ctx = document.createElement('canvas').getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillStyle = css;
+    var first = ctx.fillStyle;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = css;
+    if (ctx.fillStyle !== first) return ''; // запись не принята, остался прежний цвет
+    if (/^#[0-9a-f]{6}$/.test(first)) return first;
+    ctx.fillRect(0, 0, 1, 1); // oklch() и подобное: берём цвет закрашенной точки
+    var p = ctx.getImageData(0, 0, 1, 1).data;
+    return p[3] === 255 ? toHex([p[0], p[1], p[2]]) : '';
+  }
+
+  function toHex(rgb) {
+    return '#' + rgb.map(function (n) { return Math.round(n).toString(16).padStart(2, '0'); }).join('');
+  }
+
+  // Тон 0–360, насыщенность и яркость 0–1.
+  function hsvToHex(h, s, v) {
+    return toHex([5, 3, 1].map(function (n) {
+      var k = (n + h / 60) % 6;
+      return 255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)));
+    }));
+  }
+
+  // Ставит точку круга и ползунок по цвету #rrggbb.
+  function showOnWheel(c, hex) {
+    var rgb = [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16) / 255; });
+    var r = rgb[0], g = rgb[1], b = rgb[2];
+    var v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+    var h = !d ? 0 : v === r ? ((g - b) / d + 6) % 6 : v === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    c.level.value = Math.round(v * 100);
+    placeDot(c, h * 60, v ? d / v : 0, v);
+  }
+
+  function placeDot(c, h, s, v) {
+    var a = h * Math.PI / 180;
+    c.wheel.dataset.h = h;
+    c.wheel.dataset.s = s;
+    c.wheel.style.setProperty('--x', 50 + 50 * s * Math.sin(a) + '%');
+    c.wheel.style.setProperty('--y', 50 - 50 * s * Math.cos(a) + '%');
+    c.wheel.style.setProperty('--level', v);
+  }
+
+  function setCustom(c, hex) {
+    c.custom.value = hex || 'custom';
+    c.custom.checked = true;
+    if (hex) c.custom.nextElementSibling.style.background = hex;
+  }
+
+  // Цвет из круга и ползунка — в текстовое поле.
+  function fromWheel(c) {
+    var v = c.level.value / 100;
+    var hex = hsvToHex(+c.wheel.dataset.h, +c.wheel.dataset.s, v);
+    c.wheel.style.setProperty('--level', v);
+    c.text.value = hex;
+    setCustom(c, hex);
+  }
+
+  function initColors() {
+    document.querySelectorAll('[data-color]').forEach(function (box) {
+      var c = colorParts(box);
+      if (c.wheel.dataset.h) return; // уже готово: ответ предпросмотра круг не трогает
+      var hex = parseColor(c.text.value);
+      showOnWheel(c, hex || '#ffffff');
+      if (c.custom.checked) setCustom(c, hex);
+    });
+  }
+  initColors();
+  document.addEventListener('htmx:afterSettle', initColors);
+  // В сохранённой странице поля вернулись к начальным значениям, круг ставим заново.
+  document.addEventListener('htmx:historyRestore', function () {
+    document.querySelectorAll('[data-color-wheel]').forEach(function (w) { delete w.dataset.h; });
+    initColors();
+  });
+
+  document.addEventListener('input', function (e) {
+    var c = colorParts(e.target);
+    if (!c) return;
+    var hex;
+    if (e.target === c.level) {
+      fromWheel(c);
+    } else if (e.target === c.text) {
+      hex = parseColor(c.text.value);
+      setCustom(c, hex);
+      if (hex) showOnWheel(c, hex);
+    } else if (e.target.name === 'color') {
+      hex = e.target.value;
+      if (hex === 'custom') {
+        hex = parseColor(c.text.value);
+        setCustom(c, hex);
+      }
+      if (hex) {
+        c.text.value = hex;
+        showOnWheel(c, hex);
+      }
+    }
+  }, true); // раньше htmx: предпросмотр отправит уже новый цвет
+
+  // Закончили ввод: rgb(), tomato и прочее показываем тем же #rrggbb, который сохранится.
+  document.addEventListener('change', function (e) {
+    var c = colorParts(e.target);
+    if (!c || e.target !== c.text) return;
+    var hex = parseColor(c.text.value);
+    if (hex) c.text.value = hex;
+  });
+
+  function pickOnWheel(c, e) {
+    var r = c.wheel.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width * 2 - 1;
+    var y = (e.clientY - r.top) / r.height * 2 - 1;
+    if (c.level.value === '0') c.level.value = 100; // на чёрном круге выбирать нечего
+    placeDot(c, (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(x, y)), 1);
+    fromWheel(c);
+    c.wheel.dispatchEvent(new Event('input', { bubbles: true })); // для предпросмотра
+  }
+
+  document.addEventListener('pointerdown', function (e) {
+    var c = e.button === 0 && colorParts(e.target);
+    if (!c || !c.wheel.contains(e.target)) return;
+    e.preventDefault();
+    c.wheel.setPointerCapture(e.pointerId);
+    pickOnWheel(c, e);
+  });
+  document.addEventListener('pointermove', function (e) {
+    var c = colorParts(e.target);
+    if (c && e.target === c.wheel && c.wheel.hasPointerCapture(e.pointerId)) pickOnWheel(c, e);
+  });
 })();

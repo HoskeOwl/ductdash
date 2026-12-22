@@ -13,6 +13,10 @@
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
+  /* Цветовой круг: одинаков в обеих темах */
+  --hues: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  --wheel-white: #ffffff;
+  --wheel-edge: #17172b;
 }
 
 :root,
