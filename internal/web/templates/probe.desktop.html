@@ -3,6 +3,6 @@
 {{define "content"}}{{template "probe-page" .Data}}
 {{template "reload" .}}{{end}}
 
-{{define "probe-checks"}}<div class="table-wrap"><table class="t t-checks" aria-label="Recent checks"><thead><tr><th scope="col">Time</th><th scope="col">Result</th><th scope="col" class="num">Code</th><th scope="col" class="num">Response time</th><th scope="col">Error</th></tr></thead><tbody>
+{{define "probe-checks"}}<div class="table-wrap"><table class="t t-checks" aria-label="{{t "Recent checks"}}"><thead><tr><th scope="col">{{t "Time"}}</th><th scope="col">{{t "Result"}}</th><th scope="col" class="num">{{t "Code"}}</th><th scope="col" class="num">{{t "Response time"}}</th><th scope="col">{{t "Error"}}</th></tr></thead><tbody>
 {{range .}}<tr><th scope="row">{{.Time}}</th><td>{{template "check-chip" .}}</td><td class="num">{{.Code}}</td><td class="num">{{.Latency}}</td><td class="wrap">{{.Error}}</td></tr>
 {{end}}</tbody></table></div>{{end}}

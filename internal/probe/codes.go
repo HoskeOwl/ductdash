@@ -1,11 +1,12 @@
 package probe
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
 	"google.golang.org/grpc/codes"
+
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
 // AnyCode — «Любой код» и «Все коды»: подходит любой ответ сервера.
@@ -22,12 +23,12 @@ type HTTPCodes struct {
 func ParseHTTPCodes(s string) (HTTPCodes, error) {
 	var c HTTPCodes
 	if strings.TrimSpace(s) == "" {
-		return c, fmt.Errorf("no codes specified")
+		return c, i18n.M("no codes specified")
 	}
 	for _, part := range strings.Split(s, ",") {
 		part = strings.TrimSpace(part)
 		if part == "" {
-			return HTTPCodes{}, fmt.Errorf("empty item in the code list")
+			return HTTPCodes{}, i18n.M("empty item in the code list")
 		}
 		if part == AnyCode {
 			c.any = true
@@ -44,7 +45,7 @@ func ParseHTTPCodes(s string) (HTTPCodes, error) {
 				return HTTPCodes{}, err
 			}
 			if a > b {
-				return HTTPCodes{}, fmt.Errorf("in the range %d-%d the start is greater than the end", a, b)
+				return HTTPCodes{}, i18n.M("in the range {from}-{to} the start is greater than the end", "from", a, "to", b)
 			}
 		}
 		c.ranges = append(c.ranges, [2]int{a, b})
@@ -55,10 +56,10 @@ func ParseHTTPCodes(s string) (HTTPCodes, error) {
 func parseHTTPCode(s string) (int, error) {
 	n, err := strconv.Atoi(s)
 	if err != nil {
-		return 0, fmt.Errorf("%q is not an HTTP code: it must have three digits", s)
+		return 0, i18n.M("“{code}” is not an HTTP code: it must have three digits", "code", s)
 	}
 	if n < 100 || n > 599 || len(s) != 3 {
-		return 0, fmt.Errorf("codes range from 100 to 599. Fix %s", s)
+		return 0, i18n.M("codes range from 100 to 599. Fix {code}", "code", s)
 	}
 	return n, nil
 }
@@ -121,7 +122,7 @@ type GRPCCodes struct {
 func ParseGRPCCodes(names []string) (GRPCCodes, error) {
 	c := GRPCCodes{set: map[codes.Code]bool{}}
 	if len(names) == 0 {
-		return c, fmt.Errorf("no codes specified")
+		return c, i18n.M("no codes specified")
 	}
 next:
 	for _, n := range names {
@@ -136,7 +137,7 @@ next:
 				continue next
 			}
 		}
-		return GRPCCodes{}, fmt.Errorf("%q is not a gRPC code", n)
+		return GRPCCodes{}, i18n.M("“{code}” is not a gRPC code", "code", n)
 	}
 	return c, nil
 }

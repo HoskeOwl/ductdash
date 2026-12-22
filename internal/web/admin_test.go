@@ -813,7 +813,7 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	form := url.Values{"type": {"http"}, "name": {"Новая"}, "target": {"https://new.example.com"}, "timeout": {"5"}, "method": {"GET"}}
 	resp, body := e.post(t, "/admin/probes", form)
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
-	wantText(t, body, "Select at least one code", `<details class="spoiler" data-codes open>`)
+	wantText(t, body, "Select at least one code", ` data-codes open>`)
 
 	form["code"], form["codes"], form["new_group_on"] = []string{"200-299", "401"}, []string{"418"}, []string{"1"}
 	resp, body = e.post(t, "/admin/probes", form)

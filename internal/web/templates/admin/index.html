@@ -1,12 +1,12 @@
-{{define "title"}}Admin overview{{end}}
+{{define "title"}}{{t "Admin overview"}}{{end}}
 
-{{define "admin"}}<header class="page-head"><div><h1 class="page-title">Admin overview</h1><p class="page-sub">What is set up and whether notifications get through</p></div><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">Add card</a></div></header>
+{{define "admin"}}<header class="page-head"><div><h1 class="page-title">{{t "Admin overview"}}</h1><p class="page-sub">{{t "What is set up and whether notifications get through"}}</p></div><div class="actions"><a class="btn btn-primary" href="/admin/cards/new">{{t "Add card"}}</a></div></header>
 {{range .Data.Notices}}{{template "notice" .}}
 {{end}}<div class="metrics">{{range .Data.Metrics}}<a class="metric" href="{{.Link}}"><span class="metric-label">{{.Label}}</span><strong class="metric-value">{{.Value}}</strong></a>{{end}}</div>
-<h2 class="section-title">Recent notifications</h2>
-{{if not .Data.Recent}}<p class="muted no-margin">No notifications yet.</p>
-{{- else if .Mobile}}<ul class="records-m" aria-label="Recent notifications">{{range .Data.Recent}}<li class="record-m"><div class="record-m-head">{{.Time}}</div><dl><div><dt>Event</dt><dd>{{.Event}}</dd></div><div><dt>Channel</dt><dd>{{.Channel}}</dd></div><div><dt>Result</dt><dd>{{template "result-chip" .}}</dd></div></dl></li>{{end}}</ul>
-{{- else}}<div class="table-wrap"><table class="t t-recent" aria-label="Recent notifications"><thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Channel</th><th scope="col">Result</th></tr></thead><tbody>
+<h2 class="section-title">{{t "Recent notifications"}}</h2>
+{{if not .Data.Recent}}<p class="muted no-margin">{{t "No notifications yet."}}</p>
+{{- else if .Mobile}}<ul class="records-m" aria-label="{{t "Recent notifications"}}">{{range .Data.Recent}}<li class="record-m"><div class="record-m-head">{{.Time}}</div><dl><div><dt>{{t "Event"}}</dt><dd>{{.Event}}</dd></div><div><dt>{{t "Channel"}}</dt><dd>{{.Channel}}</dd></div><div><dt>{{t "Result"}}</dt><dd>{{template "result-chip" .}}</dd></div></dl></li>{{end}}</ul>
+{{- else}}<div class="table-wrap"><table class="t t-recent" aria-label="{{t "Recent notifications"}}"><thead><tr><th scope="col">{{t "Time"}}</th><th scope="col">{{t "Event"}}</th><th scope="col">{{t "Channel"}}</th><th scope="col">{{t "Result"}}</th></tr></thead><tbody>
 {{range .Data.Recent}}<tr><th scope="row" class="cell-name">{{.Time}}</th><td>{{.Event}}</td><td>{{.Channel}}</td><td>{{template "result-chip" .}}</td></tr>
 {{end}}</tbody></table></div>{{end}}{{end}}
 

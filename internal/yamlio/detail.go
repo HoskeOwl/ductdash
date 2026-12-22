@@ -3,196 +3,199 @@ package yamlio
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
 // was — «was X, will be Y».
-func was(x, y string) string {
+func was(l *i18n.Locale, x, y string) string {
 	show := func(s string) string {
 		if s == "" {
-			return "empty"
+			return l.T("empty")
 		}
 		return s
 	}
-	return "was " + show(x) + ", will be " + show(y)
+	return l.T("was {old}, will be {new}", "old", show(x), "new", show(y))
 }
 
 // details собирает подробности: «Interval: was 60 s, will be 120 s. Success codes: …».
-type details []string
+type details struct {
+	l    *i18n.Locale
+	list []string
+}
 
 func (d *details) add(label, x, y string) {
 	if x != y {
-		*d = append(*d, label+": "+was(x, y))
+		d.list = append(d.list, label+": "+was(d.l, x, y))
 	}
 }
 
 // note отмечает изменение без значений: они длинные или секретные.
 func (d *details) note(changed bool, text string) {
 	if changed {
-		*d = append(*d, text)
+		d.list = append(d.list, text)
 	}
 }
 
-func (d details) String() string { return strings.Join(d, ". ") }
+func (d *details) String() string { return d.l.Sentences(d.list) }
 
-func sectionDetail(x, y *config.Section) string {
+func sectionDetail(l *i18n.Locale, x, y *config.Section) string {
 	switch {
 	case x == nil:
-		return cards(len(y.Cards))
+		return cards(l, len(y.Cards))
 	case y == nil:
-		return "Including its cards: " + strconv.Itoa(len(x.Cards))
+		return l.T("Including its cards: {n}", "n", len(x.Cards))
 	}
-	var d details
-	d.add("Icon", x.Icon, y.Icon)
-	if len(d) == 0 {
-		return "The order will change"
+	d := details{l: l}
+	d.add(l.T("Icon"), x.Icon, y.Icon)
+	if len(d.list) == 0 {
+		return l.T("The order will change")
 	}
 	return d.String()
 }
 
-func cards(n int) string {
+func cards(l *i18n.Locale, n int) string {
 	if n == 0 {
-		return "No cards"
+		return l.T("No cards")
 	}
-	return "Cards: " + strconv.Itoa(n)
+	return l.T("Cards: {n}", "n", n)
 }
 
-func cardDetail(x, y config.Card, moved bool) string {
-	var d details
-	d.add("Link", x.URL, y.URL)
-	d.add("Description", x.Description, y.Description)
-	d.add("Icon", x.Icon, y.Icon)
-	d.add("Color", x.Color, y.Color)
-	d.note(moved, "The order will change")
+func cardDetail(l *i18n.Locale, x, y config.Card, moved bool) string {
+	d := details{l: l}
+	d.add(l.T("Link"), x.URL, y.URL)
+	d.add(l.T("Description"), x.Description, y.Description)
+	d.add(l.T("Icon"), x.Icon, y.Icon)
+	d.add(l.T("Color"), x.Color, y.Color)
+	d.note(moved, l.T("The order will change"))
 	return d.String()
 }
 
-func yes(b bool) string {
+func yes(l *i18n.Locale, b bool) string {
 	if b {
-		return "yes"
+		return l.T("yes")
 	}
-	return "no"
+	return l.T("no")
 }
 
-func seconds(n int) string {
+func seconds(l *i18n.Locale, n int) string {
 	if n == 0 {
-		return "default"
+		return l.T("default")
 	}
-	return strconv.Itoa(n) + " s"
+	return l.T("{n} s", "n", n)
 }
 
-func millis(n int) string {
+func millis(l *i18n.Locale, n int) string {
 	if n == 0 {
-		return "off"
+		return l.T("off")
 	}
-	return strconv.Itoa(n) + " ms"
+	return l.T("{n} ms", "n", n)
 }
 
-func blockDetail(x, y *config.Block) string {
+func blockDetail(l *i18n.Locale, x, y *config.Block) string {
 	switch {
 	case x == nil:
-		return "On the monitoring page"
+		return l.T("On the monitoring page")
 	case y == nil:
-		return "Only the block, not its probes"
+		return l.T("Only the block, not its probes")
 	}
-	return "The order will change"
+	return l.T("The order will change")
 }
 
-func probeDetail(x, y *config.Probe, moved bool) string {
+func probeDetail(l *i18n.Locale, x, y *config.Probe, moved bool) string {
 	switch {
 	case x == nil:
 		return map[string]string{config.ProbeHTTP: "HTTP", config.ProbeGRPC: "gRPC"}[y.Type] + ", " + y.Target
 	case y == nil:
-		return "Including its check history"
+		return l.T("Including its check history")
 	}
-	var d details
-	d.add("Type", x.Type, y.Type)
-	d.add("Address", x.Target, y.Target)
-	d.add("Interval", seconds(x.IntervalS), seconds(y.IntervalS))
-	d.add("Timeout", millis(x.TimeoutMS), millis(y.TimeoutMS))
-	d.add("Failures before down", strconv.Itoa(x.FailThreshold), strconv.Itoa(y.FailThreshold))
-	d.add("Successes before recovery", strconv.Itoa(x.OKThreshold), strconv.Itoa(y.OKThreshold))
-	d.add("Paused", yes(x.Paused), yes(y.Paused))
-	d.add("Block", x.Block, y.Block)
-	d.note(moved, "The order will change")
-	d.add("Notification groups", strings.Join(x.Notify, ", "), strings.Join(y.Notify, ", "))
+	d := details{l: l}
+	d.add(l.T("Type"), x.Type, y.Type)
+	d.add(l.T("Address"), x.Target, y.Target)
+	d.add(l.T("Interval"), seconds(l, x.IntervalS), seconds(l, y.IntervalS))
+	d.add(l.T("Timeout"), millis(l, x.TimeoutMS), millis(l, y.TimeoutMS))
+	d.add(l.T("Failures before down"), strconv.Itoa(x.FailThreshold), strconv.Itoa(y.FailThreshold))
+	d.add(l.T("Successes before recovery"), strconv.Itoa(x.OKThreshold), strconv.Itoa(y.OKThreshold))
+	d.add(l.T("Paused"), yes(l, x.Paused), yes(l, y.Paused))
+	d.add(l.T("Block"), x.Block, y.Block)
+	d.note(moved, l.T("The order will change"))
+	d.add(l.T("Notification groups"), l.List(x.Notify), l.List(y.Notify))
 	if a, b := x.HTTP, y.HTTP; a != nil && b != nil {
-		d.add("Method", a.Method, b.Method)
-		d.add("Success codes", a.SuccessCodes, b.SuccessCodes)
-		d.add("Slow threshold", millis(a.DegradedMS), millis(b.DegradedMS))
-		d.note(a.BodyContains != b.BodyContains, "Different response text")
+		d.add(l.T("Method"), a.Method, b.Method)
+		d.add(l.T("Success codes"), a.SuccessCodes, b.SuccessCodes)
+		d.add(l.T("Slow threshold"), millis(l, a.DegradedMS), millis(l, b.DegradedMS))
+		d.note(a.BodyContains != b.BodyContains, l.T("Different response text"))
 		// В заголовках бывают токены, значения не показываем.
-		d.note(!equalJSONish(a.Headers, b.Headers), "Different headers")
+		d.note(!equalJSONish(a.Headers, b.Headers), l.T("Different headers"))
 		d.note(!equalJSONish([]any{a.MaxRedirects, a.TLSSkipVerify, a.CertWarnDays, a.Domain, a.DomainWarnDays},
-			[]any{b.MaxRedirects, b.TLSSkipVerify, b.CertWarnDays, b.Domain, b.DomainWarnDays}), "Different advanced settings")
+			[]any{b.MaxRedirects, b.TLSSkipVerify, b.CertWarnDays, b.Domain, b.DomainWarnDays}), l.T("Different advanced settings"))
 	}
 	if a, b := x.GRPC, y.GRPC; a != nil && b != nil {
-		d.add("Service", a.Service, b.Service)
-		d.add("TLS", yes(a.TLS), yes(b.TLS))
-		d.add("Success codes", strings.Join(a.SuccessCodes, ", "), strings.Join(b.SuccessCodes, ", "))
-		d.add("Slow threshold", millis(a.DegradedMS), millis(b.DegradedMS))
+		d.add(l.T("Service"), a.Service, b.Service)
+		d.add("TLS", yes(l, a.TLS), yes(l, b.TLS))
+		d.add(l.T("Success codes"), l.List(a.SuccessCodes), l.List(b.SuccessCodes))
+		d.add(l.T("Slow threshold"), millis(l, a.DegradedMS), millis(l, b.DegradedMS))
 	}
 	return d.String()
 }
 
-func channelDetail(x, y *config.Channel) string {
+func channelDetail(l *i18n.Locale, x, y *config.Channel) string {
 	switch {
 	case x == nil:
 		return config.DisplayURL(y.URL)
 	case y == nil:
-		return "Including unsent messages"
+		return l.T("Including unsent messages")
 	}
 	a, b := config.DisplayURL(x.URL), config.DisplayURL(y.URL)
 	if x.URL != y.URL && a == b {
-		return "Different token or address"
+		return l.T("Different token or address")
 	}
-	var d details
-	d.add("Address", a, b)
-	d.add("Type", x.Type, y.Type)
+	d := details{l: l}
+	d.add(l.T("Address"), a, b)
+	d.add(l.T("Type"), x.Type, y.Type)
 	return d.String()
 }
 
-func quiet(g config.Group) string {
+func quiet(l *i18n.Locale, g config.Group) string {
 	if g.QuietFrom == "" {
-		return "no"
+		return l.T("no")
 	}
-	mode := "silent"
+	mode := l.T("silent")
 	if g.QuietMode == "defer" {
-		mode = "one digest"
+		mode = l.T("one digest")
 	}
 	return fmt.Sprintf("%s–%s %s", g.QuietFrom, g.QuietTo, mode)
 }
 
-var eventNames = map[string]string{"down": "down", "up": "recovery", "degraded": "slow response",
-	"cert": "certificate", "domain": "domain"}
+var eventNames = map[string]string{"down": i18n.K("event|down"), "up": i18n.K("event|recovery"), "degraded": i18n.K("event|slow response"),
+	"cert": i18n.K("event|certificate"), "domain": i18n.K("event|domain")}
 
-func events(g config.Group) string {
+func events(l *i18n.Locale, g config.Group) string {
 	out := make([]string, len(g.Events))
 	for i, e := range g.Events {
-		out[i] = eventNames[e]
+		out[i] = l.T(eventNames[e])
 	}
-	return strings.Join(out, ", ")
+	return l.List(out)
 }
 
-func groupDetail(x, y *config.Group) string {
+func groupDetail(l *i18n.Locale, x, y *config.Group) string {
 	switch {
 	case x == nil:
-		return strings.Join(append(append([]string{}, y.Channels...), events(*y)), ". ")
+		return l.Sentences(append(append([]string{}, y.Channels...), events(l, *y)))
 	case y == nil:
-		return "Including its notification history"
+		return l.T("Including its notification history")
 	}
 	remind := func(g config.Group) string {
 		if g.RemindEvery == 0 {
-			return "no"
+			return l.T("no")
 		}
-		return "every " + strconv.Itoa(g.RemindEvery/60) + " min"
+		return l.T("every {n} min", "n", g.RemindEvery/60)
 	}
-	var d details
-	d.add("Channels", strings.Join(x.Channels, ", "), strings.Join(y.Channels, ", "))
-	d.add("Events", events(*x), events(*y))
-	d.add("Quiet hours", quiet(*x), quiet(*y))
-	d.add("Reminders", remind(*x), remind(*y))
+	d := details{l: l}
+	d.add(l.T("Channels"), l.List(x.Channels), l.List(y.Channels))
+	d.add(l.T("Events"), events(l, *x), events(l, *y))
+	d.add(l.T("Quiet hours"), quiet(l, *x), quiet(l, *y))
+	d.add(l.T("Reminders"), remind(*x), remind(*y))
 	return d.String()
 }

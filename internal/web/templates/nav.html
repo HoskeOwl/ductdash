@@ -1,30 +1,30 @@
-{{define "nav-desktop"}}<nav id="nav" class="side" aria-label="Main menu"{{if .OOB}} hx-swap-oob="true"{{end}}>
+{{define "nav-desktop"}}<nav id="nav" class="side" aria-label="{{t "Main menu"}}"{{if .OOB}} hx-swap-oob="true"{{end}}>
 <a class="brand" href="/"><img src="{{static "favicon.svg"}}" width="28" height="28" alt="">Ductdash</a>
-<a class="nav-link" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}>{{ui "nav-dashboard" 20}}Homepage</a>
-<a class="nav-link" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}>{{ui "nav-monitoring" 20}}Monitoring<span class="badge-slot" sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></a>
-<a class="nav-link" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}>{{ui "nav-admin" 20}}Admin</a>
+<a class="nav-link" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}>{{ui "nav-dashboard" 20}}{{t "Homepage"}}</a>
+<a class="nav-link" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}>{{ui "nav-monitoring" 20}}{{t "Monitoring"}}<span class="badge-slot" sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></a>
+<a class="nav-link" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}>{{ui "nav-admin" 20}}{{t "Admin"}}</a>
 {{- if eq .Active "admin"}}
 <div class="subnav">
-{{- template "admin-link" (link . "/admin" "index" "Overview")}}
-{{- template "admin-link" (link . "/admin/cards" "cards" "Cards")}}
-{{- template "admin-link" (link . "/admin/probes" "probes" "Probes")}}
-{{- template "admin-link" (link . "/admin/notify/channels" "notify" "Notifications")}}
-{{- template "admin-link" (link . "/admin/import" "import" "Import and backup")}}
-{{- template "admin-link" (link . "/admin/settings" "settings" "Settings")}}</div>{{end}}
+{{- template "admin-link" (link . "/admin" "index" (t "Overview"))}}
+{{- template "admin-link" (link . "/admin/cards" "cards" (t "Cards"))}}
+{{- template "admin-link" (link . "/admin/probes" "probes" (t "Probes"))}}
+{{- template "admin-link" (link . "/admin/notify/channels" "notify" (t "Notifications"))}}
+{{- template "admin-link" (link . "/admin/import" "import" (t "Import and backup"))}}
+{{- template "admin-link" (link . "/admin/settings" "settings" (t "Settings"))}}</div>{{end}}
 <div class="side-spacer"></div>
-<form class="theme-group" role="group" aria-label="Theme" method="post" action="/prefs" hx-boost="false" data-theme-form>
+<form class="theme-group" role="group" aria-label="{{t "Theme"}}" method="post" action="/prefs" hx-boost="false" data-theme-form>
 <input type="hidden" name="back" value="{{.Path}}">
-<button type="submit" class="theme-btn" name="theme" value="dark" aria-pressed="{{eq .Theme "dark"}}">Dark</button>
-<button type="submit" class="theme-btn" name="theme" value="light" aria-pressed="{{eq .Theme "light"}}">Light</button>
-<button type="submit" class="theme-btn" name="theme" value="auto" aria-pressed="{{eq .Theme "auto"}}" aria-label="Match system" title="Match system">Auto</button>
+<button type="submit" class="theme-btn" name="theme" value="dark" aria-pressed="{{eq .Theme "dark"}}">{{t "theme|Dark"}}</button>
+<button type="submit" class="theme-btn" name="theme" value="light" aria-pressed="{{eq .Theme "light"}}">{{t "theme|Light"}}</button>
+<button type="submit" class="theme-btn" name="theme" value="auto" aria-pressed="{{eq .Theme "auto"}}" aria-label="{{t "Match system"}}" title="{{t "Match system"}}">{{t "theme|Auto"}}</button>
 </form>
-<a class="view-link" href="?view=mobile" hx-boost="false">Mobile version</a>
+<a class="view-link" href="?view=mobile" hx-boost="false">{{t "Mobile version"}}</a>
 </nav>{{end}}
 
-{{define "nav-mobile"}}<nav id="nav" class="tabbar" aria-label="Main menu"{{if .OOB}} hx-swap-oob="true"{{end}}>
-<a class="tab" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-dashboard" 22}}</span>Homepage</a>
-<a class="tab" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-monitoring" 22}}<span sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></span>Monitoring</a>
-<a class="tab" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-admin" 22}}</span>Admin</a>
+{{define "nav-mobile"}}<nav id="nav" class="tabbar" aria-label="{{t "Main menu"}}"{{if .OOB}} hx-swap-oob="true"{{end}}>
+<a class="tab" href="/"{{if eq .Active "dashboard"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-dashboard" 22}}</span>{{t "Homepage"}}</a>
+<a class="tab" href="/status"{{if eq .Active "status"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-monitoring" 22}}<span sse-swap="attention" hx-target="this" hx-swap="innerHTML">{{template "nav-badge" .Attention}}</span></span>{{t "Monitoring"}}</a>
+<a class="tab" href="/admin"{{if eq .Active "admin"}} aria-current="page"{{end}}><span class="tab-icon">{{ui "nav-admin" 22}}</span>{{t "Admin"}}</a>
 </nav>{{end}}
 
 {{define "admin-link"}}<a class="admin-link" href="{{.Href}}"{{if .Active}} aria-current="page"{{end}}>{{.Text}}</a>{{end}}

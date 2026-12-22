@@ -30,7 +30,7 @@
     var effective = theme === 'auto' ? systemTheme() : theme;
     document.querySelectorAll('[data-toggle-theme]').forEach(function (b) {
       b.value = effective === 'light' ? 'dark' : 'light';
-      b.textContent = effective === 'light' ? 'Dark' : 'Light';
+      b.textContent = effective === 'light' ? b.dataset.dark : b.dataset.light;
     });
   }
 
@@ -98,6 +98,21 @@
     dialog.close();
     field.focus();
   }, true);
+
+  // Язык сайта сменили: меню и направление письма стоят вне #content, поэтому страницу открываем целиком.
+  // Форму с ошибками не трогаем, иначе пропадёт введённое.
+  document.addEventListener('htmx:beforeSwap', function (e) {
+    var d = e.detail;
+    var lang = d.xhr && d.xhr.getResponseHeader('Content-Language');
+    if (!lang || lang === root.lang || !d.target || d.target.id !== 'content') return;
+    var asked = d.pathInfo && d.pathInfo.finalRequestPath;
+    var redirected = asked && new URL(asked, location.href).href.split('#')[0] !== d.xhr.responseURL;
+    if (d.requestConfig.verb !== 'get' && !redirected) return;
+    d.shouldSwap = false;
+    // Страницы, запомненные для кнопки «Назад», остались на прежнем языке.
+    [sessionStorage, localStorage].forEach(function (s) { s.removeItem('htmx-history-cache'); });
+    location.assign(d.xhr.responseURL);
+  });
 
   // 4. Имя выбранного файла: само поле прозрачное.
   document.addEventListener('change', function (e) {
@@ -181,7 +196,7 @@
     });
     var other = box.querySelector('input[name=codes]');
     if (other && other.value.trim()) list.push(other.value.trim());
-    box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'none selected';
+    box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || box.dataset.none;
   });
 
   // 8. Свой цвет карточки выбирают в окне: круг, яркость и текстовое поле показывают один цвет.

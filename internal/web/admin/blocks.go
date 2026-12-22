@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
 
@@ -45,13 +45,13 @@ type ProbeRow struct {
 }
 
 func (h *Handler) probesView() ProbesView {
-	s := h.Config.Get()
+	s, l := h.Config.Get(), h.loc()
 	v := ProbesView{Named: len(s.Blocks) > 0, New: newForm()}
 	for i, b := range s.ProbesByBlock() {
 		row := BlockRow{ID: b.ID, Name: b.Name, First: i == 0, Last: i == len(s.Blocks)-1}
 		for j, p := range b.Probes {
 			pr := ProbeRow{ID: p.ID, Name: p.Name, Type: typeName(p.Type), Address: shortAddress(p.Target),
-				Interval: fmt.Sprintf("%d s", int(s.ProbeInterval(p)/time.Second)), Groups: strings.Join(p.Notify, ", "),
+				Interval: l.T("{n} s", "n", int(s.ProbeInterval(p)/time.Second)), Groups: l.List(p.Notify),
 				Status: state.Unknown, First: j == 0, Last: j == len(b.Probes)-1}
 			if t, ok := h.Tracker.Get(p.ID); ok {
 				pr.Status = t.Status
@@ -79,7 +79,7 @@ func blockIDOf(b config.Block) int64 { return b.ID }
 
 func (h *Handler) blockSave(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if !ok || err != nil {
 		h.fail(w, r, cmpErr(err, errNotFound))
 		return
@@ -101,7 +101,7 @@ func (h *Handler) blockSave(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 		if err != nil {
-			err = f.addValidation(err, map[string]label{"name": {"name", "name"}})
+			err = f.addValidation(err, map[string]label{"name": {"name", i18n.K("name")}})
 		}
 	}
 	if err != nil {
@@ -144,12 +144,13 @@ func (h *Handler) blockDeletePage(w http.ResponseWriter, r *http.Request) {
 		h.notFound(w, r)
 		return
 	}
-	text := "It has no probes."
+	l := h.loc()
+	text := l.T("It has no probes.")
 	if n := len(s.ProbesByBlock()[i].Probes); n > 0 {
-		text = fmt.Sprintf("Its probes will not be deleted: %d. They will move to “Other probes” and keep their history.", n)
+		text = l.T("Its probes will not be deleted: {n}. They will move to “Other probes” and keep their history.", "n", n)
 	}
-	h.confirm(w, r, "admin/probes", Confirm{Title: "Delete block " + s.Blocks[i].Name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/blocks/%d/delete", id), Button: "Delete block", Back: "/admin/probes"})
+	h.confirm(w, r, "admin/probes", Confirm{Title: l.T("Delete block {name}?", "name", s.Blocks[i].Name), Text: text,
+		Action: fmt.Sprintf("/admin/blocks/%d/delete", id), Button: l.T("Delete block"), Back: "/admin/probes"})
 }
 
 func (h *Handler) blockDelete(w http.ResponseWriter, r *http.Request) {
@@ -173,7 +174,7 @@ func (h *Handler) blockDelete(w http.ResponseWriter, r *http.Request) {
 // probeReorder меняет порядок блоков и проб. Формат запроса тот же, что у reorder:
 // move=probe-12-up, move=block-3-down или order=«блок:проба,проба;0:проба».
 func (h *Handler) probeReorder(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -186,7 +187,7 @@ func (h *Handler) probeReorder(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errStale) || errors.Is(err, errNotFound) {
 		v := h.probesView()
-		v.Error = staleOrder
+		v.Error = h.loc().T(staleOrder)
 		h.invalid(w, r, pageProbes, "admin/probes", v)
 		return
 	}

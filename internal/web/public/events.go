@@ -112,7 +112,7 @@ func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusC
 	if err := writeEvent(w, "attention", badge); err != nil {
 		return err
 	}
-	if err := writeEvent(w, "summary", html.EscapeString(Summary(h.Tracker.All()))); err != nil {
+	if err := writeEvent(w, "summary", html.EscapeString(Summary(h.loc(), h.Tracker.All()))); err != nil {
 		return err
 	}
 	return h.sendBanners(w, r, banners)

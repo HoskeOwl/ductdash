@@ -44,7 +44,7 @@ func TestSummary(t *testing.T) {
 		{repeat(state.Paused, 5), "5 probes: 5 paused"},
 	}
 	for _, tt := range tests {
-		if got := Summary(views(tt.in...)); got != tt.want {
+		if got := Summary(nil, views(tt.in...)); got != tt.want {
 			t.Errorf("Summary(%d) = %q, ожидалось %q", len(tt.in), got, tt.want)
 		}
 	}
@@ -64,7 +64,7 @@ func TestFormatLatency(t *testing.T) {
 		{12400 * time.Millisecond, "12 s"},
 	}
 	for _, tt := range tests {
-		if got := FormatLatency(tt.d); got != tt.want {
+		if got := FormatLatency(nil, tt.d); got != tt.want {
 			t.Errorf("FormatLatency(%v) = %q, ожидалось %q", tt.d, got, tt.want)
 		}
 	}
@@ -86,8 +86,8 @@ func TestBuildStatusBlocks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := BuildStatus(tt.snap.ProbesByBlock(), views(state.Up, state.Paused, state.Down, state.Unknown),
-				func(p state.ProbeView) Row { return NewRow(p, ProbeInfo{}, time.Time{}) })
+			v := BuildStatus(nil, tt.snap.ProbesByBlock(), views(state.Up, state.Paused, state.Down, state.Unknown),
+				func(p state.ProbeView) Row { return NewRow(nil, p, ProbeInfo{}, time.Time{}) })
 			var got []string
 			for _, b := range v.Blocks {
 				ids := make([]int64, len(b.Rows))
@@ -127,7 +127,7 @@ func TestTerms(t *testing.T) {
 		{14 * 24 * time.Hour, Term{"14 days", true}}, {time.Hour, Term{"1 day", true}}, {-time.Hour, Term{"expired", true}},
 	}
 	for _, tt := range tests {
-		if got := newTerm(now.Add(tt.left), now, 14); got != tt.want {
+		if got := newTerm(nil, now.Add(tt.left), now, 14); got != tt.want {
 			t.Errorf("%v: %+v, нужно %+v", tt.left, got, tt.want)
 		}
 	}
@@ -136,7 +136,7 @@ func TestTerms(t *testing.T) {
 func TestLasted(t *testing.T) {
 	for d, want := range map[time.Duration]string{30 * time.Second: "less than a minute", 17 * time.Minute: "17 minutes", time.Hour: "1 hour",
 		125 * time.Minute: "2 hours 5 minutes", 49 * time.Hour: "2 days 1 hour"} {
-		if got := lasted(d); got != want {
+		if got := lasted(nil, d); got != want {
 			t.Errorf("%v: %q, нужно %q", d, got, want)
 		}
 	}

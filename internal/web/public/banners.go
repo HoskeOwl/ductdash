@@ -10,7 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
 
@@ -29,7 +31,7 @@ type Banner struct {
 }
 
 // BuildBanners собирает баннеры: сначала упавшие пробы, затем каналы, которые не доставляют сообщения.
-func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.ChannelAlert, now time.Time) []Banner {
+func BuildBanners(l *i18n.Locale, snap *config.Snapshot, down []store.DownAlert, failed []store.ChannelAlert, now time.Time) []Banner {
 	loc := snap.Settings.Location()
 	probes := map[int64]config.Probe{}
 	for _, p := range snap.Probes {
@@ -41,80 +43,62 @@ func BuildBanners(snap *config.Snapshot, down []store.DownAlert, failed []store.
 		if !ok {
 			continue
 		}
-		b := Banner{Kind: "down", Title: p.Name + " has been down for " + DownFor(now.Sub(d.StartedAt)) + ".",
-			Link: fmt.Sprintf("/probes/%d", p.ID), LinkText: "Open probe"}
-		fails := failsInRow(p.FailThreshold)
+		b := Banner{Kind: "down", Title: l.T("{probe} has been down for {duration}.", "probe", p.Name, "duration", DownFor(l, now.Sub(d.StartedAt))),
+			Link: fmt.Sprintf("/probes/%d", p.ID), LinkText: l.T("Open probe")}
+		fails := l.N("{n} failure", "{n} failures in a row", max(p.FailThreshold, 1), "n", l.Count(max(p.FailThreshold, 1)))
 		if d.Cause != "" {
-			b.Text = capitalize(d.Cause) + ", " + fails + "."
+			b.Text = l.T("{cause}, {failures}.", "cause", capitalize(alert.CauseText(l, d.Cause)), "failures", fails)
 		} else {
-			b.Text = capitalize(fails) + "."
+			b.Text = l.T("{failures}.", "failures", capitalize(fails))
 		}
 		switch {
 		case d.NotifiedAt != nil:
-			b.Text += " Notifications sent " + At(*d.NotifiedAt, now, loc) + "."
+			b.Text += " " + l.T("Notifications sent {when}.", "when", At(l, *d.NotifiedAt, now, loc))
 		case d.DeferredUntil != nil:
-			b.Text += " Quiet hours, a digest will be sent " + At(*d.DeferredUntil, now, loc) + "."
+			b.Text += " " + l.T("Quiet hours, a digest will be sent {when}.", "when", At(l, *d.DeferredUntil, now, loc))
 		}
 		out = append(out, b)
 	}
 	for _, c := range failed {
-		b := Banner{Kind: "degraded", Title: undelivered(c.Queued + c.Dropped), Link: "/admin", LinkText: "Details"}
-		b.Text = "Channel “" + c.Channel + "”"
+		b := Banner{Kind: "degraded", Title: undelivered(l, c.Queued+c.Dropped), Link: "/admin", LinkText: l.T("Details")}
 		if c.Queued > 0 && c.NextAt != nil {
-			b.Text += ": next attempt " + At(*c.NextAt, now, loc)
+			b.Text = l.T("Channel “{channel}”: next attempt {when}.", "channel", c.Channel, "when", At(l, *c.NextAt, now, loc))
 		} else {
-			b.Text += " is not working, the failure started " + At(c.Since, now, loc)
+			b.Text = l.T("Channel “{channel}” is not working, the failure started {when}.", "channel", c.Channel, "when", At(l, c.Since, now, loc))
 		}
-		b.Text += "."
 		if c.Dropped > 0 {
-			b.Text += fmt.Sprintf(" Dropped after a day of attempts: %d.", c.Dropped)
+			b.Text += " " + l.T("Dropped after a day of attempts: {n}.", "n", c.Dropped)
 		}
 		out = append(out, b)
 	}
 	return out
 }
 
-func undelivered(n int) string {
-	if n == 1 {
-		return "One notification was not delivered."
-	}
-	return fmt.Sprintf("%d notifications were not delivered.", n)
+func undelivered(l *i18n.Locale, n int) string {
+	return l.N("One notification was not delivered.", "{n} notifications were not delivered.", n)
 }
 
-// failsInRow — «three failures in a row».
-func failsInRow(n int) string {
-	if n <= 1 {
-		return "one failure"
-	}
-	num := fmt.Sprint(n)
-	if words := []string{"two", "three", "four", "five"}; n-2 < len(words) {
-		num = words[n-2]
-	}
-	return num + " failures in a row"
-}
-
-// DownFor — «3 minutes», «2 hours», «5 days».
-func DownFor(d time.Duration) string {
+// DownFor — «3 minutes», «2 hours», «5 days»: сколько проба не отвечает.
+func DownFor(l *i18n.Locale, d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
-		return "less than a minute"
+		return l.T("for|less than a minute")
 	case m < 60:
-		return fmt.Sprintf("%d %s", m, Plural(m, "minute", "minutes"))
+		return l.N("for|{n} minute", "for|{n} minutes", m)
 	case m < 48*60:
-		return fmt.Sprintf("%d %s", m/60, Plural(m/60, "hour", "hours"))
+		return l.N("for|{n} hour", "for|{n} hours", m/60)
 	}
-	days := m / (24 * 60)
-	return fmt.Sprintf("%d %s", days, Plural(days, "day", "days"))
+	return l.N("for|{n} day", "for|{n} days", m/(24*60))
 }
 
 // At — «at 14:29», а для другого дня «on 17 Dec at 14:29».
-func At(t, now time.Time, loc *time.Location) string {
+func At(l *i18n.Locale, t, now time.Time, loc *time.Location) string {
 	t = t.In(loc)
 	if t.Format(time.DateOnly) == now.In(loc).Format(time.DateOnly) {
-		return "at " + t.Format("15:04")
+		return l.T("at {time}", "time", t.Format("15:04"))
 	}
-	return "on " + t.Format("2 Jan") + " at " + t.Format("15:04")
+	return l.T("on {date} at {time}", "date", l.ShortDay(t), "time", t.Format("15:04"))
 }
 
 func capitalize(s string) string {
@@ -134,7 +118,7 @@ func (h *Handler) banners(ctx context.Context) []Banner {
 		}
 		return nil
 	}
-	return BuildBanners(h.Config.Get(), down, failed, h.Now())
+	return BuildBanners(h.loc(), h.Config.Get(), down, failed, h.Now())
 }
 
 // bannersHTML рисует баннеры для SSE.

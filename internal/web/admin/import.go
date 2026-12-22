@@ -13,8 +13,8 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/backup"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/store"
-	"github.com/HoskeOwl/ductdash/internal/web/public"
 	"github.com/HoskeOwl/ductdash/internal/yamlio"
 )
 
@@ -50,45 +50,42 @@ type ImportView struct {
 type ChangeRow struct{ Op, Word, What, Detail string }
 
 var (
-	opWords = map[string]string{"add": "Will be added", "change": "Will change", "remove": "Will be deleted"}
-	kinds   = map[string]string{"section": "Section", "card": "Card", "probe": "Probe", "block": "Probe block", "channel": "Channel", "group": "Notification group"}
-	setting = map[string]string{"title": "Homepage title", "timezone": "Time zone"}
+	opWords = map[string]string{"add": i18n.K("Will be added"), "change": i18n.K("Will change"), "remove": i18n.K("Will be deleted")}
+	kinds   = map[string]string{"section": i18n.K("Section “{name}”"), "card": i18n.K("Card {name}"), "probe": i18n.K("Probe {name}"),
+		"block": i18n.K("Probe block “{name}”"), "channel": i18n.K("Channel “{name}”"), "group": i18n.K("Notification group “{name}”")}
+	setting = map[string]string{"title": i18n.K("Homepage title"), "timezone": i18n.K("Time zone")}
 )
 
-func changeRow(c yamlio.Change) ChangeRow {
-	row := ChangeRow{Op: c.Op, Word: opWords[c.Op], Detail: c.Detail}
-	switch {
-	case c.Kind == "setting":
-		row.What = setting[c.Name]
-	case c.Kind == "card":
-		_, name, _ := strings.Cut(c.Name, " / ")
-		row.What = "Card " + name
-		if c.Op == "change" {
-			row.What = "Card " + c.Name
-		}
-	case c.Kind == "probe":
-		row.What = "Probe " + c.Name
-	default:
-		row.What = kinds[c.Kind] + " “" + c.Name + "”"
+func changeRow(l *i18n.Locale, c yamlio.Change) ChangeRow {
+	row := ChangeRow{Op: c.Op, Word: l.T(opWords[c.Op]), Detail: c.Detail}
+	if c.Kind == "setting" {
+		row.What = l.T(setting[c.Name])
+		return row
 	}
+	name := c.Name
+	if c.Kind == "card" && c.Op != "change" {
+		_, name, _ = strings.Cut(name, " / ")
+	}
+	row.What = l.T(kinds[c.Kind], "name", name)
 	return row
 }
 
 func (h *Handler) importPage(w http.ResponseWriter, r *http.Request) {
 	v := ImportView{Mode: string(yamlio.ModeReplace)}
 	if r.URL.Query().Get("done") != "" {
-		v.Notice = &Notice{Kind: "up", Title: "Settings applied.", Text: "Probes are already using the new settings."}
+		v.Notice = &Notice{Kind: "up", Title: h.loc().T("Settings applied."), Text: h.loc().T("Probes are already using the new settings.")}
 	}
 	h.Render.Render(w, r, http.StatusOK, pageImport, "admin/import", v)
 }
 
 // importPost показывает разницу, а с action=apply применяет её. До этого ничего не меняется.
 func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
-	f, file, err := readMultipart(w, r, maxYAML)
+	f, file, err := h.readMultipart(w, r, maxYAML)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	l := h.loc()
 	ref := f.Get("ref")
 	if f.Get("action") == "cancel" {
 		h.imports.drop(ref)
@@ -107,22 +104,22 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	data, ok := h.imports.get(ref)
 	switch {
 	case file != nil && file.tooBig:
-		bad("The file is larger than 1 MB")
+		bad(l.T("The file is larger than 1 MB"))
 		return
 	case file != nil:
 		doc, err := yamlio.Decode(bytes.NewReader(file.data))
 		if err != nil {
-			bad("Could not read the file. " + upperFirst(err.Error()))
+			bad(l.T("Could not read the file. {reason}", "reason", upperFirst(l.Err(err))))
 			return
 		}
 		h.imports.drop(ref)
 		data = &importData{name: filepath.Base(file.name), doc: doc}
 		ref = h.imports.put(data)
 	case !ok && ref != "":
-		bad("The uploaded file is no longer available. Choose it again")
+		bad(l.T("The uploaded file is no longer available. Choose it again"))
 		return
 	case !ok:
-		bad("Choose a YAML file")
+		bad(l.T("Choose a YAML file"))
 		return
 	}
 
@@ -132,7 +129,7 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 		// Прежние значения пропадут: без согласия не перезаписываем.
 		if cur := h.Config.Get(); fmt.Sprint(cur.Rev) == rev && f.Get("confirm") != "1" {
 			next := yamlio.Merge(cur, in, mode)
-			if lost := overwritten(yamlio.Diff(cur, next)); lost != "" && config.Validate(next) == nil {
+			if lost := overwritten(l, yamlio.Diff(l, cur, next)); lost != "" && config.Validate(next) == nil {
 				h.confirmImport(w, r, lost, []HiddenField{{"ref", ref}, {"rev", rev}, {"mode", string(mode)}, {"action", "apply"}, {"confirm", "1"}})
 				return
 			}
@@ -151,7 +148,7 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 			seeOther(w, r, "/admin/import?done=1")
 			return
 		case errors.Is(err, errStale):
-			v.Notice = &Notice{Kind: "degraded", Title: "The settings changed while you were reviewing.", Text: "Check the new changes and apply again."}
+			v.Notice = &Notice{Kind: "degraded", Title: l.T("The settings changed while you were reviewing."), Text: l.T("Check the new changes and apply again.")}
 		case !errors.As(err, &ve):
 			h.fail(w, r, err)
 			return
@@ -161,17 +158,16 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 	cur := h.Config.Get()
 	next := yamlio.Merge(cur, in, mode)
 	v.File, v.Ref, v.Rev, v.Preview = data.name, ref, cur.Rev, true
-	diff := yamlio.Diff(cur, next)
+	diff := yamlio.Diff(l, cur, next)
 	for _, c := range diff {
-		v.Changes = append(v.Changes, changeRow(c))
+		v.Changes = append(v.Changes, changeRow(l, c))
 	}
-	v.Warning = overwritten(diff)
-	n := len(v.Changes)
-	v.Button = fmt.Sprintf("Apply %d %s", n, public.Plural(n, "change", "changes"))
+	v.Warning = overwritten(l, diff)
+	v.Button = l.N("Apply {n} change", "Apply {n} changes", len(v.Changes))
 	var ve config.ValidationError
 	if errors.As(config.Validate(next), &ve) {
 		for _, e := range ve {
-			v.Invalid = append(v.Invalid, e.Path+": "+e.Msg)
+			v.Invalid = append(v.Invalid, e.Path+": "+l.Msg(e.Msg))
 		}
 		h.invalid(w, r, pageImport, "admin/import", v)
 		return
@@ -184,22 +180,22 @@ func (h *Handler) importPost(w http.ResponseWriter, r *http.Request) {
 const lostLimit = 5
 
 // overwritten описывает, что импорт перезапишет и удалит: «Will be overwritten: probe NAS. Will be deleted: card Mail.»
-func overwritten(diff []yamlio.Change) string {
+func overwritten(l *i18n.Locale, diff []yamlio.Change) string {
 	names := map[string][]string{}
 	for _, c := range diff {
-		names[c.Op] = append(names[c.Op], lowerFirst(changeRow(c).What))
+		names[c.Op] = append(names[c.Op], lowerFirst(changeRow(l, c).What))
 	}
 	var out []string
-	for _, x := range []struct{ op, word string }{{"change", "Will be overwritten"}, {"remove", "Will be deleted"}} {
+	for _, x := range []struct{ op, word string }{{"change", i18n.K("Will be overwritten: {items}.")}, {"remove", i18n.K("Will be deleted: {items}.")}} {
 		list := names[x.op]
 		if len(list) == 0 {
 			continue
 		}
-		more := ""
+		items := l.List(list)
 		if n := len(list) - lostLimit; n > 1 {
-			list, more = list[:lostLimit], fmt.Sprintf(" and %d more", n)
+			items = l.T("{items} and {n} more", "items", l.List(list[:lostLimit]), "n", n)
 		}
-		out = append(out, x.word+": "+strings.Join(list, ", ")+more+".")
+		out = append(out, l.T(x.word, "items", items))
 	}
 	return strings.Join(out, " ")
 }
@@ -212,8 +208,9 @@ func lowerFirst(s string) string {
 }
 
 func (h *Handler) confirmImport(w http.ResponseWriter, r *http.Request, lost string, hidden []HiddenField) {
-	c := Confirm{Title: "Overwrite settings?", Text: lost + " The previous values will not be kept.",
-		Action: "/admin/import", Button: "Overwrite", Back: "/admin/import", Hidden: hidden}
+	l := h.loc()
+	c := Confirm{Title: l.T("Overwrite settings?"), Text: lost + " " + l.T("The previous values will not be kept."),
+		Action: "/admin/import", Button: l.T("Overwrite"), Back: "/admin/import", Hidden: hidden}
 	h.confirmOver(w, r, "admin/import", c)
 }
 

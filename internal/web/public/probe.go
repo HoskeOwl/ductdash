@@ -1,7 +1,6 @@
 package public
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,7 +10,7 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/config"
-	"github.com/HoskeOwl/ductdash/internal/dashboard"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
@@ -87,12 +86,12 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 			h.Log.ErrorContext(r.Context(), "probe incidents", "id", id, "err", err)
 		}
 	}
-	v := BuildProbe(p, in, h.Tracker.Recent(id), incidents, r.URL.Query().Get("all") != "", now)
+	v := BuildProbe(h.loc(), p, in, h.Tracker.Recent(id), incidents, r.URL.Query().Get("all") != "", now)
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == liveTarget {
 		html, err := h.Render.Fragment(r, "probe", "probe-refresh", v)
 		if err != nil {
 			h.Log.ErrorContext(r.Context(), "probe page", "id", id, "err", err)
-			http.Error(w, "Internal error", http.StatusInternalServerError)
+			http.Error(w, h.loc().T("Internal error"), http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -104,23 +103,23 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 }
 
 // BuildProbe собирает страницу пробы. recent — последние проверки, старые сначала.
-func BuildProbe(p state.ProbeView, in ProbeInfo, recent []probe.Result, incidents []store.ProbeIncident, all bool, now time.Time) ProbeView {
+func BuildProbe(l *i18n.Locale, p state.ProbeView, in ProbeInfo, recent []probe.Result, incidents []store.ProbeIncident, all bool, now time.Time) ProbeView {
 	loc := in.Settings.Location()
 	v := ProbeView{ID: p.ProbeID, Name: p.Name, Kind: "HTTP", Target: in.Probe.Target, Status: p.Status, Paused: in.Probe.Paused,
-		Metrics: newMetrics(in), All: all, Summary: incidentsSummary(in), Facts: facts(p, in, now)}
+		Metrics: newMetrics(l, in), All: all, Summary: incidentsSummary(l, in), Facts: facts(l, p, in, now)}
 	if in.Probe.Type == config.ProbeGRPC {
 		v.Kind = "gRPC"
 	}
-	v.bars(recent, now, loc)
+	v.bars(l, recent, now, loc)
 	for i := len(recent) - 1; i >= 0; i-- {
 		if !all && len(v.Checks) == shortChecks {
 			v.More = len(recent)
 			break
 		}
-		v.Checks = append(v.Checks, checkRow(recent[i], now, loc))
+		v.Checks = append(v.Checks, checkRow(l, recent[i], now, loc))
 	}
 	for _, x := range incidents {
-		v.Incidents = append(v.Incidents, incidentRow(x, now, loc))
+		v.Incidents = append(v.Incidents, incidentRow(l, x, now, loc))
 	}
 	return v
 }
@@ -135,13 +134,13 @@ func resultStatus(r probe.Result) state.Status {
 	return state.Up
 }
 
-func (v *ProbeView) bars(recent []probe.Result, now time.Time, loc *time.Location) {
+func (v *ProbeView) bars(l *i18n.Locale, recent []probe.Result, now time.Time, loc *time.Location) {
 	n := len(recent)
 	if n == 0 {
-		v.BarsTitle = "Recent checks"
+		v.BarsTitle = l.T("Recent checks")
 		return
 	}
-	v.BarsTitle = fmt.Sprintf("Last %d %s", n, Plural(n, "check", "checks"))
+	v.BarsTitle = l.N("Last {n} check", "Last {n} checks", n)
 	var ok, slow int
 	for _, r := range recent {
 		s := resultStatus(r)
@@ -153,105 +152,105 @@ func (v *ProbeView) bars(recent []probe.Result, now time.Time, loc *time.Locatio
 			slow++
 		}
 	}
-	v.BarsLabel = fmt.Sprintf("Successful: %d, of which slow: %d. Failed: %d", ok, slow, n-ok)
-	v.From, v.To = moment(recent[0].At, now, loc, "15:04"), moment(recent[n-1].At, now, loc, "15:04")
+	v.BarsLabel = l.T("Successful: {ok}, of which slow: {slow}. Failed: {failed}", "ok", ok, "slow", slow, "failed", n-ok)
+	v.From, v.To = moment(l, recent[0].At, now, loc, "15:04"), moment(l, recent[n-1].At, now, loc, "15:04")
 }
 
 // moment — время, а для другого дня ещё и дата: «17 Dec 14:29».
-func moment(t, now time.Time, loc *time.Location, layout string) string {
+func moment(l *i18n.Locale, t, now time.Time, loc *time.Location, layout string) string {
 	t = t.In(loc)
 	if t.Format(time.DateOnly) != now.In(loc).Format(time.DateOnly) {
-		layout = "2 Jan " + layout
+		return l.ShortDay(t) + " " + t.Format(layout)
 	}
 	return t.Format(layout)
 }
 
-func checkRow(r probe.Result, now time.Time, loc *time.Location) CheckRow {
-	c := CheckRow{Time: moment(r.At, now, loc, time.TimeOnly), Status: resultStatus(r), Word: "Success", Code: r.Code,
-		Latency: FormatLatency(r.Latency), Error: dash}
+func checkRow(l *i18n.Locale, r probe.Result, now time.Time, loc *time.Location) CheckRow {
+	c := CheckRow{Time: moment(l, r.At, now, loc, time.TimeOnly), Status: resultStatus(r), Word: l.T("Success"), Code: r.Code,
+		Latency: FormatLatency(l, r.Latency), Error: dash}
 	switch c.Status {
 	case state.Down:
-		c.Word = "Failure"
+		c.Word = l.T("Failure")
 	case state.Degraded:
-		c.Word = "Slow"
+		c.Word = l.T("status|Slow")
 	}
 	if c.Code == "" {
 		c.Code = dash
 	}
-	c.Note = c.Code + ", " + c.Latency
+	c.Note = l.List([]string{c.Code, c.Latency})
 	if r.Err != "" {
-		c.Error = capitalize(r.Err)
+		c.Error = capitalize(alert.CauseText(l, r.Err))
 		c.Note = c.Error
 	}
 	return c
 }
 
-func incidentRow(x store.ProbeIncident, now time.Time, loc *time.Location) IncidentRow {
+func incidentRow(l *i18n.Locale, x store.ProbeIncident, now time.Time, loc *time.Location) IncidentRow {
 	t, today := x.StartedAt.In(loc), now.In(loc)
-	day := dashboard.FormatDay(t)
+	day := l.Day(t)
 	if t.Format(time.DateOnly) == today.Format(time.DateOnly) {
-		day = "Today"
+		day = l.T("Today")
 	}
-	row := IncidentRow{Title: day + ", " + t.Format("15:04"), Status: state.Down, Open: x.EndedAt == nil}
+	row := IncidentRow{Title: l.List([]string{day, t.Format("15:04")}), Status: state.Down, Open: x.EndedAt == nil}
 	if x.Kind == store.IncidentDegraded {
 		row.Status = state.Degraded
 	}
 	var text []string
 	if x.Cause != "" {
-		text = append(text, capitalize(x.Cause))
+		text = append(text, capitalize(alert.CauseText(l, x.Cause)))
 	}
 	if len(x.Groups) > 0 {
-		text = append(text, "Notified: "+strings.Join(x.Groups, ", "))
+		text = append(text, l.T("Notified: {groups}", "groups", l.List(x.Groups)))
 	}
-	row.Text = strings.Join(text, ". ")
+	row.Text = l.Sentences(text)
 	end := now
 	if x.EndedAt != nil {
 		end = *x.EndedAt
 	}
-	row.Duration = alert.HumanDuration(end.Sub(x.StartedAt))
+	row.Duration = alert.HumanDuration(l, end.Sub(x.StartedAt))
 	if row.Open {
-		row.Duration = "Ongoing, " + row.Duration
+		row.Duration = l.T("Ongoing, {duration}", "duration", row.Duration)
 	}
 	return row
 }
 
-func incidentsSummary(in ProbeInfo) string {
+func incidentsSummary(l *i18n.Locale, in ProbeInfo) string {
 	i := in.Stats.Incidents
 	switch {
 	case !hasIncidents(in):
 		return ""
 	case i.Count == 0:
-		return "No outages in the last 30 days."
+		return l.T("No outages in the last 30 days.")
 	}
-	s := fmt.Sprintf("Last 30 days: %d %s, %s of downtime", i.Count, Plural(i.Count, "incident", "incidents"), lasted(i.Total))
+	count := l.N("{n} incident", "{n} incidents", i.Count)
 	if i.Count > 1 {
-		s += ", longest " + lasted(i.Longest)
+		return l.T("Last 30 days: {incidents}, {total} of downtime, longest {longest}.",
+			"incidents", count, "total", lasted(l, i.Total), "longest", lasted(l, i.Longest))
 	}
-	return s + "."
+	return l.T("Last 30 days: {incidents}, {total} of downtime.", "incidents", count, "total", lasted(l, i.Total))
 }
 
 // lasted — «17 minutes», «1 hour 5 minutes», «2 days 4 hours».
-func lasted(d time.Duration) string {
+func lasted(l *i18n.Locale, d time.Duration) string {
 	m := int(d / time.Minute)
-	part := func(n int, one, many string) string {
-		if n == 0 {
-			return ""
-		}
-		return fmt.Sprintf(" %d %s", n, Plural(n, one, many))
+	days, hours, minutes := m/(24*60), m/60%24, m%60
+	if m < 1 {
+		return l.T("less than a minute")
 	}
-	var s string
-	switch {
-	case m < 1:
-		return "less than a minute"
-	case m < 24*60:
-		s = part(m/60, "hour", "hours") + part(m%60, "minute", "minutes")
-	default:
-		s = part(m/(24*60), "day", "days") + part(m/60%24, "hour", "hours")
+	var parts []string
+	if days > 0 {
+		parts = append(parts, l.N("{n} day", "{n} days", days))
 	}
-	return strings.TrimSpace(s)
+	if hours > 0 {
+		parts = append(parts, l.N("{n} hour", "{n} hours", hours))
+	}
+	if minutes > 0 && days == 0 {
+		parts = append(parts, l.N("{n} minute", "{n} minutes", minutes))
+	}
+	return strings.Join(parts, " ")
 }
 
-func facts(p state.ProbeView, in ProbeInfo, now time.Time) []Fact {
+func facts(l *i18n.Locale, p state.ProbeView, in ProbeInfo, now time.Time) []Fact {
 	fact := func(name, value string) Fact { return Fact{name, Term{Text: value}} }
 	snap := config.Snapshot{Settings: in.Settings}
 	codes := config.DefaultHTTPCodes
@@ -265,21 +264,18 @@ func facts(p state.ProbeView, in ProbeInfo, now time.Time) []Fact {
 		}
 	}
 	if strings.TrimSpace(codes) == probe.AnyCode {
-		codes = "any"
+		codes = l.T("codes|any")
 	}
-	failures := strconv.Itoa(in.Probe.FailThreshold)
-	if in.Probe.FailThreshold > 1 {
-		failures += " in a row"
-	}
+	failures := l.N("{n}", "{n} in a row", in.Probe.FailThreshold)
 	timeout := strconv.FormatFloat(float64(in.Probe.TimeoutMS)/1000, 'f', -1, 64)
 	out := []Fact{
-		fact("Interval", fmt.Sprintf("%d s", int(snap.ProbeInterval(in.Probe)/time.Second))),
-		fact("Timeout", timeout+" s"),
-		fact("Success codes", codes),
-		fact("Failures before down", failures),
+		fact(l.T("Interval"), l.T("{n} s", "n", int(snap.ProbeInterval(in.Probe)/time.Second))),
+		fact(l.T("Timeout"), l.T("{n} s", "n", l.Number(timeout))),
+		fact(l.T("Success codes"), codes),
+		fact(l.T("Failures before down"), failures),
 	}
 	if in.Probe.Type == config.ProbeGRPC {
 		return out // у gRPC сроки не проверяются
 	}
-	return append(out, Fact{"Certificate", certTerm(p, in, now)}, Fact{"Domain", domainTerm(in, now)})
+	return append(out, Fact{l.T("Certificate"), certTerm(l, p, in, now)}, Fact{l.T("Domain"), domainTerm(l, in, now)})
 }

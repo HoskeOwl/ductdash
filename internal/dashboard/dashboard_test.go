@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
@@ -21,7 +22,7 @@ func TestFormatDate(t *testing.T) {
 		{time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), "Friday, 1 May"},
 	}
 	for _, tt := range tests {
-		if got := FormatDate(tt.t); got != tt.want {
+		if got := i18n.English().LongDate(tt.t); got != tt.want {
 			t.Errorf("FormatDate(%v) = %q, want %q", tt.t, got, tt.want)
 		}
 	}
@@ -49,7 +50,7 @@ func TestBuild(t *testing.T) {
 		},
 	}
 	// 23:30 UTC 16 декабря — в Токио уже 17-е.
-	v := Build(snap, dir, time.Date(2026, 12, 16, 23, 30, 0, 0, time.UTC))
+	v := Build(nil, snap, dir, time.Date(2026, 12, 16, 23, 30, 0, 0, time.UTC))
 	if v.Title != DefaultTitle || v.Date != "Thursday, 17 December" || v.Empty {
 		t.Fatalf("view = %+v", v)
 	}
@@ -70,7 +71,7 @@ func TestBuild(t *testing.T) {
 	if c[2].ImageURL != "" || !strings.Contains(string(c[2].SVG), globe[strings.Index(globe, ">")+1:]) {
 		t.Errorf("потерянная иконка не заменена на globe: %+v", c[2])
 	}
-	if e := Build(&config.Snapshot{}, dir, time.Now()); !e.Empty {
+	if e := Build(nil, &config.Snapshot{}, dir, time.Now()); !e.Empty {
 		t.Error("пустой снапшот не помечен Empty")
 	}
 }

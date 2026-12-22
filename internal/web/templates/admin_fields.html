@@ -11,4 +11,4 @@
 {{define "hidden"}}{{range .}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}{{end}}
 
 {{/* Пара стрелок порядка. Отправляют форму #reorder. */}}
-{{define "move"}}<button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-up" name="move" value="{{.ID}}-up" aria-label="Move up {{.Name}}"{{if .First}} disabled{{end}}>{{ui "arrow-up" 18}}</button><button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-down" name="move" value="{{.ID}}-down" aria-label="Move down {{.Name}}"{{if .Last}} disabled{{end}}>{{ui "arrow-down" 18}}</button>{{end}}
+{{define "move"}}<button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-up" name="move" value="{{.ID}}-up" aria-label="{{t "Move up {name}" "name" .Name}}"{{if .First}} disabled{{end}}>{{ui "arrow-up" 18}}</button><button type="submit" form="reorder" class="icon-btn" id="{{.ID}}-down" name="move" value="{{.ID}}-down" aria-label="{{t "Move down {name}" "name" .Name}}"{{if .Last}} disabled{{end}}>{{ui "arrow-down" 18}}</button>{{end}}

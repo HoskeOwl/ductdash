@@ -32,7 +32,7 @@ func TestBuildBanners(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b := BuildBanners(snap, tt.down, tt.failed, now)
+			b := BuildBanners(nil, snap, tt.down, tt.failed, now)
 			if tt.title == "" {
 				if len(b) != 0 {
 					t.Errorf("лишний баннер %+v", b)

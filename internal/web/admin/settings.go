@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	_ "embed"
-	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -13,8 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/store"
-	"github.com/HoskeOwl/ductdash/internal/web/public"
 )
 
 const pageSettings = "admin/settings"
@@ -34,17 +33,20 @@ type SettingsView struct {
 	Size     string
 	Estimate EstimateView
 	Password *Form
-	HasPass  bool
-	MaxRaw   int
-	MinLong  int
-	MaxLong  int
+	// Languages — языки сайта, DefaultLanguage — какой из них показывается, пока язык не выбран.
+	Languages       []i18n.Option
+	DefaultLanguage string
+	HasPass         bool
+	MaxRaw          int
+	MinLong         int
+	MaxLong         int
 }
 
 // EstimateView — оценка размера базы.
 type EstimateView struct{ Size, Note string }
 
 func settingsValues(st config.Settings) *Form {
-	f := newForm("title", st.Title, "timezone", st.Timezone, "theme", st.EffectiveTheme(),
+	f := newForm("title", st.Title, "timezone", st.Timezone, "theme", st.EffectiveTheme(), "language", st.Language,
 		"interval", strconv.Itoa(st.Interval()), "domain_days", strconv.Itoa(st.DomainWarn()),
 		"raw", strconv.Itoa(st.RawDays()), "hourly", strconv.Itoa(st.HourlyDays()), "incidents", strconv.Itoa(st.IncidentsDays()))
 	if !st.DomainCheckOff {
@@ -54,45 +56,50 @@ func settingsValues(st config.Settings) *Form {
 }
 
 func (h *Handler) settingsView(f, pass *Form) SettingsView {
-	s := h.Config.Get()
+	s, l := h.Config.Get(), h.loc()
 	if f == nil {
 		f = settingsValues(s.Settings)
 	}
 	if pass == nil {
 		pass = newForm()
 	}
-	v := SettingsView{Form: f, Password: pass, Zones: zones, HostZone: config.HostLocation().String(), Size: megabytes(float64(h.Store.Size())),
+	v := SettingsView{Form: f, Password: pass, Zones: zones, HostZone: config.HostLocation().String(), Size: megabytes(l, float64(h.Store.Size())),
+		Languages: h.Locales.Options(), DefaultLanguage: h.Locales.DefaultName(),
 		HasPass: s.Settings.PasswordHash != "", MaxRaw: config.MaxRawDays, MinLong: config.MinLongDays, MaxLong: config.MaxLongDays}
 	if tz := f.Get("timezone"); tz != "" && !slices.Contains(zones, tz) {
 		v.Zones = append([]string{tz}, zones...) // старое имя пояса из YAML
 	}
-	v.Estimate = estimateFromForm(s, f)
+	v.Estimate = estimateFromForm(l, s, f)
 	return v
 }
 
 func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
-	v := h.settingsView(nil, nil)
+	v, l := h.settingsView(nil, nil), h.loc()
 	switch r.URL.Query().Get("done") {
 	case "saved":
-		v.Notice = &Notice{Kind: "up", Title: "Settings saved."}
+		v.Notice = &Notice{Kind: "up", Title: l.T("Settings saved.")}
 	case "password":
-		v.Notice = &Notice{Kind: "up", Title: "Password saved.", Text: "Other devices need to sign in again."}
+		v.Notice = &Notice{Kind: "up", Title: l.T("Password saved."), Text: l.T("Other devices need to sign in again.")}
 	case "nopassword":
-		v.Notice = &Notice{Kind: "degraded", Title: "Password removed.", Text: "Anyone on your home network can now open the admin panel."}
+		v.Notice = &Notice{Kind: "degraded", Title: l.T("Password removed."), Text: l.T("Anyone on your home network can now open the admin panel.")}
 	}
 	h.Render.Render(w, r, http.StatusOK, pageSettings, "admin/settings", v)
 }
 
 var settingsFields = map[string]label{
-	"dashboard.title": {"title", "title"}, "dashboard.theme": {"theme", "theme"}, "dashboard.timezone": {"timezone", "time zone"},
-	"default_interval": {"interval", "probe interval"}, "domain_warn": {"domain_days", "domain warning period"},
-	"retention_raw": {"raw", "check retention"}, "retention_hourly": {"hourly", "summary retention"}, "retention_incidents": {"incidents", "incident retention"},
+	"dashboard.title": {"title", i18n.K("title")}, "dashboard.theme": {"theme", i18n.K("theme")}, "dashboard.timezone": {"timezone", i18n.K("time zone")},
+	"dashboard.language": {"language", i18n.K("language")},
+	"default_interval":   {"interval", i18n.K("probe interval")}, "domain_warn": {"domain_days", i18n.K("domain warning period")},
+	"retention_raw": {"raw", i18n.K("check retention")}, "retention_hourly": {"hourly", i18n.K("summary retention")}, "retention_incidents": {"incidents", i18n.K("incident retention")},
 	// Общий интервал стал короче таймаута какой-то пробы.
-	"timeout": {"interval", "probe interval"},
+	"timeout": {"interval", i18n.K("probe interval")},
 }
 
 func parseSettings(f *Form, st config.Settings) config.Settings {
 	st.Title, st.Timezone, st.Theme = f.Get("title"), f.Get("timezone"), f.Get("theme")
+	if f.Values.Has("language") {
+		st.Language = f.Get("language")
+	}
 	st.DefaultIntervalS = f.intField(settingsFields["default_interval"], config.MinIntervalS, config.MaxIntervalS, -1)
 	st.DomainWarnDays = f.intField(settingsFields["domain_warn"], 1, 365, -1)
 	st.DomainCheckOff = !f.On("domain_check")
@@ -100,19 +107,22 @@ func parseSettings(f *Form, st config.Settings) config.Settings {
 	st.RetentionHourlyDays = f.intField(settingsFields["retention_hourly"], config.MinLongDays, config.MaxLongDays, -1)
 	st.RetentionIncidentsDays = f.intField(settingsFields["retention_incidents"], config.MinLongDays, config.MaxLongDays, -1)
 	if f.OK() && st.RetentionHourlyDays < st.RetentionRawDays {
-		f.Fail("hourly", "summary retention", "Must be at least the retention of all checks: %d", st.RetentionRawDays)
+		f.Fail("hourly", "summary retention", "Must be at least the retention of all checks: {n}", "n", st.RetentionRawDays)
 	}
 	return st
 }
 
 func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	cur := h.Config.Get()
 	next := parseSettings(f, cur.Settings)
+	if next.Language != "" && h.Locales.Find(next.Language) != next.Language {
+		f.Fail("language", "language", "This language is not available. Choose another one")
+	}
 	if f.OK() {
 		probe := *cur
 		probe.Settings = next
@@ -123,7 +133,7 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		if f.Err("interval") != "" {
 			for i := range f.Errors {
 				if f.Errors[i].Name == "interval" {
-					f.Errors[i].Msg = "Some probes have a timeout longer than this interval"
+					f.Errors[i].Msg = f.l.T("Some probes have a timeout longer than this interval")
 				}
 			}
 		}
@@ -171,42 +181,31 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) confirmPurge(w http.ResponseWriter, r *http.Request, f *Form, next config.Settings, old store.Counts) {
+	l := h.loc()
 	var parts []string
-	add := func(n int64, one, many string, d int) {
-		if n > 0 {
-			parts = append(parts, fmt.Sprintf("%s %s older than %s", thousands(n), public.Plural(int(n), one, many), days(d)))
-		}
+	days := func(n int) string { return l.N("older|{n} day", "older|{n} days", n) }
+	if n := old.Results; n > 0 {
+		parts = append(parts, l.N("{n} check older than {days}", "{n} checks older than {days}", int(n), "n", l.Grouped(n), "days", days(next.RawDays())))
 	}
-	add(old.Results, "check", "checks", next.RawDays())
-	add(old.Hourly, "hourly summary", "hourly summaries", next.HourlyDays())
-	add(old.Incidents, "incident", "incidents", next.IncidentsDays())
+	if n := old.Hourly; n > 0 {
+		parts = append(parts, l.N("{n} hourly summary older than {days}", "{n} hourly summaries older than {days}", int(n), "n", l.Grouped(n), "days", days(next.HourlyDays())))
+	}
+	if n := old.Incidents; n > 0 {
+		parts = append(parts, l.N("{n} incident older than {days}", "{n} incidents older than {days}", int(n), "n", l.Grouped(n), "days", days(next.IncidentsDays())))
+	}
 	list := parts[len(parts)-1]
 	if n := len(parts) - 1; n > 0 {
-		list = strings.Join(parts[:n], ", ") + " and " + list
+		list = l.T("{items} and {last}", "items", l.List(parts[:n]), "last", list)
 	}
-	c := Confirm{Title: "Delete old data?", Text: "This will delete " + list + ". This cannot be undone.",
-		Action: "/admin/settings", Button: "Save and delete", Back: "/admin/settings"}
+	c := Confirm{Title: l.T("Delete old data?"), Text: l.T("This will delete {items}. This cannot be undone.", "items", list),
+		Action: "/admin/settings", Button: l.T("Save and delete"), Back: "/admin/settings"}
 	f.Values.Set("confirm", "1")
-	for _, k := range []string{"title", "timezone", "theme", "interval", "domain_days", "domain_check", "raw", "hourly", "incidents", "confirm"} {
+	for _, k := range []string{"title", "timezone", "theme", "language", "interval", "domain_days", "domain_check", "raw", "hourly", "incidents", "confirm"} {
 		if f.Values.Has(k) {
 			c.Hidden = append(c.Hidden, HiddenField{k, f.Get(k)})
 		}
 	}
 	h.confirmOver(w, r, "admin/settings", c)
-}
-
-// days — «30 days», «1 day».
-func days(n int) string {
-	return fmt.Sprintf("%d %s", n, public.Plural(n, "day", "days"))
-}
-
-// thousands разбивает число на разряды запятыми.
-func thousands(n int64) string {
-	s := strconv.FormatInt(n, 10)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }
 
 // Примерный размер строк в базе, в байтах: от и до.
@@ -215,17 +214,17 @@ const (
 	hourLo, hourHi = 57, 76
 )
 
-func estimateFromForm(s *config.Snapshot, f *Form) EstimateView {
+func estimateFromForm(l *i18n.Locale, s *config.Snapshot, f *Form) EstimateView {
 	tmp := &Form{Values: f.Values}
 	st := parseSettings(tmp, s.Settings)
 	if !tmp.OK() {
-		return EstimateView{Size: "—", Note: "The estimate will appear once the periods and the interval are valid."}
+		return EstimateView{Size: "—", Note: l.T("The estimate will appear once the periods and the interval are valid.")}
 	}
-	return estimate(s, st)
+	return estimate(l, s, st)
 }
 
 // estimate считает размер базы при новых сроках: число проб × частота × дни.
-func estimate(s *config.Snapshot, st config.Settings) EstimateView {
+func estimate(l *i18n.Locale, s *config.Snapshot, st config.Settings) EstimateView {
 	snap := *s
 	snap.Settings = st
 	var perDay float64
@@ -241,18 +240,17 @@ func estimate(s *config.Snapshot, st config.Settings) EstimateView {
 		n++
 	}
 	if n == 0 {
-		return EstimateView{Size: "less than 1 MB", Note: "There are no active probes."}
+		return EstimateView{Size: l.T("less than 1 MB"), Note: l.T("There are no active probes.")}
 	}
 	raw, hour := perDay*float64(st.RawDays()), float64(n*24*st.HourlyDays())
-	e := EstimateView{Size: sizeRange(raw*rawLo+hour*hourLo, raw*rawHi+hour*hourHi),
-		Note: fmt.Sprintf("Estimate for %d %s ", n, public.Plural(n, "probe", "probes"))}
+	e := EstimateView{Size: sizeRange(l, raw*rawLo+hour*hourLo, raw*rawHi+hour*hourHi)}
 	switch {
 	case mixed:
-		e.Note += "based on their intervals."
+		e.Note = l.N("Estimate for {n} probe based on their intervals.", "Estimate for {n} probes based on their intervals.", n)
 	case common == 60:
-		e.Note += "checked once a minute."
+		e.Note = l.N("Estimate for {n} probe checked once a minute.", "Estimate for {n} probes checked once a minute.", n)
 	default:
-		e.Note += fmt.Sprintf("checked every %d s.", common)
+		e.Note = l.N("Estimate for {n} probe checked every {sec} s.", "Estimate for {n} probes checked every {sec} s.", n, "sec", common)
 	}
 	return e
 }
@@ -266,43 +264,42 @@ func round(v float64) float64 {
 	return math.Round(v)
 }
 
-func sizeRange(lo, hi float64) string {
-	unit, div := "MB", float64(mb)
+func sizeRange(l *i18n.Locale, lo, hi float64) string {
 	if hi >= 1000*mb {
 		g := func(v float64) string { return decimal(math.Round(v/(1<<30)*10) / 10) }
-		return g(lo) + "–" + g(hi) + " GB"
+		return l.T("{n} GB", "n", l.Number(g(lo))+"–"+l.Number(g(hi)))
 	}
-	a, b := round(lo/div), round(hi/div)
+	a, b := round(lo/mb), round(hi/mb)
 	switch {
 	case b < 1:
-		return "less than 1 MB"
+		return l.T("less than 1 MB")
 	case a == b:
-		return fmt.Sprintf("about %.0f %s", b, unit)
+		return l.T("about {n} MB", "n", decimal(b))
 	}
-	return fmt.Sprintf("%.0f–%.0f %s", a, b, unit)
+	return l.T("{n} MB", "n", decimal(a)+"–"+decimal(b))
 }
 
-func megabytes(v float64) string {
+func megabytes(l *i18n.Locale, v float64) string {
 	switch {
 	case v < mb:
-		return "less than 1 MB"
+		return l.T("less than 1 MB")
 	case v >= 1000*mb:
-		return decimal(math.Round(v/(1<<30)*10)/10) + " GB"
+		return l.T("{n} GB", "n", l.Number(decimal(math.Round(v/(1<<30)*10)/10)))
 	}
-	return fmt.Sprintf("%.0f MB", v/mb)
+	return l.T("{n} MB", "n", decimal(math.Round(v/mb)))
 }
 
 func (h *Handler) settingsEstimate(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	h.fragment(w, r, pageSettings, "estimate", estimateFromForm(h.Config.Get(), f))
+	h.fragment(w, r, pageSettings, "estimate", estimateFromForm(h.loc(), h.Config.Get(), f))
 }
 
 func (h *Handler) passwordSave(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -312,7 +309,7 @@ func (h *Handler) passwordSave(w http.ResponseWriter, r *http.Request) {
 		p1, p2 := f.Values.Get("password"), f.Values.Get("password2")
 		switch {
 		case utf8.RuneCountInString(p1) < MinPassword:
-			f.Fail("password", "password", "Must be at least %d characters", MinPassword)
+			f.Fail("password", "password", "Must be at least {n} characters", "n", MinPassword)
 		case len(p1) > 1024:
 			f.Fail("password", "password", "The password is too long")
 		case p1 != p2:

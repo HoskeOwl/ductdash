@@ -12,6 +12,7 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/dashboard"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
@@ -78,7 +79,7 @@ func (h *Handler) cards(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) sectionSave(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if !ok || err != nil {
 		h.fail(w, r, cmpErr(err, errNotFound))
 		return
@@ -100,7 +101,7 @@ func (h *Handler) sectionSave(w http.ResponseWriter, r *http.Request) {
 			return nil
 		})
 		if err != nil {
-			err = f.addValidation(err, map[string]label{"name": {"name", "name"}})
+			err = f.addValidation(err, map[string]label{"name": {"name", i18n.K("name")}})
 		}
 	}
 	if err != nil {
@@ -131,12 +132,13 @@ func (h *Handler) sectionDeletePage(w http.ResponseWriter, r *http.Request) {
 		h.notFound(w, r)
 		return
 	}
-	text := "It has no cards."
+	l := h.loc()
+	text := l.T("It has no cards.")
 	if n := len(s.Sections[i].Cards); n > 0 {
-		text = fmt.Sprintf("Its cards will be deleted too: %d. Probes will stay in monitoring.", n)
+		text = l.T("Its cards will be deleted too: {n}. Probes will stay in monitoring.", "n", n)
 	}
-	h.confirm(w, r, "admin/cards", Confirm{Title: "Delete section " + s.Sections[i].Name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/sections/%d/delete", id), Button: "Delete section", Back: "/admin/cards"})
+	h.confirm(w, r, "admin/cards", Confirm{Title: l.T("Delete section {name}?", "name", s.Sections[i].Name), Text: text,
+		Action: fmt.Sprintf("/admin/sections/%d/delete", id), Button: l.T("Delete section"), Back: "/admin/cards"})
 }
 
 func (h *Handler) sectionDelete(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +161,7 @@ func (h *Handler) sectionDelete(w http.ResponseWriter, r *http.Request) {
 // reorder меняет порядок. Стрелки присылают move=card-12-up, перетаскивание — order
 // с полным списком: «раздел:карточка,карточка;раздел:…».
 func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -172,14 +174,14 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errStale) || errors.Is(err, errNotFound) {
 		v := h.cardsView()
-		v.Error = staleOrder
+		v.Error = h.loc().T(staleOrder)
 		h.invalid(w, r, pageCards, "admin/cards", v)
 		return
 	}
 	var ve config.ValidationError
 	if errors.As(err, &ve) {
 		v := h.cardsView()
-		v.Error = "This section already has a card with this name."
+		v.Error = h.loc().T("This section already has a card with this name.")
 		h.invalid(w, r, pageCards, "admin/cards", v)
 		return
 	}
@@ -191,7 +193,7 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 }
 
 // staleOrder — ответ на перестановку со страницы, которая успела устареть.
-const staleOrder = "The list was changed in another tab. The new order is shown here, try again."
+var staleOrder = i18n.K("The list was changed in another tab. The new order is shown here, try again.")
 
 var errStale = errors.New("the list on the page is out of date")
 
@@ -364,36 +366,39 @@ type OwnIcon struct {
 
 // iconOrder и iconLabels — порядок и подписи сетки иконок, как на макете.
 var iconOrder = []struct{ name, label string }{
-	{"folder", "Folder"}, {"media", "Video"}, {"photo", "Photos"}, {"music", "Music"}, {"book", "Book"}, {"lock", "Lock"},
-	{"git", "Repository"}, {"document", "Document"}, {"home", "Home"}, {"router", "Router"}, {"shield", "Shield"},
-	{"nas", "Storage"}, {"camera", "Camera"}, {"database", "Database"}, {"server", "Server"}, {"globe", "Website"},
-	{"mail", "Mail"}, {"calendar", "Calendar"}, {"bookmark", "Bookmark"},
+	{"folder", i18n.K("Folder")}, {"media", i18n.K("Video")}, {"photo", i18n.K("Photos")}, {"music", i18n.K("Music")}, {"book", i18n.K("Book")}, {"lock", i18n.K("Lock")},
+	{"git", i18n.K("Repository")}, {"document", i18n.K("Document")}, {"home", i18n.K("Home")}, {"router", i18n.K("Router")}, {"shield", i18n.K("Shield")},
+	{"nas", i18n.K("Storage")}, {"camera", i18n.K("Camera")}, {"database", i18n.K("Database")}, {"server", i18n.K("Server")}, {"globe", i18n.K("Website")},
+	{"mail", i18n.K("Mail")}, {"calendar", i18n.K("Calendar")}, {"bookmark", i18n.K("Bookmark")},
 }
 
 var palette = []ColorChoice{
-	{"#a1dbff", "Sky blue"}, {"#8fe9e0", "Turquoise"}, {"#cdeb8b", "Lime"}, {"#ffe08a", "Yellow"},
-	{"#ffd9b0", "Peach"}, {"#ffb3d9", "Pink"}, {"#c3b5f8", "Lavender"}, {"#d3d1e4", "Gray"},
+	{"#a1dbff", i18n.K("Sky blue")}, {"#8fe9e0", i18n.K("Turquoise")}, {"#cdeb8b", i18n.K("Lime")}, {"#ffe08a", i18n.K("Yellow")},
+	{"#ffd9b0", i18n.K("Peach")}, {"#ffb3d9", i18n.K("Pink")}, {"#c3b5f8", i18n.K("Lavender")}, {"#d3d1e4", i18n.K("Gray")},
 }
 
 const defaultIcon = icons.BuiltinPrefix + icons.Fallback
 
 func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
-	s := h.Config.Get()
-	v := CardFormView{ID: id, Title: "New card", Form: f, Sections: s.Sections, Colors: palette}
+	s, l := h.Config.Get(), h.loc()
+	v := CardFormView{ID: id, Title: l.T("New card"), Form: f, Sections: s.Sections}
+	for _, c := range palette {
+		v.Colors = append(v.Colors, ColorChoice{c.Value, l.T(c.Label)})
+	}
 	if i, j, ok := findCard(s, id); ok {
 		c := s.Sections[i].Cards[j]
-		v.Title = "Card " + c.Name
+		v.Title = l.T("Card {name}", "name", c.Name)
 		if icons.IsOwnName(c.Icon) {
 			own := &OwnIcon{Name: c.Icon, Missing: true}
 			if size, ok := h.Icons.Size(c.Icon); ok {
-				own.Missing, own.Size = false, fmt.Sprintf("%d KB", max(1, (size+512)/1024))
+				own.Missing, own.Size = false, l.T("{n} KB", "n", max(1, (size+512)/1024))
 				own.URL = dashboard.NewCard(c, h.Icons).ImageURL
 			}
 			v.Own = own
 		}
 	}
 	for _, ic := range iconOrder {
-		v.Icons = append(v.Icons, IconChoice{Value: icons.BuiltinPrefix + ic.name, Label: ic.label,
+		v.Icons = append(v.Icons, IconChoice{Value: icons.BuiltinPrefix + ic.name, Label: l.T(ic.label),
 			Tile: dashboard.NewCard(config.Card{Icon: icons.BuiltinPrefix + ic.name}, h.Icons)})
 	}
 	c := formColor(f)
@@ -414,7 +419,7 @@ func (h *Handler) cardFormView(id int64, f *Form) CardFormView {
 func (h *Handler) preview(f *Form) dashboard.Card {
 	c := config.Card{Name: f.Get("name"), Description: f.Get("description"), Color: formColor(f), Icon: f.Get("icon")}
 	if c.Name == "" {
-		c.Name = "Name"
+		c.Name = h.loc().T("Name")
 	}
 	if !icons.Valid(c.Icon) {
 		c.Icon = defaultIcon
@@ -426,7 +431,7 @@ func (h *Handler) preview(f *Form) dashboard.Card {
 }
 
 func (h *Handler) cardPreview(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -461,11 +466,12 @@ func (h *Handler) cardForm(w http.ResponseWriter, r *http.Request) {
 	h.Render.Render(w, r, http.StatusOK, "admin/card_form", "admin/cards", h.cardFormView(id, f))
 }
 
-var cardFields = map[string]label{"name": {"name", "name"}, "url": {"url", "link"}, "color": {"color", "color"}, "icon": {"file", "icon"}}
+var cardFields = map[string]label{"name": {"name", i18n.K("name")}, "url": {"url", i18n.K("link")},
+	"color": {"color", i18n.K("color")}, "icon": {"file", i18n.K("icon")}}
 
 func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
-	f, file, err := readUpload(w, r)
+	f, file, err := h.readUpload(w, r)
 	if !ok || err != nil {
 		h.fail(w, r, cmpErr(err, errNotFound))
 		return
@@ -477,7 +483,7 @@ func (h *Handler) cardSave(w http.ResponseWriter, r *http.Request) {
 	if !f.OK() {
 		if file != nil && f.Err("file") == "" {
 			// Браузер не даёт вернуть выбранный файл в форму.
-			f.Errors = append(f.Errors, FormError{Name: "file", Label: "icon", Msg: "Choose the icon file again"})
+			f.Fail("file", "icon", "Choose the icon file again")
 		}
 		h.invalid(w, r, "admin/card_form", "admin/cards", h.cardFormView(id, f))
 		return
@@ -496,7 +502,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 	if card.Name == "" {
 		f.Fail("name", "name", "Enter a name")
 	}
-	checkLink(f, label{"url", "link"})
+	checkLink(f, cardFields["url"])
 	if f.Get("color") == customColor && !config.ValidColor(card.Color) {
 		f.Fail("color", "color", "Enter a color like #7b5cff")
 	}
@@ -537,7 +543,7 @@ func (h *Handler) saveCard(r *http.Request, id int64, f *Form, file *upload) err
 		var ue icons.UploadError
 		switch {
 		case errors.As(err, &ue):
-			f.Fail("file", "icon", "%s", ue.Error())
+			f.Fail("file", "icon", string(ue))
 		case err != nil:
 			return err
 		case f.OK():
@@ -654,18 +660,19 @@ func (h *Handler) cardDeletePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.Sections[i].Cards[j]
+	l := h.loc()
 	var text []string
 	if icons.IsOwnName(c.Icon) {
-		text = append(text, "The card's custom icon will be deleted too.")
+		text = append(text, l.T("The card's custom icon will be deleted too."))
 	}
 	if slices.ContainsFunc(s.Probes, func(p config.Probe) bool { return p.Name == c.Name }) {
-		text = append(text, "Probe "+c.Name+" will stay in monitoring.")
+		text = append(text, l.T("Probe {name} will stay in monitoring.", "name", c.Name))
 	}
 	if len(text) == 0 {
-		text = append(text, "The card will disappear from the homepage.")
+		text = append(text, l.T("The card will disappear from the homepage."))
 	}
-	h.confirm(w, r, "admin/cards", Confirm{Title: "Delete card " + c.Name + "?", Text: strings.Join(text, " "),
-		Action: fmt.Sprintf("/admin/cards/%d/delete", id), Button: "Delete card", Back: fmt.Sprintf("/admin/cards/%d", id)})
+	h.confirm(w, r, "admin/cards", Confirm{Title: l.T("Delete card {name}?", "name", c.Name), Text: strings.Join(text, " "),
+		Action: fmt.Sprintf("/admin/cards/%d/delete", id), Button: l.T("Delete card"), Back: fmt.Sprintf("/admin/cards/%d", id)})
 }
 
 func (h *Handler) cardDelete(w http.ResponseWriter, r *http.Request) {
@@ -707,8 +714,8 @@ func cmpErr(err, def error) error {
 }
 
 // readForm читает обычную форму.
-func readForm(w http.ResponseWriter, r *http.Request) (*Form, error) {
-	f, _, err := readUpload(w, r)
+func (h *Handler) readForm(w http.ResponseWriter, r *http.Request) (*Form, error) {
+	f, _, err := h.readUpload(w, r)
 	return f, err
 }
 
@@ -721,24 +728,24 @@ type upload struct {
 
 // readUpload читает форму с файлом или без него. Файл больше предела не хранится в памяти,
 // но остальные поля при этом не теряются.
-func readUpload(w http.ResponseWriter, r *http.Request) (*Form, *upload, error) {
-	return readMultipart(w, r, icons.MaxUpload)
+func (h *Handler) readUpload(w http.ResponseWriter, r *http.Request) (*Form, *upload, error) {
+	return h.readMultipart(w, r, icons.MaxUpload)
 }
 
-func readMultipart(w http.ResponseWriter, r *http.Request, limit int64) (*Form, *upload, error) {
+func (h *Handler) readMultipart(w http.ResponseWriter, r *http.Request, limit int64) (*Form, *upload, error) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBody)
 	bad := badRequest("Could not read the form")
 	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 		if err := r.ParseForm(); err != nil {
 			return nil, nil, bad
 		}
-		return &Form{Values: r.PostForm}, nil, nil
+		return &Form{Values: r.PostForm, l: h.loc()}, nil, nil
 	}
 	mr, err := r.MultipartReader()
 	if err != nil {
 		return nil, nil, bad
 	}
-	f := newForm()
+	f := h.newForm()
 	var file *upload
 	for range maxFields {
 		p, err := mr.NextPart()

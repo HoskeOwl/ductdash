@@ -122,7 +122,7 @@ func (h *Handler) checkOrigin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && !sameOrigin(r) {
 			h.Log.WarnContext(r.Context(), "cross-site request rejected", "path", r.URL.Path, "origin", r.Header.Get("Origin"))
-			http.Error(w, "The request came from another site", http.StatusForbidden)
+			http.Error(w, h.loc().T("The request came from another site"), http.StatusForbidden)
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -188,7 +188,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	h.sessions.check.Unlock()
 	if !ok {
 		h.Log.WarnContext(r.Context(), "wrong admin password", "from", r.RemoteAddr)
-		f := newForm()
+		f := h.newForm()
 		f.Fail("password", "password", "Wrong password. Try again.")
 		h.Render.Render(w, r, http.StatusUnprocessableEntity, "admin/login", "admin", LoginView{Form: f, Back: back})
 		return

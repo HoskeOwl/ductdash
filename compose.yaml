@@ -12,6 +12,7 @@ services:
     volumes: ["./data:/data"]
     environment:
       DUCTDASH_TG_URL: ${DUCTDASH_TG_URL:-}
+      DUCTDASH_LANG: ${DUCTDASH_LANG:-}   # site language until one is chosen in the settings, for example ru
       GOMEMLIMIT: 40MiB
     mem_limit: 64m
     healthcheck:

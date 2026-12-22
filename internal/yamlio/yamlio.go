@@ -13,6 +13,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
 // Version — версия формата файла.
@@ -196,12 +197,12 @@ func Decode(r io.Reader) (*Document, error) {
 	var doc Document
 	if err := dec.Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, errors.New("the file is empty")
+			return nil, i18n.M("the file is empty")
 		}
 		return nil, fmt.Errorf("parsing YAML: %w", err)
 	}
 	if doc.Version != Version {
-		return nil, fmt.Errorf("file version %d, supported version is %d", doc.Version, Version)
+		return nil, i18n.M("file version {got}, supported version is {want}", "got", doc.Version, "want", Version)
 	}
 	return &doc, nil
 }

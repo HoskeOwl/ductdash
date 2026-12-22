@@ -100,6 +100,18 @@ Use `/admin` to manage cards and their icons, probes, notifications, and setting
 
 Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `DUCTDASH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
+## Languages
+
+The site is available in English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, and Russian. Choose the language in the admin panel under "Settings"; it applies at once to everyone who opens the site. Until a language is chosen there, the site uses the one from the `DUCTDASH_LANG` environment variable (for example `ru`), and without that variable, English. Notifications, logs, and the command line are always in English.
+
+To add a language, you do not need to change or rebuild Ductdash:
+
+1. Copy one of the files from [internal/i18n/locales](internal/i18n/locales), such as `es.json`, to the `locales` directory inside the data directory. Name it after the language code: `./data/locales/it.json`.
+2. Set `name` to the language's own name, then translate the months, the weekdays, and the text to the right of each key in `messages`. Keep placeholders like `{name}` as they are. Text that depends on a number has one form for each [plural category](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) of the language, and `other` is required. For a right-to-left language, add `"dir": "rtl"`.
+3. Restart Ductdash. The language appears in the settings.
+
+Text missing from the file is shown in English. A file with the code of a built-in language replaces that language. A file with an error is skipped, and the reason is written to the log.
+
 ## Telegram notifications
 
 1. In the admin panel, open "Notifications" and choose "Add channel".

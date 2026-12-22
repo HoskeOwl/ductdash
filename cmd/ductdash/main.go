@@ -25,6 +25,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/domains"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
@@ -52,6 +53,7 @@ Environment variables:
   DUCTDASH_DATA             directory for the database and icons (default /data)
   DUCTDASH_IMPORT           YAML to import on the first start with an empty database
   DUCTDASH_ADMIN_PASSWORD   admin password for the first start, changed in the admin panel afterwards
+  DUCTDASH_LANG             site language until one is chosen in the admin panel, for example ru (default en)
   DUCTDASH_TG_URL           telegram://TOKEN@telegram?chats=ID for a channel with url: env:DUCTDASH_TG_URL
   GOMEMLIMIT, GOGC          memory: soft limit (default 40MiB) and garbage collection rate (default 50)
 `
@@ -219,7 +221,14 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		alerts.Wait()
 	}()
 
-	opts := web.Options{DB: st, Config: cfg, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk, Version: appVersion(),
+	locales := i18n.Load(filepath.Join(dataDir(), i18n.DirName), log)
+	if lang := os.Getenv("DUCTDASH_LANG"); lang != "" {
+		// Опечатка в языке не должна останавливать мониторинг.
+		if err := locales.SetDefault(lang); err != nil {
+			log.Warn("DUCTDASH_LANG ignored", "err", err)
+		}
+	}
+	opts := web.Options{DB: st, Config: cfg, Locales: locales, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk, Version: appVersion(),
 		Tracker: tracker, Scheduler: sched, Alerts: st, Stats: st,
 		Admin: web.AdminOptions{Store: st, NewProber: newProber, Notifier: notifier, Chats: notify.NewChatFinder(clk.Now),
 			Getenv: os.Getenv, WakeOutbox: disp.Wake, Cleanup: maintainer.Wake, TempDir: dataDir(),

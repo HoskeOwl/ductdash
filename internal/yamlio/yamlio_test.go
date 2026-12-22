@@ -205,7 +205,7 @@ func TestImportBlocks(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got []string
-			for _, c := range Diff(cur, Merge(cur, tt.in, tt.mode)) {
+			for _, c := range Diff(nil, cur, Merge(cur, tt.in, tt.mode)) {
 				got = append(got, c.String())
 				if c.Detail == "" {
 					t.Errorf("%s без подробностей", c)

@@ -17,6 +17,7 @@ const (
 	keyTitle           = "title"
 	keyTheme           = "theme"
 	keyTimezone        = "timezone"
+	keyLanguage        = "language"
 	keyDefaultInterval = "default_interval_s"
 	keyRawDays         = "retention_raw_days"
 	keyHourlyDays      = "retention_hourly_days"
@@ -134,6 +135,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		Title:    kv[keyTitle],
 		Theme:    kv[keyTheme],
 		Timezone: kv[keyTimezone],
+		Language: kv[keyLanguage],
 	}
 	for key, dst := range map[string]*int{
 		keyDefaultInterval: &snap.Settings.DefaultIntervalS,
@@ -401,6 +403,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		keyTitle:           s.Settings.Title,
 		keyTheme:           s.Settings.Theme,
 		keyTimezone:        s.Settings.Timezone,
+		keyLanguage:        s.Settings.Language,
 		keyDefaultInterval: num(s.Settings.DefaultIntervalS),
 		keyRawDays:         num(s.Settings.RetentionRawDays),
 		keyHourlyDays:      num(s.Settings.RetentionHourlyDays),

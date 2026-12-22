@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/store"
@@ -36,25 +37,29 @@ func span(from, to time.Time, loc *time.Location) string {
 }
 
 // HumanDuration — «less than a minute», «12 min», «3 h 20 min», «2 d 4 h».
-func HumanDuration(d time.Duration) string {
+// Уведомления пишутся по-английски и передают l = nil.
+func HumanDuration(l *i18n.Locale, d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
 	case m < 1:
-		return "less than a minute"
+		return l.T("less than a minute")
 	case m < 60:
-		return fmt.Sprintf("%d min", m)
+		return l.T("{n} min", "n", m)
 	case m < 24*60:
-		return join(m/60, "h", m%60, "min")
+		return join(l, m/60, "{n} h", m%60, "{n} min")
 	}
 	h := m / 60
-	return join(h/24, "d", h%24, "h")
+	return join(l, h/24, "{n} d", h%24, "{n} h")
 }
 
-func join(a int, au string, b int, bu string) string {
+var _ = []string{i18n.K("{n} h"), i18n.K("{n} d")}
+
+func join(l *i18n.Locale, a int, au string, b int, bu string) string {
+	s := l.T(au, "n", a)
 	if b == 0 {
-		return fmt.Sprintf("%d %s", a, au)
+		return s
 	}
-	return fmt.Sprintf("%d %s %d %s", a, au, b, bu)
+	return s + " " + l.T(bu, "n", b)
 }
 
 func reason(c string) string {
@@ -77,7 +82,7 @@ func degradedText(name string, in store.Incident, loc *time.Location) notify.Mes
 // upText — восстановление. slow: проба поднялась, но отвечает медленно.
 func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.Location) notify.Message {
 	m := notify.Message{Kind: notify.KindUp}
-	d := HumanDuration(at.Sub(in.StartedAt))
+	d := HumanDuration(nil, at.Sub(in.StartedAt))
 	if in.Kind == store.IncidentDegraded {
 		m.Title = name + " is responding normally again"
 		m.Text = "Was slow for " + d + ": " + span(in.StartedAt, at, loc) + "."
@@ -92,7 +97,7 @@ func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.L
 }
 
 func reminderText(name string, in store.Incident, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindReminder, Title: name + " is still down, " + HumanDuration(now.Sub(in.StartedAt)),
+	return notify.Message{Kind: notify.KindReminder, Title: name + " is still down, " + HumanDuration(nil, now.Sub(in.StartedAt)),
 		Text: "Since " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
 }
 
@@ -109,16 +114,16 @@ func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location)
 		slow := in.Kind == store.IncidentDegraded
 		switch {
 		case in.EndedAt == nil && slow:
-			open = append(open, fmt.Sprintf("%s has been slow for %s, since %s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
+			open = append(open, fmt.Sprintf("%s has been slow for %s, since %s", e.ProbeName, HumanDuration(nil, now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
 		case in.EndedAt == nil:
-			open = append(open, fmt.Sprintf("%s has been down for %s, since %s.%s", e.ProbeName, HumanDuration(now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
+			open = append(open, fmt.Sprintf("%s has been down for %s, since %s.%s", e.ProbeName, HumanDuration(nil, now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
 		default:
 			what := "downtime"
 			if slow {
 				what = "slow responses"
 			}
 			closed = append(closed, fmt.Sprintf("%s: %s %s, %s", e.ProbeName, what,
-				HumanDuration(in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
+				HumanDuration(nil, in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
 		}
 	}
 	lines := append(open, closed...)

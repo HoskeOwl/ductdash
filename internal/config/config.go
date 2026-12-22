@@ -63,6 +63,7 @@ type Settings struct {
 	Title            string
 	Theme            string // тема по умолчанию: dark, light, auto; пусто — DefaultTheme
 	Timezone         string // IANA; пусто — пояс хоста
+	Language         string // код языка сайта: ru; пусто — язык по умолчанию
 	DefaultIntervalS int    // 0 — DefaultIntervalS
 
 	// Сроки хранения в днях; 0 — значение по умолчанию.

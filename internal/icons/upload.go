@@ -12,7 +12,7 @@ import (
 // MaxUpload — предел размера своей иконки.
 const MaxUpload = 512 << 10
 
-// UploadError — причина отказа, которую можно показать пользователю.
+// UploadError — ключ перевода: причина отказа, которую можно показать пользователю.
 type UploadError string
 
 func (e UploadError) Error() string { return string(e) }

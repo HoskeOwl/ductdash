@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 )
@@ -17,7 +19,7 @@ import (
 // FieldError — ошибка одного поля настроек.
 type FieldError struct {
 	Path string // например: dashboard.sections[Медиа].cards[Jellyfin].url
-	Msg  string
+	Msg  i18n.Msg
 }
 
 // ValidationError собирает все ошибки снапшота, а не только первую.
@@ -26,7 +28,7 @@ type ValidationError []FieldError
 func (e ValidationError) Error() string {
 	parts := make([]string, len(e))
 	for i, fe := range e {
-		parts[i] = fe.Path + ": " + fe.Msg
+		parts[i] = fe.Path + ": " + fe.Msg.String()
 	}
 	return "invalid settings: " + strings.Join(parts, "; ")
 }
@@ -36,6 +38,7 @@ var Events = []string{"down", "up", "degraded", "cert", "domain"}
 
 var (
 	colorRe   = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	langRe    = regexp.MustCompile(`^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$`)
 	clockRe   = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
 	envNameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
@@ -56,9 +59,8 @@ const (
 // Validate проверяет снапшот целиком и возвращает ValidationError или nil.
 func Validate(s *Snapshot) error {
 	var errs ValidationError
-	add := func(path, format string, args ...any) {
-		errs = append(errs, FieldError{Path: path, Msg: fmt.Sprintf(format, args...)})
-	}
+	addMsg := func(path string, m i18n.Msg) { errs = append(errs, FieldError{Path: path, Msg: m}) }
+	add := func(path, key string, kv ...any) { addMsg(path, i18n.M(key, kv...)) }
 
 	st := s.Settings
 	if len([]rune(st.Title)) > 100 {
@@ -69,25 +71,28 @@ func Validate(s *Snapshot) error {
 	}
 	if st.Timezone != "" {
 		if _, err := time.LoadLocation(st.Timezone); err != nil {
-			add("dashboard.timezone", "unknown time zone %q", st.Timezone)
+			add("dashboard.timezone", "unknown time zone “{zone}”", "zone", st.Timezone)
 		}
+	}
+	if st.Language != "" && !langRe.MatchString(st.Language) {
+		add("dashboard.language", "must be a language code like en")
 	}
 	if st.DefaultIntervalS != 0 && (st.DefaultIntervalS < MinIntervalS || st.DefaultIntervalS > MaxIntervalS) {
 		add("default_interval", "must be between 1 s and 24 h")
 	}
 	if d := st.RawDays(); d < 1 || d > MaxRawDays {
-		add("retention_raw", "must be between 1 and %d days", MaxRawDays)
+		add("retention_raw", "must be between {min} and {max} days", "min", 1, "max", MaxRawDays)
 	}
 	if d := st.HourlyDays(); d < MinLongDays || d > MaxLongDays {
-		add("retention_hourly", "must be between %d and %d days", MinLongDays, MaxLongDays)
+		add("retention_hourly", "must be between {min} and {max} days", "min", MinLongDays, "max", MaxLongDays)
 	} else if d < st.RawDays() {
 		add("retention_hourly", "must not be shorter than the retention of all checks")
 	}
 	if d := st.IncidentsDays(); d < MinLongDays || d > MaxLongDays {
-		add("retention_incidents", "must be between %d and %d days", MinLongDays, MaxLongDays)
+		add("retention_incidents", "must be between {min} and {max} days", "min", MinLongDays, "max", MaxLongDays)
 	}
 	if d := st.DomainWarn(); d < 1 || d > 365 {
-		add("domain_warn", "must be between 1 and 365 days")
+		add("domain_warn", "must be between {min} and {max} days", "min", 1, "max", 365)
 	}
 
 	secNames := map[string]bool{}
@@ -133,8 +138,8 @@ func Validate(s *Snapshot) error {
 			add(p+".name", "a channel with this name already exists")
 		}
 		chanNames[c.Name] = true
-		if msg := checkChannelURL(c.URL); msg != "" {
-			add(p+".url", "%s", msg)
+		if m := checkChannelURL(c.URL); m.Key != "" {
+			addMsg(p+".url", m)
 		}
 	}
 	seenGroups := map[string]bool{}
@@ -148,7 +153,7 @@ func Validate(s *Snapshot) error {
 		seenGroups[g.Name] = true
 		for _, ch := range g.Channels {
 			if !chanNames[ch] {
-				add(p+".channels", "there is no channel %q", ch)
+				add(p+".channels", "there is no channel “{name}”", "name", ch)
 			}
 		}
 		if len(g.Events) == 0 {
@@ -156,7 +161,7 @@ func Validate(s *Snapshot) error {
 		}
 		for _, ev := range g.Events {
 			if !slices.Contains(Events, ev) {
-				add(p+".events", "unknown event %q", ev)
+				add(p+".events", "unknown event “{name}”", "name", ev)
 			}
 		}
 		if g.QuietFrom != "" || g.QuietTo != "" || g.QuietMode != "" {
@@ -209,7 +214,7 @@ func Validate(s *Snapshot) error {
 				}
 				if pr.HTTP.SuccessCodes != "" {
 					if _, err := probe.ParseHTTPCodes(pr.HTTP.SuccessCodes); err != nil {
-						add(p+".success_codes", "%s", err.Error())
+						addMsg(p+".success_codes", asMsg(err))
 					}
 				}
 				if pr.HTTP.DegradedMS < 0 {
@@ -225,7 +230,7 @@ func Validate(s *Snapshot) error {
 			} else {
 				if len(pr.GRPC.SuccessCodes) > 0 {
 					if _, err := probe.ParseGRPCCodes(pr.GRPC.SuccessCodes); err != nil {
-						add(p+".success_codes", "%s", err.Error())
+						addMsg(p+".success_codes", asMsg(err))
 					}
 				}
 				if pr.GRPC.DegradedMS < 0 {
@@ -253,11 +258,11 @@ func Validate(s *Snapshot) error {
 			add(p+".ok_threshold", "must be at least 1")
 		}
 		if pr.Block != "" && !blockNames[pr.Block] {
-			add(p+".block", "there is no block %q", pr.Block)
+			add(p+".block", "there is no block “{name}”", "name", pr.Block)
 		}
 		for _, g := range pr.Notify {
 			if !groupNames[g] {
-				add(p+".notify", "there is no group %q", g)
+				add(p+".notify", "there is no group “{name}”", "name", g)
 			}
 		}
 	}
@@ -295,22 +300,31 @@ func validLink(s string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
+// asMsg достаёт сообщение для перевода из ошибки разбора кодов.
+func asMsg(err error) i18n.Msg {
+	var m i18n.Msg
+	if errors.As(err, &m) {
+		return m
+	}
+	return i18n.M(err.Error())
+}
+
 // checkChannelURL проверяет URL канала. Сообщение не содержит сам URL: в нём токен.
-func checkChannelURL(s string) string {
+func checkChannelURL(s string) i18n.Msg {
 	if name, ok := strings.CutPrefix(s, "env:"); ok {
 		if !envNameRe.MatchString(name) {
-			return "env: must be followed by an environment variable name"
+			return i18n.M("env: must be followed by an environment variable name")
 		}
-		return ""
+		return i18n.Msg{}
 	}
 	if IsMasked(s) {
-		return "the URL is hidden in exports: enter it again or use env:NAME"
+		return i18n.M("the URL is hidden in exports: enter it again or use env:NAME")
 	}
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "must be a URL like telegram://TOKEN@telegram?chats=… or env:NAME"
+		return i18n.M("must be a URL like telegram://TOKEN@telegram?chats=… or env:NAME")
 	}
-	return ""
+	return i18n.Msg{}
 }
 
 // HiddenSecret заменяет в экспорте всё, что идёт после схемы в URL канала.

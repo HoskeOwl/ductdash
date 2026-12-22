@@ -54,7 +54,7 @@ type env struct {
 }
 
 // newEnv поднимает сервер на временной базе с настройками из YAML (пусто — без настроек).
-func newEnv(t *testing.T, fixture, theme string) *env {
+func newEnv(t *testing.T, fixture, theme string, change ...func(*Options)) *env {
 	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
@@ -96,14 +96,18 @@ func newEnv(t *testing.T, fixture, theme string) *env {
 	tr.Init(cfg.Get().Probes, nil, clk.Now())
 	e := &env{icons: idir, tracker: tr, clk: clk, snap: cfg.Get(), st: st, cfg: cfg, sent: &sentMessages{}, chats: &fakeChats{}}
 	cfg.OnChange(func(s *config.Snapshot) { tr.Sync(s.Probes, clk.Now()) })
-	h, err := NewHandler(Options{
+	o := Options{
 		Version: "v9.8.7-test",
 		DB:      st, Config: cfg, Icons: idir, Log: log, Clock: clk, Tracker: tr, Alerts: st, Stats: st,
 		Admin: AdminOptions{Store: st, Notifier: e.sent, Chats: e.chats, TempDir: dir, WakeOutbox: func() {}, Cleanup: func() { e.cleanups++ },
 			Getenv:    func(string) string { return "" },
 			NewProber: func(config.Probe) (probe.Prober, error) { return fixedProber{}, nil },
 			Go:        func(fn func(context.Context)) { e.bg.Go(func() { fn(ctx) }) }},
-	})
+	}
+	for _, fn := range change {
+		fn(&o)
+	}
+	h, err := NewHandler(o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +151,7 @@ func TestDashboard(t *testing.T) {
 		{
 			name:    "cookie hw_theme и hw_view",
 			hdr:     map[string]string{"Cookie": "hw_theme=light; hw_view=mobile"},
-			want:    []string{`data-theme="light"`, `data-view="mobile"`, `<details class="group-m" open>`, `class="tabbar"`, `value="dark" data-toggle-theme>Dark`},
+			want:    []string{`data-theme="light"`, `data-view="mobile"`, `<details class="group-m" open>`, `class="tabbar"`, `value="dark" data-toggle-theme data-dark="Dark" data-light="Light">Dark`},
 			notWant: []string{"data-view-guess", `class="grid"`},
 		},
 		{

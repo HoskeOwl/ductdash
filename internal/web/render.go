@@ -18,6 +18,7 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/dashboard"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/web/admin"
 )
@@ -52,6 +53,8 @@ type Page struct {
 	Path      string // путь текущей страницы для возврата после POST /prefs
 	OOB       bool   // меню заменяется вне основной цели htmx
 	Attention int    // проб в DOWN и DEGRADED: счётчик у пункта «Мониторинг»
+	Lang      string // код языка для <html lang>
+	Dir       string // ltr, rtl
 	Data      any
 }
 
@@ -63,16 +66,18 @@ type renderer struct {
 	log       *slog.Logger
 	version   string // версия приложения внизу админки
 	attention func() int
+	locale    func() *i18n.Locale // язык сайта сейчас
 
 	mu    sync.Mutex
 	cache map[string]*template.Template // ключ: страница.вариант
+	lang  *i18n.Locale                  // на каком языке шаблоны в cache
 }
 
-func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, version string, attention func() int) (*renderer, error) {
+func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logger, version string, attention func() int, locale func() *i18n.Locale) (*renderer, error) {
 	if attention == nil {
 		attention = func() int { return 0 }
 	}
-	r := &renderer{templates: templates, static: static, dev: dev, log: log, version: version, attention: attention, cache: map[string]*template.Template{}}
+	r := &renderer{templates: templates, static: static, dev: dev, log: log, version: version, attention: attention, locale: locale, cache: map[string]*template.Template{}}
 	if dev {
 		return r, nil
 	}
@@ -92,7 +97,7 @@ func newRenderer(templates fs.FS, static *staticFiles, dev bool, log *slog.Logge
 			continue
 		}
 		for _, v := range []string{ViewDesktop, ViewMobile} {
-			if _, err := r.lookup(name, v); err != nil {
+			if _, err := r.lookup(locale(), name, v); err != nil {
 				return nil, err
 			}
 		}
@@ -108,11 +113,16 @@ func isPartial(name string) bool {
 }
 
 // lookup возвращает набор шаблонов страницы для варианта. Если файла варианта нет,
-// берётся десктопный, затем общий <page>.html.
-func (r *renderer) lookup(page, view string) (*template.Template, error) {
+// берётся десктопный, затем общий <page>.html. Переводы подставляются функциями шаблона, поэтому
+// набор принадлежит одному языку: после смены языка разобранные шаблоны не нужны.
+func (r *renderer) lookup(l *i18n.Locale, page, view string) (*template.Template, error) {
 	key := page + "." + view
 	if !r.dev {
 		r.mu.Lock()
+		if r.lang != l {
+			clear(r.cache)
+			r.lang = l
+		}
 		t, ok := r.cache[key]
 		r.mu.Unlock()
 		if ok {
@@ -134,13 +144,15 @@ func (r *renderer) lookup(page, view string) (*template.Template, error) {
 	if strings.HasPrefix(page, "admin/") {
 		files = append(files, adminPartials...)
 	}
-	t, err := template.New(page).Funcs(r.funcs()).ParseFS(r.templates, append(files, file)...)
+	t, err := template.New(page).Funcs(r.funcs(l)).ParseFS(r.templates, append(files, file)...)
 	if err != nil {
 		return nil, fmt.Errorf("template %s: %w", file, err)
 	}
 	if !r.dev {
 		r.mu.Lock()
-		r.cache[key] = t
+		if r.lang == l { // язык могли сменить, пока шаблон разбирался
+			r.cache[key] = t
+		}
 		r.mu.Unlock()
 	}
 	return t, nil
@@ -156,8 +168,11 @@ func (r *renderer) variantFile(name, view string) string {
 	return ""
 }
 
-func (r *renderer) funcs() template.FuncMap {
+func (r *renderer) funcs(l *i18n.Locale) template.FuncMap {
 	return template.FuncMap{
+		// t переводит строку, tsplit — строку, внутри которой стоит разметка.
+		"t":       l.T,
+		"tsplit":  l.Split,
 		"static":  r.static.URL,
 		"ui":      r.uiIcon,
 		"version": func() string { return r.version },
@@ -165,7 +180,9 @@ func (r *renderer) funcs() template.FuncMap {
 		"tile": func(c dashboard.Card, mobile bool) map[string]any {
 			return map[string]any{"Card": c, "Mobile": mobile}
 		},
-		"field": admin.NewField,
+		"field": func(f *admin.Form, size, name, label string, opts ...string) (admin.Field, error) {
+			return admin.NewField(l, f, size, name, label, opts...)
+		},
 		"types": func() []admin.GroupChoice {
 			return []admin.GroupChoice{{Value: config.ProbeHTTP, Name: "HTTP"}, {Value: config.ProbeGRPC, Name: "gRPC", Checked: true}}
 		},
@@ -177,7 +194,7 @@ func (r *renderer) funcs() template.FuncMap {
 			return map[string]any{"ID": fmt.Sprintf("%s-%d", kind, id), "First": first, "Last": last, "Name": name}
 		},
 		"statusClass": statusClass,
-		"statusWord":  statusWord,
+		"statusWord":  func(s state.Status) string { return statusWord(l, s) },
 		"statusIcon":  func(s state.Status) string { return "status-" + statusClass(s) },
 	}
 }
@@ -196,7 +213,10 @@ func (r *renderer) uiIcon(name string, size int) (template.HTML, error) {
 func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, page, active string, data any) {
 	pr := prefsFrom(req.Context())
 	active, sub, _ := strings.Cut(active, "/")
+	l := r.locale()
 	p := Page{
+		Lang:      l.Code,
+		Dir:       l.Dir,
 		Sub:       sub,
 		Theme:     pr.theme,
 		View:      pr.view,
@@ -211,7 +231,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 	if req.Header.Get("HX-Request") == "true" && req.Header.Get("HX-History-Restore-Request") != "true" {
 		block, p.OOB = "partial", true
 	}
-	t, err := r.lookup(page, p.View)
+	t, err := r.lookup(l, page, p.View)
 	if err != nil {
 		r.fail(w, req, err)
 		return
@@ -223,6 +243,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Language", l.Code) // по нему скрипт замечает смену языка
 	h.Set("Cache-Control", "no-cache")
 	w.WriteHeader(status)
 	_, _ = w.Write(buf.Bytes())
@@ -231,7 +252,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 // Fragment рисует один блок шаблона страницы в варианте разметки запроса.
 // Нужен для SSE и /fragments: тот же фрагмент, что и при первой отрисовке.
 func (r *renderer) Fragment(req *http.Request, page, block string, data any) (string, error) {
-	t, err := r.lookup(page, prefsFrom(req.Context()).view)
+	t, err := r.lookup(r.locale(), page, prefsFrom(req.Context()).view)
 	if err != nil {
 		return "", err
 	}
@@ -258,23 +279,23 @@ func statusClass(s state.Status) string {
 }
 
 // statusWord — слово на плашке из design.md.
-func statusWord(s state.Status) string {
+func statusWord(l *i18n.Locale, s state.Status) string {
 	switch s {
 	case state.Up:
-		return "Up"
+		return l.T("status|Up")
 	case state.Degraded:
-		return "Slow"
+		return l.T("status|Slow")
 	case state.Down:
-		return "Down"
+		return l.T("status|Down")
 	case state.Paused:
-		return "Paused"
+		return l.T("status|Paused")
 	}
-	return "No data"
+	return l.T("No data")
 }
 
 func (r *renderer) fail(w http.ResponseWriter, req *http.Request, err error) {
 	r.log.ErrorContext(req.Context(), "template error", "path", req.URL.Path, "err", err)
-	http.Error(w, "Internal error", http.StatusInternalServerError)
+	http.Error(w, r.locale().T("Internal error"), http.StatusInternalServerError)
 }
 
 // staticFiles отдаёт вшитую статику с ETag и версией в URL.

@@ -21,6 +21,7 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
@@ -52,6 +53,7 @@ type Runner interface {
 type Options struct {
 	DB        Pinger
 	Config    *config.Holder
+	Locales   *i18n.Catalog // nil — только вшитые языки
 	Icons     icons.Dir
 	Log       *slog.Logger
 	Now       func() time.Time
@@ -88,17 +90,21 @@ func NewHandler(o Options) (http.Handler, error) {
 	if o.Now == nil {
 		o.Now = o.Clock.Now
 	}
+	if o.Locales == nil {
+		o.Locales = i18n.Builtin()
+	}
 	tmplFS, staticFS, err := assetFS(o.DevDir)
 	if err != nil {
 		return nil, err
 	}
 	dev := o.DevDir != ""
 	static := newStaticFiles(staticFS, dev)
-	rnd, err := newRenderer(tmplFS, static, dev, o.Log, o.Version, o.Tracker.Attention)
+	rnd, err := newRenderer(tmplFS, static, dev, o.Log, o.Version, o.Tracker.Attention,
+		func() *i18n.Locale { return o.Locales.Pick(o.Config.Get().Settings.Language) })
 	if err != nil {
 		return nil, err
 	}
-	pub := &public.Handler{Config: o.Config, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
+	pub := &public.Handler{Config: o.Config, Locales: o.Locales, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
 		Tracker: o.Tracker, Subs: o.Tracker, Alerts: o.Alerts, Stats: o.Stats, Log: o.Log}
 
 	r := chi.NewRouter()
@@ -113,7 +119,7 @@ func NewHandler(o Options) (http.Handler, error) {
 	r.With(withPrefs(o.Config)).Get("/events", pub.Events)
 	if o.Admin.Store != nil {
 		a := o.Admin
-		adm := admin.New(admin.Options{Config: o.Config, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
+		adm := admin.New(admin.Options{Config: o.Config, Locales: o.Locales, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
 			Tracker: o.Tracker, NewProber: a.NewProber, Notifier: a.Notifier, Chats: a.Chats, Getenv: a.Getenv,
 			WakeOutbox: a.WakeOutbox, Cleanup: a.Cleanup, Go: a.Go, TempDir: a.TempDir})
 		r.With(withPrefs(o.Config)).Route("/admin", func(r chi.Router) { adm.Routes(r, middleware.Timeout(requestTimeout)) })

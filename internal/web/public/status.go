@@ -1,7 +1,6 @@
 package public
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/state"
 )
@@ -39,7 +39,7 @@ type Block struct {
 }
 
 // otherProbes — заголовок проб вне блоков, когда рядом есть блоки.
-const otherProbes = "Other probes"
+var otherProbes = i18n.K("Other probes")
 
 // Row — строка мониторинга. Один и тот же фрагмент для первой отрисовки и SSE.
 type Row struct {
@@ -55,16 +55,16 @@ type Row struct {
 }
 
 // NewRow собирает строку из состояния пробы, её настроек и статистики.
-func NewRow(p state.ProbeView, info ProbeInfo, now time.Time) Row {
+func NewRow(l *i18n.Locale, p state.ProbeView, info ProbeInfo, now time.Time) Row {
 	return Row{ID: p.ProbeID, Name: p.Name, Status: p.Status, HasData: p.Status != state.Unknown || info.Stats.Month.Total > 0,
-		Metrics: newMetrics(info), Incidents: incidentsCell(info),
-		Cert: certTerm(p, info, now), Domain: domainTerm(info, now)}
+		Metrics: newMetrics(l, info), Incidents: incidentsCell(l, info),
+		Cert: certTerm(l, p, info, now), Domain: domainTerm(l, info, now)}
 }
 
 // BuildStatus собирает страницу мониторинга: блоки и пробы в порядке из настроек.
 // Пустые блоки не показываются.
-func BuildStatus(blocks []config.BlockProbes, probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
-	v := StatusView{Empty: len(probes) == 0, Summary: Summary(probes)}
+func BuildStatus(l *i18n.Locale, blocks []config.BlockProbes, probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
+	v := StatusView{Empty: len(probes) == 0, Summary: Summary(l, probes)}
 	byID := make(map[int64]state.ProbeView, len(probes))
 	for _, p := range probes {
 		byID[p.ProbeID] = p
@@ -80,7 +80,7 @@ func BuildStatus(blocks []config.BlockProbes, probes []state.ProbeView, row func
 			continue
 		}
 		if out.Name == "" && len(v.Blocks) > 0 {
-			out.Name = otherProbes
+			out.Name = l.T(otherProbes)
 		}
 		v.Blocks = append(v.Blocks, out)
 	}
@@ -89,9 +89,9 @@ func BuildStatus(blocks []config.BlockProbes, probes []state.ProbeView, row func
 
 // Summary — строка под заголовком: «13 probes: 9 up, 2 need attention, 1 paused, 1 not checked yet».
 // Нулевые части не показываются.
-func Summary(probes []state.ProbeView) string {
+func Summary(l *i18n.Locale, probes []state.ProbeView) string {
 	if len(probes) == 0 {
-		return "No probes yet"
+		return l.T("No probes yet")
 	}
 	var up, attention, paused, unknown int
 	for _, p := range probes {
@@ -108,45 +108,36 @@ func Summary(probes []state.ProbeView) string {
 	}
 	var parts []string
 	if up > 0 {
-		parts = append(parts, fmt.Sprintf("%d up", up))
+		parts = append(parts, l.N("{n} up", "{n} up", up))
 	}
 	if attention > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", attention, Plural(attention, "needs attention", "need attention")))
+		parts = append(parts, l.N("{n} needs attention", "{n} need attention", attention))
 	}
 	if paused > 0 {
-		parts = append(parts, fmt.Sprintf("%d paused", paused))
+		parts = append(parts, l.N("{n} paused", "{n} paused", paused))
 	}
 	if unknown > 0 {
-		parts = append(parts, fmt.Sprintf("%d not checked yet", unknown))
+		parts = append(parts, l.N("{n} not checked yet", "{n} not checked yet", unknown))
 	}
-	n := len(probes)
-	return fmt.Sprintf("%d %s: %s", n, Plural(n, "probe", "probes"), strings.Join(parts, ", "))
-}
-
-// Plural выбирает форму слова для числа: 1 probe, 2 probes.
-func Plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
+	return l.N("{n} probe: {statuses}", "{n} probes: {statuses}", len(probes), "statuses", l.List(parts))
 }
 
 // FormatLatency — время отклика: «38 ms», «1.9 s», «12 s».
-func FormatLatency(d time.Duration) string {
+func FormatLatency(l *i18n.Locale, d time.Duration) string {
 	ms := d.Milliseconds()
 	switch {
 	case ms < 1000:
-		return strconv.FormatInt(ms, 10) + " ms"
+		return l.T("{n} ms", "n", ms)
 	case ms < 10000:
 		s := strconv.FormatFloat(float64(ms)/1000, 'f', 1, 64)
-		return strings.TrimSuffix(s, ".0") + " s"
+		return l.T("{n} s", "n", l.Number(strings.TrimSuffix(s, ".0")))
 	}
-	return strconv.FormatInt((ms+500)/1000, 10) + " s"
+	return l.T("{n} s", "n", (ms+500)/1000)
 }
 
 // Status — страница мониторинга.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
-	v := BuildStatus(h.Config.Get().ProbesByBlock(), h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
+	v := BuildStatus(h.loc(), h.Config.Get().ProbesByBlock(), h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
 	v.CertDays, v.DomainDays = config.DefaultCertWarnDays, h.Config.Get().Settings.DomainWarn()
 	v.Banners = h.banners(r.Context())
 	h.Render.Render(w, r, http.StatusOK, "status", "status", v)
@@ -166,7 +157,7 @@ func (h *Handler) ProbeRow(w http.ResponseWriter, r *http.Request) {
 	}
 	html, err := h.Render.Fragment(r, "status", "probe-row", h.row(r.Context(), p))
 	if err != nil {
-		http.Error(w, "Internal error", http.StatusInternalServerError)
+		http.Error(w, h.loc().T("Internal error"), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

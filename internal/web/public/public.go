@@ -9,6 +9,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/dashboard"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
@@ -22,6 +23,7 @@ type Renderer interface {
 // Handler — публичные страницы.
 type Handler struct {
 	Config  *config.Holder
+	Locales *i18n.Catalog
 	Icons   icons.Dir
 	Render  Renderer
 	Now     func() time.Time
@@ -35,8 +37,11 @@ type Handler struct {
 	cache statsCache
 }
 
+// loc — язык сайта сейчас. Поток SSE живёт долго, поэтому язык берётся перед каждой отрисовкой.
+func (h *Handler) loc() *i18n.Locale { return h.Locales.Pick(h.Config.Get().Settings.Language) }
+
 // Dashboard — главная: разделы и карточки-ссылки.
 func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
-	v := dashboard.Build(h.Config.Get(), h.Icons, h.Now())
+	v := dashboard.Build(h.loc(), h.Config.Get(), h.Icons, h.Now())
 	h.Render.Render(w, r, http.StatusOK, "dashboard", "dashboard", v)
 }

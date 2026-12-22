@@ -13,7 +13,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/probe"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/web/public"
@@ -176,19 +178,19 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 }
 
 func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
-	s := h.Config.Get()
-	v := ProbeFormView{ID: id, Title: "New probe", Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
-		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(f), CodesNow: codesNow(f), Blocks: s.Blocks,
+	s, l := h.Config.Get(), h.loc()
+	v := ProbeFormView{ID: id, Title: l.T("New probe"), Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
+		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(l, f), CodesNow: codesNow(l, f), Blocks: s.Blocks,
 		CodesErr: f.HasErr("codes", "grpc_codes")}
 	if i := byID(s.Probes, id, probeIDOf); i >= 0 {
-		v.Title, v.Paused = "Probe "+s.Probes[i].Name, s.Probes[i].Paused
+		v.Title, v.Paused = l.T("Probe {name}", "name", s.Probes[i].Name), s.Probes[i].Paused
 	}
 	if m := f.Get("method"); m != "" && !slices.Contains(methods, m) {
 		v.Methods = append(slices.Clone(methods), m) // метод из YAML
 	}
 	for _, g := range s.Groups {
 		gid := strconv.FormatInt(g.ID, 10)
-		v.Groups = append(v.Groups, GroupChoice{Value: gid, Name: g.Name, Note: h.groupNote(s, g), Checked: f.Has("group", gid)})
+		v.Groups = append(v.Groups, GroupChoice{Value: gid, Name: g.Name, Note: h.groupNote(l, s, g), Checked: f.Has("group", gid)})
 	}
 	other := grpcFields
 	if v.GRPC {
@@ -204,7 +206,7 @@ func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 }
 
 // groupNote — «Telegram, quiet hours 23:00–08:00».
-func (h *Handler) groupNote(s *config.Snapshot, g config.Group) string {
+func (h *Handler) groupNote(l *i18n.Locale, s *config.Snapshot, g config.Group) string {
 	var kinds []string
 	for _, c := range s.Channels {
 		if k := h.serviceName(c); slices.Contains(g.Channels, c.Name) && !slices.Contains(kinds, k) {
@@ -212,13 +214,13 @@ func (h *Handler) groupNote(s *config.Snapshot, g config.Group) string {
 		}
 	}
 	if len(kinds) == 0 {
-		kinds = []string{"no channels"}
+		kinds = []string{l.T("no channels")}
 	}
-	note := strings.Join(kinds, ", ")
-	if g.QuietFrom == "" {
-		return note + ", always with sound"
+	quiet := l.T("always with sound")
+	if g.QuietFrom != "" {
+		quiet = l.T("quiet hours {from}–{to}", "from", g.QuietFrom, "to", g.QuietTo)
 	}
-	return note + ", quiet hours " + g.QuietFrom + "–" + g.QuietTo
+	return l.List(append(kinds, quiet))
 }
 
 func (h *Handler) probeForm(w http.ResponseWriter, r *http.Request) {
@@ -241,7 +243,7 @@ func (h *Handler) probeForm(w http.ResponseWriter, r *http.Request) {
 
 // probeSwitch перерисовывает форму после смены типа. Ничего не сохраняет.
 func (h *Handler) probeSwitch(w http.ResponseWriter, r *http.Request) {
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -252,11 +254,11 @@ func (h *Handler) probeSwitch(w http.ResponseWriter, r *http.Request) {
 }
 
 var probeFields = map[string]label{
-	"name": {"name", "name"}, "target": {"target", "address"}, "interval": {"interval", "interval"},
-	"timeout": {"timeout", "timeout"}, "fail_threshold": {"fail", "failures before down"},
-	"ok_threshold": {"ok", "successes before recovery"}, "success_codes": {"codes", "success codes"},
-	"degraded_after": {"degraded", "slow threshold"}, "max_redirects": {"redirects", "redirects"},
-	"block": {"block", "block"},
+	"name": {"name", i18n.K("name")}, "target": {"target", i18n.K("address")}, "interval": {"interval", i18n.K("interval")},
+	"timeout": {"timeout", i18n.K("timeout")}, "fail_threshold": {"fail", i18n.K("failures before down")},
+	"ok_threshold": {"ok", i18n.K("successes before recovery")}, "success_codes": {"codes", i18n.K("success codes")},
+	"degraded_after": {"degraded", i18n.K("slow threshold")}, "max_redirects": {"redirects", i18n.K("redirects")},
+	"block": {"block", i18n.K("block")},
 }
 
 // parseProbe собирает пробу из формы. base — сохранённая проба: поля, которых нет в форме, берутся из неё.
@@ -322,7 +324,7 @@ func parseProbe(s *config.Snapshot, f *Form, base config.Probe) config.Probe {
 	}
 	redirects := f.intField(probeFields["max_redirects"], 0, 50, config.DefaultMaxRedirects)
 	spec.MaxRedirects = &redirects
-	spec.CertWarnDays = f.intField(label{"cert_days", "certificate warning period"}, 1, 365, config.DefaultCertWarnDays)
+	spec.CertWarnDays = f.intField(label{"cert_days", i18n.K("certificate warning period")}, 1, 365, config.DefaultCertWarnDays)
 	spec.Domain = parseDomain(f)
 	spec.Headers = parseHeaders(f)
 	p.HTTP = &spec
@@ -357,7 +359,7 @@ func badHeaderRune(r rune) bool {
 
 func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if !ok || err != nil {
 		h.fail(w, r, cmpErr(err, errNotFound))
 		return
@@ -440,7 +442,7 @@ var errInvalid = errors.New("the form has errors")
 // Без полей формы проверяется сохранённая проба.
 func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r)
-	f, err := readForm(w, r)
+	f, err := h.readForm(w, r)
 	if !ok || err != nil {
 		h.fail(w, r, cmpErr(err, errNotFound))
 		return
@@ -456,6 +458,7 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 		base = s.Probes[i]
 		if f.Get("type") == "" {
 			f = probeValues(s, base)
+			f.l = h.loc()
 		}
 	}
 	p := parseProbe(s, f, base)
@@ -469,11 +472,12 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 	if f.OK() {
 		c = h.check(r.Context(), p)
 	} else {
+		l := h.loc()
 		parts := make([]string, len(f.Errors))
 		for i, e := range f.Errors {
-			parts[i] = upperFirst(e.Label) + ": " + e.Msg
+			parts[i] = upperFirst(l.T(e.Label)) + ": " + e.Msg
 		}
-		c.Error = "The check was not started. " + strings.Join(parts, ". ") + "."
+		c.Error = l.T("The check was not started. {errors}.", "errors", l.Sentences(parts))
 	}
 	if isHTMX(r) {
 		w.Header().Set("HX-Push-Url", "false")
@@ -493,18 +497,18 @@ func (h *Handler) check(ctx context.Context, p config.Probe) CheckView {
 	pr, err := h.NewProber(p)
 	if err != nil {
 		h.Log.ErrorContext(ctx, "test check", "err", err)
-		return CheckView{Error: "Could not start the check."}
+		return CheckView{Error: h.loc().T("Could not start the check.")}
 	}
 	if c, ok := pr.(probe.Closer); ok {
 		defer func() { _ = c.Close() }()
 	}
 	ctx, cancel := context.WithTimeout(ctx, min(time.Duration(p.TimeoutMS)*time.Millisecond, maxCheck))
 	defer cancel()
-	return checkView(p, pr.Check(ctx))
+	return checkView(h.loc(), p, pr.Check(ctx))
 }
 
 // checkView описывает результат: «Code 200, 1.8 s» и что он значит для статуса.
-func checkView(p config.Probe, r probe.Result) CheckView {
+func checkView(l *i18n.Locale, p config.Probe, r probe.Result) CheckView {
 	v := CheckView{Status: state.Up}
 	var head []string
 	if r.Code != "" {
@@ -514,14 +518,16 @@ func checkView(p config.Probe, r probe.Result) CheckView {
 				head = append(head, "SERVING")
 			}
 		} else {
-			head = append(head, "Code "+r.Code)
+			head = append(head, l.T("Code {code}", "code", r.Code))
 		}
 	}
-	v.Head = upperFirst(strings.Join(append(head, public.FormatLatency(r.Latency)), ", "))
+	v.Head = upperFirst(l.List(append(head, public.FormatLatency(l, r.Latency))))
+	limit := max(p.FailThreshold, 1)
 	switch {
 	case !r.OK:
 		v.Status = state.Down
-		v.Text = upperFirst(r.Err) + ". The status changes to “Down” after " + inRow(p.FailThreshold, "failure") + "."
+		v.Text = l.T("{cause}. The status changes to “Down” after {failures}.", "cause", upperFirst(alert.CauseText(l, r.Err)),
+			"failures", l.N("after|{n} failure", "after|{n} failures in a row", limit, "n", l.Count(limit)))
 	case r.Degraded:
 		v.Status = state.Degraded
 		ms := 0
@@ -530,22 +536,10 @@ func checkView(p config.Probe, r probe.Result) CheckView {
 		} else if p.GRPC != nil {
 			ms = p.GRPC.DegradedMS
 		}
-		v.Text = fmt.Sprintf("The response is correct but slower than the %d ms threshold. The status changes to “Slow” after %s.", ms,
-			inRow(p.FailThreshold, "such response"))
+		v.Text = l.T("The response is correct but slower than the {ms} ms threshold. The status changes to “Slow” after {responses}.", "ms", ms,
+			"responses", l.N("after|{n} such response", "after|{n} such responses in a row", limit, "n", l.Count(limit)))
 	}
 	return v
-}
-
-// inRow — «one failure», «three failures in a row».
-func inRow(n int, what string) string {
-	if n <= 1 {
-		return "one " + what
-	}
-	num := strconv.Itoa(n)
-	if words := []string{"two", "three", "four", "five"}; n-2 < len(words) {
-		num = words[n-2]
-	}
-	return num + " " + what + "s in a row"
 }
 
 func (h *Handler) probePause(pause bool) http.HandlerFunc {
@@ -580,15 +574,16 @@ func (h *Handler) probeDeletePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := s.Probes[i].Name
-	text := "Its check history and incidents will be deleted too."
+	l := h.loc()
+	text := l.T("Its check history and incidents will be deleted too.")
 	for _, sec := range s.Sections {
 		if slices.ContainsFunc(sec.Cards, func(c config.Card) bool { return c.Name == name }) {
-			text += " Card " + name + " will stay on the homepage."
+			text += " " + l.T("Card {name} will stay on the homepage.", "name", name)
 			break
 		}
 	}
-	h.confirm(w, r, "admin/probes", Confirm{Title: "Delete probe " + name + "?", Text: text,
-		Action: fmt.Sprintf("/admin/probes/%d/delete", id), Button: "Delete probe", Back: fmt.Sprintf("/admin/probes/%d", id)})
+	h.confirm(w, r, "admin/probes", Confirm{Title: l.T("Delete probe {name}?", "name", name), Text: text,
+		Action: fmt.Sprintf("/admin/probes/%d/delete", id), Button: l.T("Delete probe"), Back: fmt.Sprintf("/admin/probes/%d", id)})
 }
 
 func (h *Handler) probeDelete(w http.ResponseWriter, r *http.Request) {

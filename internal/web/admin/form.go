@@ -9,16 +9,17 @@ import (
 	"strings"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
-	"github.com/HoskeOwl/ductdash/internal/web/public"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 )
 
 // Form — значения и ошибки формы. После ошибки форма рисуется с тем, что ввёл пользователь.
 type Form struct {
 	Values url.Values
 	Errors []FormError
+	l      *i18n.Locale // язык ошибок
 }
 
-// FormError — ошибка одного поля.
+// FormError — ошибка одного поля: Msg уже переведён, Label — ключ перевода.
 type FormError struct{ Name, Label, Msg string }
 
 func newForm(kv ...string) *Form {
@@ -28,6 +29,9 @@ func newForm(kv ...string) *Form {
 	}
 	return f
 }
+
+// newForm — пустая форма, ошибки в которой пишутся на языке сайта.
+func (h *Handler) newForm() *Form { return &Form{Values: url.Values{}, l: h.loc()} }
 
 // Get возвращает значение поля без пробелов по краям.
 func (f *Form) Get(name string) string { return strings.TrimSpace(f.Values.Get(name)) }
@@ -53,10 +57,14 @@ func (f *Form) HasErr(names ...string) bool {
 	return slices.ContainsFunc(names, func(n string) bool { return f.Err(n) != "" })
 }
 
-// Fail добавляет ошибку поля. Вторая ошибка того же поля не показывается.
-func (f *Form) Fail(name, label, format string, args ...any) {
+// Fail добавляет ошибку поля; key и kv — как у Locale.T. Вторая ошибка того же поля не показывается.
+func (f *Form) Fail(name, label, key string, kv ...any) {
+	f.failText(name, label, f.l.T(key, kv...))
+}
+
+func (f *Form) failText(name, label, msg string) {
 	if f.Err(name) == "" {
-		f.Errors = append(f.Errors, FormError{Name: name, Label: label, Msg: fmt.Sprintf(format, args...)})
+		f.Errors = append(f.Errors, FormError{Name: name, Label: label, Msg: msg})
 	}
 }
 
@@ -65,22 +73,21 @@ func (f *Form) OK() bool { return len(f.Errors) == 0 }
 
 // Title — заголовок баннера: «Not saved: fix 3 fields.»
 func (f *Form) Title() string {
-	n := len(f.Errors)
-	return fmt.Sprintf("Not saved: fix %d %s.", n, public.Plural(n, "field", "fields"))
+	return f.l.N("Not saved: fix {n} field.", "Not saved: fix {n} fields.", len(f.Errors))
 }
 
 // List — список полей с ошибками: «Название, адрес, коды успеха.»
 func (f *Form) List() string {
 	var out []string
 	for _, e := range f.Errors {
-		if !slices.Contains(out, e.Label) {
-			out = append(out, e.Label)
+		if s := f.l.T(e.Label); !slices.Contains(out, s) {
+			out = append(out, s)
 		}
 	}
 	if len(out) == 0 {
 		return ""
 	}
-	return upperFirst(strings.Join(out, ", ")) + "."
+	return f.l.T("{fields}.", "fields", upperFirst(f.l.List(out)))
 }
 
 func upperFirst(s string) string {
@@ -90,7 +97,7 @@ func upperFirst(s string) string {
 	return s
 }
 
-// label — поле формы: имя в запросе и название для баннера ошибок.
+// label — поле формы: имя в запросе и ключ перевода названия для баннера ошибок.
 type label struct{ name, text string }
 
 // addValidation переносит ошибки проверки настроек в поля формы. fields сопоставляет конец пути
@@ -112,7 +119,7 @@ func (f *Form) addValidation(err error, fields map[string]label) error {
 		if !ok {
 			return fmt.Errorf("unexpected validation error: %w", err)
 		}
-		f.Fail(l.name, l.text, "%s", upperFirst(e.Msg))
+		f.failText(l.name, l.text, upperFirst(f.l.Msg(e.Msg)))
 	}
 	return nil
 }
@@ -125,7 +132,7 @@ func (f *Form) intField(l label, lo, hi, def int) int {
 	}
 	n, err := strconv.Atoi(s)
 	if err != nil || n < lo || n > hi {
-		f.Fail(l.name, l.text, "Enter a whole number from %d to %d", lo, hi)
+		f.Fail(l.name, l.text, "Enter a whole number from {min} to {max}", "min", lo, "max", hi)
 		return max(def, lo)
 	}
 	return n
@@ -140,19 +147,22 @@ type Field struct {
 	Required                      bool
 }
 
-// NewField собирает поле для шаблона. opts — «ключ=значение».
-func NewField(f *Form, size, name, label string, opts ...string) (Field, error) {
-	fl := Field{ID: "f-" + name, Name: name, Label: label, Value: f.Values.Get(name), Error: f.Err(name), Size: size,
+// NewField собирает поле для шаблона. opts — «ключ=значение». Подпись, hint и example переводятся,
+// placeholder показывается как есть.
+func NewField(l *i18n.Locale, f *Form, size, name, label string, opts ...string) (Field, error) {
+	fl := Field{ID: "f-" + name, Name: name, Label: l.T(label), Value: f.Values.Get(name), Error: f.Err(name), Size: size,
 		Type: "text", Autocomplete: "off"}
 	for _, o := range opts {
 		k, v, _ := strings.Cut(o, "=")
 		switch k {
 		case "hint":
-			fl.Hint = v
+			fl.Hint = l.T(v)
 		case "type":
 			fl.Type = v
 		case "placeholder":
 			fl.Placeholder = v
+		case "example":
+			fl.Placeholder = l.T(v)
 		case "autocomplete":
 			fl.Autocomplete = v
 		case "mode":

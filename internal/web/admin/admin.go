@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
@@ -55,6 +55,7 @@ type ChatFinder interface {
 // Options — зависимости админки.
 type Options struct {
 	Config    *config.Holder
+	Locales   *i18n.Catalog
 	Store     Store
 	Icons     icons.Dir
 	Render    Renderer
@@ -99,6 +100,9 @@ func New(o Options) *Handler {
 	h.imports.now, h.secrets.now = o.Clock.Now, o.Clock.Now
 	return h
 }
+
+// loc — язык сайта сейчас.
+func (h *Handler) loc() *i18n.Locale { return h.Locales.Pick(h.Config.Get().Settings.Language) }
 
 // Routes добавляет маршруты /admin/*. timeout — общий таймаут запроса: на выгрузку бэкапа
 // он не действует.
@@ -221,11 +225,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var bad badRequest
 	if errors.As(err, &bad) {
-		http.Error(w, bad.Error(), http.StatusBadRequest)
+		http.Error(w, h.loc().T(string(bad)), http.StatusBadRequest)
 		return
 	}
 	h.Log.ErrorContext(r.Context(), "admin", "path", r.URL.Path, "err", err)
-	http.Error(w, "Internal error", http.StatusInternalServerError)
+	http.Error(w, h.loc().T("Internal error"), http.StatusInternalServerError)
 }
 
 func (h *Handler) notFound(w http.ResponseWriter, r *http.Request) {
@@ -332,12 +336,12 @@ type Notice struct {
 	Label string
 }
 
-func quoted(names []string) string {
+func quoted(l *i18n.Locale, names []string) string {
 	out := make([]string, len(names))
 	for i, n := range names {
-		out[i] = "“" + n + "”"
+		out[i] = l.T("“{name}”", "name", n)
 	}
-	return strings.Join(out, ", ")
+	return l.List(out)
 }
 
 // confirmOver спрашивает подтверждение в ответ на отправку формы: окном поверх неё,

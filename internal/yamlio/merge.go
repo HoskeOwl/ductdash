@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
@@ -196,19 +197,20 @@ func (c Change) String() string {
 
 // Diff перечисляет, что добавится, изменится и удалится при переходе от a к b.
 // Порядок карточек, разделов, проб и их блоков тоже считается изменением.
-func Diff(a, b *config.Snapshot) []Change {
+// Подробности пишутся на языке l; nil — английский.
+func Diff(l *i18n.Locale, a, b *config.Snapshot) []Change {
 	var out []Change
 	if a.Settings.Title != b.Settings.Title {
-		out = append(out, Change{Op: "change", Kind: "setting", Name: "title", Detail: was(a.Settings.Title, b.Settings.Title)})
+		out = append(out, Change{Op: "change", Kind: "setting", Name: "title", Detail: was(l, a.Settings.Title, b.Settings.Title)})
 	}
 	if a.Settings.Timezone != b.Settings.Timezone {
-		out = append(out, Change{Op: "change", Kind: "setting", Name: "timezone", Detail: was(a.Settings.Timezone, b.Settings.Timezone)})
+		out = append(out, Change{Op: "change", Kind: "setting", Name: "timezone", Detail: was(l, a.Settings.Timezone, b.Settings.Timezone)})
 	}
 
 	secKey := func(s config.Section) string { return s.Name }
 	out = append(out, diffNamed("section", a.Sections, b.Sections, secKey, func(x, y config.Section) bool {
 		return x.Icon == y.Icon && indexOf(a.Sections, x.Name, secKey) == indexOf(b.Sections, y.Name, secKey)
-	}, sectionDetail)...)
+	}, func(x, y *config.Section) string { return sectionDetail(l, x, y) })...)
 	type cardRef struct {
 		sec string
 		pos int
@@ -231,19 +233,19 @@ func Diff(a, b *config.Snapshot) []Change {
 		}, func(x, y *cardRef) string {
 			switch {
 			case x == nil:
-				return "Section “" + y.sec + "”"
+				return l.T("Section “{name}”", "name", y.sec)
 			case y == nil:
 				if icons.IsOwnName(x.c.Icon) {
-					return "Including its custom icon"
+					return l.T("Including its custom icon")
 				}
-				return "Section “" + x.sec + "”"
+				return l.T("Section “{name}”", "name", x.sec)
 			}
-			return cardDetail(x.c, y.c, x.pos != y.pos)
+			return cardDetail(l, x.c, y.c, x.pos != y.pos)
 		})...)
 	blockKey := func(b config.Block) string { return b.Name }
 	movedBlocks := moved(a.Blocks, b.Blocks, blockKey)
 	out = append(out, diffNamed("block", a.Blocks, b.Blocks, blockKey,
-		func(x, _ config.Block) bool { return !movedBlocks[x.Name] }, blockDetail)...)
+		func(x, _ config.Block) bool { return !movedBlocks[x.Name] }, func(x, y *config.Block) string { return blockDetail(l, x, y) })...)
 	// Порядок пробы имеет смысл только внутри её блока.
 	probeKey := func(p config.Probe) string { return p.Block + "\x00" + p.Name }
 	movedProbes := map[string]bool{}
@@ -259,14 +261,14 @@ func Diff(a, b *config.Snapshot) []Change {
 			x.ID, y.ID = 0, 0
 			return !movedProbes[probeKey(y)] && equalJSONish(x, y)
 		}, func(x, y *config.Probe) string {
-			return probeDetail(x, y, y != nil && movedProbes[probeKey(*y)])
+			return probeDetail(l, x, y, y != nil && movedProbes[probeKey(*y)])
 		})...)
 	out = append(out, diffNamed("channel", a.Channels, b.Channels,
 		func(c config.Channel) string { return c.Name },
-		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL }, channelDetail)...)
+		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL }, func(x, y *config.Channel) string { return channelDetail(l, x, y) })...)
 	out = append(out, diffNamed("group", a.Groups, b.Groups,
 		func(g config.Group) string { return g.Name },
-		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, groupDetail)...)
+		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, func(x, y *config.Group) string { return groupDetail(l, x, y) })...)
 	return out
 }
 
@@ -382,7 +384,7 @@ func Import(ctx context.Context, a Applier, doc *Document, mode Mode) ([]Change,
 	var changes []Change
 	_, err := a.ApplySettings(ctx, func(cur *config.Snapshot) (*config.Snapshot, error) {
 		next := Merge(cur, in, mode)
-		changes = Diff(cur, next)
+		changes = Diff(nil, cur, next)
 		return next, nil
 	})
 	if err != nil {

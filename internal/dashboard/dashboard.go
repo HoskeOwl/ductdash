@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/icons"
 )
 
 // DefaultTitle — заголовок главной, если в настройках он пуст.
-const DefaultTitle = "Homepage"
+var DefaultTitle = i18n.K("Homepage")
 
 // defaultColor — цвет плитки, если у карточки он не задан.
 const defaultColor = "#d3d1e4"
@@ -46,10 +47,10 @@ type Card struct {
 }
 
 // Build собирает главную из снапшота. Своя иконка, которой нет на диске, заменяется на builtin:globe.
-func Build(s *config.Snapshot, dir icons.Dir, now time.Time) View {
-	v := View{Title: s.Settings.Title, Date: FormatDate(now.In(s.Settings.Location()))}
+func Build(l *i18n.Locale, s *config.Snapshot, dir icons.Dir, now time.Time) View {
+	v := View{Title: s.Settings.Title, Date: l.LongDate(now.In(s.Settings.Location()))}
 	if v.Title == "" {
-		v.Title = DefaultTitle
+		v.Title = l.T(DefaultTitle)
 	}
 	for _, sec := range s.Sections {
 		if len(sec.Cards) == 0 {
@@ -90,9 +91,3 @@ func NewCard(c config.Card, dir icons.Dir) Card {
 	vc.SVG = template.HTML(strings.Replace(svg, "<svg ", `<svg aria-hidden="true" focusable="false" `, 1)) //nolint:gosec
 	return vc
 }
-
-// FormatDate пишет дату: «Thursday, 17 December».
-func FormatDate(t time.Time) string { return t.Format("Monday, 2 January") }
-
-// FormatDay пишет день и месяц: «17 December».
-func FormatDay(t time.Time) string { return t.Format("2 January") }

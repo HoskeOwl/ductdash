@@ -10,6 +10,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/alert"
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/domains"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
@@ -97,7 +98,7 @@ func (h *Handler) info(ctx context.Context, id int64) ProbeInfo {
 }
 
 func (h *Handler) row(ctx context.Context, p state.ProbeView) Row {
-	return NewRow(p, h.info(ctx, p.ProbeID), h.Now())
+	return NewRow(h.loc(), p, h.info(ctx, p.ProbeID), h.Now())
 }
 
 // Metrics — аптайм и время отклика для строки мониторинга и страницы пробы.
@@ -106,15 +107,15 @@ type Metrics struct {
 	Avg, P95         string // «38 ms»
 }
 
-func newMetrics(in ProbeInfo) Metrics {
+func newMetrics(l *i18n.Locale, in ProbeInfo) Metrics {
 	lat := func(d *time.Duration) string {
 		if d == nil {
 			return dash
 		}
-		return FormatLatency(*d)
+		return FormatLatency(l, *d)
 	}
 	s := in.Stats
-	return Metrics{Day: Percent(s.Day), Week: Percent(s.Week), Month: Percent(s.Month), Avg: lat(s.Avg), P95: lat(s.P95)}
+	return Metrics{Day: l.Number(Percent(s.Day)), Week: l.Number(Percent(s.Week)), Month: l.Number(Percent(s.Month)), Avg: lat(s.Avg), P95: lat(s.P95)}
 }
 
 // Percent — «99.79%». Округляет вниз: 100% бывает, только если неудач не было.
@@ -136,14 +137,14 @@ func hasIncidents(in ProbeInfo) bool {
 	return in.Settings.IncidentsDays() >= 30 && (in.Stats.Month.Total > 0 || in.Stats.Week.Total > 0 || in.Stats.Incidents.Count > 0)
 }
 
-func incidentsCell(in ProbeInfo) string {
+func incidentsCell(l *i18n.Locale, in ProbeInfo) string {
 	switch i := in.Stats.Incidents; {
 	case !hasIncidents(in):
 		return dash
 	case i.Count == 0:
 		return "0"
 	default:
-		return fmt.Sprintf("%d · %s", i.Count, alert.HumanDuration(i.Total))
+		return fmt.Sprintf("%d · %s", i.Count, alert.HumanDuration(l, i.Total))
 	}
 }
 
@@ -153,27 +154,27 @@ type Term struct {
 	Warn bool   // пора продлевать
 }
 
-func newTerm(until, now time.Time, warnDays int) Term {
+func newTerm(l *i18n.Locale, until, now time.Time, warnDays int) Term {
 	n := alert.DaysLeft(until, now)
 	if n == 0 {
-		return Term{Text: "expired", Warn: true}
+		return Term{Text: l.T("expired"), Warn: true}
 	}
-	return Term{Text: fmt.Sprintf("%d %s", n, Plural(n, "day", "days")), Warn: n <= warnDays}
+	return Term{Text: l.N("{n} day", "{n} days", n), Warn: n <= warnDays}
 }
 
-func certTerm(p state.ProbeView, in ProbeInfo, now time.Time) Term {
+func certTerm(l *i18n.Locale, p state.ProbeView, in ProbeInfo, now time.Time) Term {
 	if p.CertUntil == nil {
 		return Term{Text: dash}
 	}
-	return newTerm(*p.CertUntil, now, alert.CertWarnDays(in.Probe))
+	return newTerm(l, *p.CertUntil, now, alert.CertWarnDays(in.Probe))
 }
 
-func domainTerm(in ProbeInfo, now time.Time) Term {
+func domainTerm(l *i18n.Locale, in ProbeInfo, now time.Time) Term {
 	switch {
 	case in.DomainName == "" || (in.Domain.CheckedAt == nil && in.Domain.ExpiresAt == nil):
 		return Term{Text: dash}
 	case in.Domain.ExpiresAt == nil:
-		return Term{Text: "unknown"}
+		return Term{Text: l.T("unknown")}
 	}
-	return newTerm(*in.Domain.ExpiresAt, now, domains.WarnDays(in.Probe, in.Settings))
+	return newTerm(l, *in.Domain.ExpiresAt, now, domains.WarnDays(in.Probe, in.Settings))
 }
