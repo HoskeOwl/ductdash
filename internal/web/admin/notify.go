@@ -585,8 +585,8 @@ func (h *Handler) channelTest(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	l := h.loc()
 	n := &Notice{Kind: "up", Title: l.T("Test sent."), Text: l.T("Channel “{name}” accepted the message.", "name", c.Name)}
-	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: "Test of channel “" + c.Name + "”",
-		Text: "Ductdash can write here."}); err != nil {
+	if err := h.Notifier.Send(ctx, c.URL, notify.Message{Kind: notify.KindTest, Title: l.T("Test of channel “{name}”", "name", c.Name),
+		Text: l.T("Ductdash can write here.")}); err != nil {
 		// Ошибка канала уже без токена: его убирает notify.
 		n = &Notice{Kind: "down", Title: l.T("Test not sent."), Text: l.T("Channel “{name}”: {error}.", "name", c.Name, "error", sendError(l, err.Error()))}
 	} else {

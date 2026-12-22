@@ -102,7 +102,7 @@ Without a password, anyone on your network can open the admin panel. Set one on 
 
 ## Languages
 
-The site is available in English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, and Russian. Choose the language in the admin panel under "Settings"; it applies at once to everyone who opens the site. Until a language is chosen there, the site uses the one from the `DUCTDASH_LANG` environment variable (for example `ru`), and without that variable, English. Notifications, logs, and the command line are always in English.
+The site is available in English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, and Russian. Choose the language in the admin panel under "Settings"; it applies at once to everyone who opens the site. Until a language is chosen there, the site uses the one from the `DUCTDASH_LANG` environment variable (for example `ru`), and without that variable, English. Notifications are sent in the same language. Logs and the command line are always in English.
 
 To add a language, you do not need to change or rebuild Ductdash:
 

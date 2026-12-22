@@ -53,7 +53,7 @@ Environment variables:
   DUCTDASH_DATA             directory for the database and icons (default /data)
   DUCTDASH_IMPORT           YAML to import on the first start with an empty database
   DUCTDASH_ADMIN_PASSWORD   admin password for the first start, changed in the admin panel afterwards
-  DUCTDASH_LANG             site language until one is chosen in the admin panel, for example ru (default en)
+  DUCTDASH_LANG             site and notification language until one is chosen in the admin panel, for example ru (default en)
   DUCTDASH_TG_URL           telegram://TOKEN@telegram?chats=ID for a channel with url: env:DUCTDASH_TG_URL
   GOMEMLIMIT, GOGC          memory: soft limit (default 40MiB) and garbage collection rate (default 50)
 `
@@ -166,9 +166,18 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 	writer := st.NewResultWriter(clk, log)
 	tracker.SetPersister(writer)
 
+	locales := i18n.Load(filepath.Join(dataDir(), i18n.DirName), log)
+	if lang := os.Getenv("DUCTDASH_LANG"); lang != "" {
+		// Опечатка в языке не должна останавливать мониторинг.
+		if err := locales.SetDefault(lang); err != nil {
+			log.Warn("DUCTDASH_LANG ignored", "err", err)
+		}
+	}
+
 	// Алерты: инциденты пишутся вместе с состоянием пробы, сообщения уходят через outbox.
 	var disp *notify.Dispatcher
 	engine := alert.New(alert.Options{Store: st, Config: cfg.Get, Clock: clk, Log: log,
+		Locale:  func() *i18n.Locale { return locales.Pick(cfg.Get().Settings.Language) },
 		Changed: func() { disp.Wake(); tracker.Touch() }})
 	notifier := notify.NewShoutrrr()
 	disp = notify.NewDispatcher(notify.DispatcherOptions{Queue: st, Notifier: notifier, Clock: clk, Log: log,
@@ -221,13 +230,6 @@ func serve(ctx context.Context, args []string, log *slog.Logger) error {
 		alerts.Wait()
 	}()
 
-	locales := i18n.Load(filepath.Join(dataDir(), i18n.DirName), log)
-	if lang := os.Getenv("DUCTDASH_LANG"); lang != "" {
-		// Опечатка в языке не должна останавливать мониторинг.
-		if err := locales.SetDefault(lang); err != nil {
-			log.Warn("DUCTDASH_LANG ignored", "err", err)
-		}
-	}
 	opts := web.Options{DB: st, Config: cfg, Locales: locales, Icons: icons.NewDir(dataDir()), Log: log, Clock: clk, Version: appVersion(),
 		Tracker: tracker, Scheduler: sched, Alerts: st, Stats: st,
 		Admin: web.AdminOptions{Store: st, NewProber: newProber, Notifier: notifier, Chats: notify.NewChatFinder(clk.Now),

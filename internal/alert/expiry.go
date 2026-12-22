@@ -2,14 +2,13 @@ package alert
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/domains"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
@@ -52,7 +51,7 @@ func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 		}
 		// У сертификата порог один. Ноль в ключе: смена настройки не повторит сообщение.
 		x := store.Expiry{Kind: notify.KindCert, Subject: strconv.FormatInt(p.ID, 10), ExpiresAt: until}
-		if err := e.warn(ctx, tx, snap, x, e.subscribers(snap, p, notify.KindCert), certText(p.Name, until, now, loc), now); err != nil {
+		if err := e.warn(ctx, tx, snap, x, e.subscribers(snap, p, notify.KindCert), certText(e.o.Locale(), p.Name, until, now, loc), now); err != nil {
 			return err
 		}
 	}
@@ -85,7 +84,7 @@ func (e *Engine) expiry(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 		}
 		// Ключ — дата без времени: RDAP и WHOIS пишут время по-разному.
 		x := store.Expiry{Kind: notify.KindDomain, Subject: d.Name, ExpiresAt: d.ExpiresAt.Truncate(24 * time.Hour), Threshold: threshold}
-		if err := e.warn(ctx, tx, snap, x, to, domainText(d.Name, names, *d.ExpiresAt, now, loc), now); err != nil {
+		if err := e.warn(ctx, tx, snap, x, to, domainText(e.o.Locale(), d.Name, names, *d.ExpiresAt, now, loc), now); err != nil {
 			return err
 		}
 	}
@@ -134,30 +133,32 @@ func (e *Engine) warn(ctx context.Context, tx *store.AlertTx, snap *config.Snaps
 	return nil
 }
 
-// expires — «expires in 12 days».
-func expires(until, now time.Time) string {
-	if !until.After(now) {
-		return "has expired"
-	}
-	n := DaysLeft(until, now)
-	if n == 1 {
-		return "expires in 1 day"
-	}
-	return fmt.Sprintf("expires in %d days", n)
+// dateYear — «17 Dec 2026».
+func dateYear(l *i18n.Locale, t time.Time) string {
+	return l.T("{date} {year}", "date", l.ShortDay(t), "year", t.Year())
 }
 
-func certText(name string, until, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindCert, Title: "Certificate for " + name + " " + expires(until, now),
-		Text: "Valid until " + until.In(loc).Format("2 Jan 2006 15:04") + "."}
+func certText(l *i18n.Locale, name string, until, now time.Time, loc *time.Location) notify.Message {
+	title := l.T("Certificate for {name} has expired", "name", name)
+	if until.After(now) {
+		title = l.N("Certificate for {name} expires in {n} day", "Certificate for {name} expires in {n} days", DaysLeft(until, now), "name", name)
+	}
+	at := until.In(loc)
+	return notify.Message{Kind: notify.KindCert, Title: title,
+		Text: l.T("Valid until {date}.", "date", dateYear(l, at)+" "+at.Format("15:04"))}
 }
 
-func domainText(domain string, probes []string, until, now time.Time, loc *time.Location) notify.Message {
-	m := notify.Message{Kind: notify.KindDomain, Title: "Domain " + domain + " " + expires(until, now),
-		Text: "Registered until " + until.In(loc).Format("2 Jan 2006") + ". "}
+func domainText(l *i18n.Locale, domain string, probes []string, until, now time.Time, loc *time.Location) notify.Message {
+	title := l.T("Domain {domain} has expired", "domain", domain)
+	if until.After(now) {
+		title = l.N("Domain {domain} expires in {n} day", "Domain {domain} expires in {n} days", DaysLeft(until, now), "domain", domain)
+	}
+	m := notify.Message{Kind: notify.KindDomain, Title: title}
+	date := dateYear(l, until.In(loc))
 	if len(probes) == 1 {
-		m.Text += "Probe: " + probes[0] + "."
+		m.Text = l.T("Registered until {date}. Probe: {name}.", "date", date, "name", probes[0])
 	} else {
-		m.Text += "Probes: " + strings.Join(probes, ", ") + "."
+		m.Text = l.T("Registered until {date}. Probes: {names}.", "date", date, "names", l.List(probes))
 	}
 	return m
 }

@@ -72,7 +72,7 @@ func (t *text) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// english собирается один раз: им пишутся уведомления, CLI и всё, что ещё не переведено.
+// english собирается один раз: им пишутся CLI и всё, что ещё не переведено.
 var english = sync.OnceValue(func() *Locale {
 	b, err := builtinFS.ReadFile("locales/" + Default + ".json")
 	if err != nil {

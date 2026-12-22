@@ -1,7 +1,6 @@
 package alert
 
 import (
-	"fmt"
 	"strings"
 	"time"
 
@@ -25,19 +24,21 @@ func cause(r probe.Result) string {
 	return ""
 }
 
-func stamp(t time.Time, loc *time.Location) string { return t.In(loc).Format("2 Jan 15:04") }
+func stamp(l *i18n.Locale, t time.Time, loc *time.Location) string {
+	t = t.In(loc)
+	return l.ShortDay(t) + " " + t.Format("15:04")
+}
 
 // span — «17 Dec 14:29 to 14:41», дата второй границы нужна только в другой день.
-func span(from, to time.Time, loc *time.Location) string {
-	end := stamp(to, loc)
+func span(l *i18n.Locale, from, to time.Time, loc *time.Location) string {
+	end := stamp(l, to, loc)
 	if from.In(loc).Format("2 Jan") == to.In(loc).Format("2 Jan") {
 		end = to.In(loc).Format("15:04")
 	}
-	return stamp(from, loc) + " to " + end
+	return l.T("{from} to {to}", "from", stamp(l, from, loc), "to", end)
 }
 
 // HumanDuration — «less than a minute», «12 min», «3 h 20 min», «2 d 4 h».
-// Уведомления пишутся по-английски и передают l = nil.
 func HumanDuration(l *i18n.Locale, d time.Duration) string {
 	m := int(d / time.Minute)
 	switch {
@@ -62,47 +63,48 @@ func join(l *i18n.Locale, a int, au string, b int, bu string) string {
 	return s + " " + l.T(bu, "n", b)
 }
 
-func reason(c string) string {
-	if c == "" {
-		return ""
+func downText(l *i18n.Locale, name string, in store.Incident, loc *time.Location) notify.Message {
+	return notify.Message{Kind: notify.KindDown, Title: l.T("{probe} is down", "probe", name), Text: since(l, in, loc)}
+}
+
+// since — «Since 17 Dec 14:29. Cause: timeout.»
+func since(l *i18n.Locale, in store.Incident, loc *time.Location) string {
+	at := stamp(l, in.StartedAt, loc)
+	if in.Cause == "" {
+		return l.T("Since {time}.", "time", at)
 	}
-	return " Cause: " + c + "."
+	return l.T("Since {time}. Cause: {cause}.", "time", at, "cause", CauseText(l, in.Cause))
 }
 
-func downText(name string, in store.Incident, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindDown, Title: name + " is down",
-		Text: "Since " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
-}
-
-func degradedText(name string, in store.Incident, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindDegraded, Title: name + " is responding slowly",
-		Text: "Since " + stamp(in.StartedAt, loc) + ". " + in.Cause + "."}
+func degradedText(l *i18n.Locale, name string, in store.Incident, loc *time.Location) notify.Message {
+	return notify.Message{Kind: notify.KindDegraded, Title: l.T("{probe} is responding slowly", "probe", name),
+		Text: l.T("Since {time}. {cause}.", "time", stamp(l, in.StartedAt, loc), "cause", CauseText(l, in.Cause))}
 }
 
 // upText — восстановление. slow: проба поднялась, но отвечает медленно.
-func upText(name string, in store.Incident, at time.Time, slow bool, loc *time.Location) notify.Message {
+func upText(l *i18n.Locale, name string, in store.Incident, at time.Time, slow bool, loc *time.Location) notify.Message {
 	m := notify.Message{Kind: notify.KindUp}
-	d := HumanDuration(nil, at.Sub(in.StartedAt))
+	d, sp := HumanDuration(l, at.Sub(in.StartedAt)), span(l, in.StartedAt, at, loc)
 	if in.Kind == store.IncidentDegraded {
-		m.Title = name + " is responding normally again"
-		m.Text = "Was slow for " + d + ": " + span(in.StartedAt, at, loc) + "."
+		m.Title = l.T("{probe} is responding normally again", "probe", name)
+		m.Text = l.T("Was slow for {duration}: {span}.", "duration", d, "span", sp)
 		return m
 	}
-	m.Title = name + " is up again"
+	m.Title = l.T("{probe} is up again", "probe", name)
 	if slow {
-		m.Title += ", but responding slowly"
+		m.Title = l.T("{probe} is up again, but responding slowly", "probe", name)
 	}
-	m.Text = "Downtime " + d + ": " + span(in.StartedAt, at, loc) + "."
+	m.Text = l.T("Downtime {duration}: {span}.", "duration", d, "span", sp)
 	return m
 }
 
-func reminderText(name string, in store.Incident, now time.Time, loc *time.Location) notify.Message {
-	return notify.Message{Kind: notify.KindReminder, Title: name + " is still down, " + HumanDuration(nil, now.Sub(in.StartedAt)),
-		Text: "Since " + stamp(in.StartedAt, loc) + "." + reason(in.Cause)}
+func reminderText(l *i18n.Locale, name string, in store.Incident, now time.Time, loc *time.Location) notify.Message {
+	return notify.Message{Kind: notify.KindReminder, Text: since(l, in, loc),
+		Title: l.T("{probe} is still down, {duration}", "probe", name, "duration", HumanDuration(l, now.Sub(in.StartedAt)))}
 }
 
 // digestText — сводка за тихие часы: по строке на инцидент, сначала те, что ещё продолжаются.
-func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location) notify.Message {
+func digestText(l *i18n.Locale, events []store.DeferredEvent, now time.Time, loc *time.Location) notify.Message {
 	var open, closed []string
 	seen := map[int64]bool{}
 	for _, e := range events {
@@ -112,23 +114,28 @@ func digestText(events []store.DeferredEvent, now time.Time, loc *time.Location)
 		}
 		seen[in.ID] = true
 		slow := in.Kind == store.IncidentDegraded
-		switch {
-		case in.EndedAt == nil && slow:
-			open = append(open, fmt.Sprintf("%s has been slow for %s, since %s", e.ProbeName, HumanDuration(nil, now.Sub(in.StartedAt)), stamp(in.StartedAt, loc)))
-		case in.EndedAt == nil:
-			open = append(open, fmt.Sprintf("%s has been down for %s, since %s.%s", e.ProbeName, HumanDuration(nil, now.Sub(in.StartedAt)), stamp(in.StartedAt, loc), reason(in.Cause)))
-		default:
-			what := "downtime"
-			if slow {
-				what = "slow responses"
+		if in.EndedAt == nil {
+			kv := []any{"probe", e.ProbeName, "duration", HumanDuration(l, now.Sub(in.StartedAt)), "time", stamp(l, in.StartedAt, loc)}
+			switch {
+			case slow:
+				open = append(open, l.T("{probe} has been slow for {duration}, since {time}", kv...))
+			case in.Cause == "":
+				open = append(open, l.T("{probe} has been down for {duration}, since {time}.", kv...))
+			default:
+				open = append(open, l.T("{probe} has been down for {duration}, since {time}. Cause: {cause}.", append(kv, "cause", CauseText(l, in.Cause))...))
 			}
-			closed = append(closed, fmt.Sprintf("%s: %s %s, %s", e.ProbeName, what,
-				HumanDuration(nil, in.EndedAt.Sub(in.StartedAt)), span(in.StartedAt, *in.EndedAt, loc)))
+			continue
+		}
+		kv := []any{"probe", e.ProbeName, "duration", HumanDuration(l, in.EndedAt.Sub(in.StartedAt)), "span", span(l, in.StartedAt, *in.EndedAt, loc)}
+		if slow {
+			closed = append(closed, l.T("{probe}: slow responses {duration}, {span}", kv...))
+		} else {
+			closed = append(closed, l.T("{probe}: downtime {duration}, {span}", kv...))
 		}
 	}
 	lines := append(open, closed...)
 	if n := len(lines) - maxDigestLines; n > 0 {
-		lines = append(lines[:maxDigestLines], fmt.Sprintf("and %d more", n))
+		lines = append(lines[:maxDigestLines], l.T("and {n} more", "n", n))
 	}
-	return notify.Message{Kind: notify.KindDigest, Title: "Quiet hours digest", Text: strings.Join(lines, "\n")}
+	return notify.Message{Kind: notify.KindDigest, Title: l.T("Quiet hours digest"), Text: strings.Join(lines, "\n")}
 }

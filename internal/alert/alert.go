@@ -12,6 +12,7 @@ import (
 
 	"github.com/HoskeOwl/ductdash/internal/clock"
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/i18n"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
@@ -24,6 +25,8 @@ const TickInterval = 10 * time.Second
 type Options struct {
 	Store  *store.Store
 	Config func() *config.Snapshot
+	// Locale — язык сообщений, выбранный сейчас. Без него сообщения английские.
+	Locale func() *i18n.Locale
 	Clock  clock.Clock
 	Log    *slog.Logger
 	// Changed вызывается, когда в базе появились инциденты или сообщения.
@@ -37,6 +40,9 @@ type Engine struct{ o Options }
 func New(o Options) *Engine {
 	if o.Changed == nil {
 		o.Changed = func() {}
+	}
+	if o.Locale == nil {
+		o.Locale = i18n.English
 	}
 	return &Engine{o: o}
 }
@@ -124,7 +130,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 				return err
 			}
 		}
-		return e.send(ctx, tx, snap, in.ID, e.subscribers(snap, p, notify.KindDown), downText(p.Name, *in, loc))
+		return e.send(ctx, tx, snap, in.ID, e.subscribers(snap, p, notify.KindDown), downText(e.o.Locale(), p.Name, *in, loc))
 
 	case state.Degraded:
 		if in != nil && in.Kind == store.IncidentDown {
@@ -137,7 +143,7 @@ func (e *Engine) HandleTransition(ctx context.Context, tx *store.AlertTx, tr sta
 				return err
 			}
 		}
-		return e.send(ctx, tx, snap, in.ID, e.subscribers(snap, p, notify.KindDegraded), degradedText(p.Name, *in, loc))
+		return e.send(ctx, tx, snap, in.ID, e.subscribers(snap, p, notify.KindDegraded), degradedText(e.o.Locale(), p.Name, *in, loc))
 
 	case state.Up:
 		if in == nil {
@@ -177,7 +183,7 @@ func (e *Engine) recover(ctx context.Context, tx *store.AlertTx, snap *config.Sn
 			to = append(to, recipient{group: snap.Groups[i], channelID: t.ChannelID})
 		}
 	}
-	return e.send(ctx, tx, snap, in.ID, to, upText(p.Name, in, at, slow, snap.Settings.Location()))
+	return e.send(ctx, tx, snap, in.ID, to, upText(e.o.Locale(), p.Name, in, at, slow, snap.Settings.Location()))
 }
 
 type recipient struct {
@@ -266,7 +272,7 @@ func (e *Engine) flushDeferred(ctx context.Context, tx *store.AlertTx, snap *con
 		for i, ev := range part {
 			ids[i] = ev.NotificationID
 		}
-		if err := tx.Enqueue(ctx, part[0].Target, digestText(part, now, snap.Settings.Location()), now, ids...); err != nil {
+		if err := tx.Enqueue(ctx, part[0].Target, digestText(e.o.Locale(), part, now, snap.Settings.Location()), now, ids...); err != nil {
 			return err
 		}
 		for _, ev := range part {
@@ -308,7 +314,7 @@ func (e *Engine) remind(ctx context.Context, tx *store.AlertTx, snap *config.Sna
 			continue
 		}
 		done[k] = true
-		if err := tx.Enqueue(ctx, r.Target, reminderText(r.ProbeName, r.Incident, now, loc), now); err != nil {
+		if err := tx.Enqueue(ctx, r.Target, reminderText(e.o.Locale(), r.ProbeName, r.Incident, now, loc), now); err != nil {
 			return err
 		}
 		if err := tx.MarkReminded(ctx, r.Incident.ID, r.ChannelID, now); err != nil {
