@@ -31,7 +31,7 @@ Domain expiry checks are turned on in the probe form, under "Advanced". Once a d
 
 ## Installing on a server
 
-### Docker
+### Docker, built from source
 
 ```sh
 mkdir -p data && sudo chown -R 65532:65532 data   # the container runs as nonroot (uid 65532)
@@ -39,6 +39,47 @@ VERSION=$(git describe --tags --always --dirty) docker compose up -d --build   #
 ```
 
 If a channel uses `env:DUCTDASH_TG_URL`, put that variable in an `.env` file next to `compose.yaml`. `docker compose ps` shows the container's health, which `ductdash healthcheck` checks every 30 seconds.
+
+### Docker image from ghcr.io
+
+The server needs neither the source code nor Go. The image is built for `linux/amd64`, `linux/arm64`, and `linux/arm/v7`; there is no 32-bit x86 image. In an empty directory, create `compose.yaml`:
+
+```yaml
+services:
+  ductdash:
+    image: ghcr.io/hoskeowl/ductdash:latest   # or a fixed version, for example :v0.7.0
+    restart: unless-stopped
+    ports: ["8080:8080"]
+    volumes: ["./data:/data"]
+    environment:
+      DUCTDASH_TG_URL: ${DUCTDASH_TG_URL:-}
+      DUCTDASH_LANG: ${DUCTDASH_LANG:-}
+      GOMEMLIMIT: 40MiB
+    mem_limit: 64m
+    healthcheck:
+      test: ["CMD", "/ductdash", "healthcheck"]
+      interval: 30s
+```
+
+Then start it:
+
+```sh
+mkdir -p data && sudo chown -R 65532:65532 data   # without this the container cannot open the database
+docker compose up -d                              # http://localhost:8080
+```
+
+While the package is private, log in once before the first start. The password is a GitHub personal access token (classic) with the `read:packages` scope:
+
+```sh
+docker login ghcr.io -u YOUR_GITHUB_USERNAME
+```
+
+To update, make a backup, then pull the new image and recreate the container. If `compose.yaml` names a fixed version, change it there first.
+
+```sh
+docker compose exec ductdash /ductdash backup /data/before-update.zip
+docker compose pull && docker compose up -d
+```
 
 ### systemd
 
@@ -81,7 +122,7 @@ docker compose exec ductdash /ductdash backup /data/backup.zip                  
 sudo DUCTDASH_DATA=/var/lib/ductdash ductdash backup /root/ductdash-backup.zip   # systemd
 ```
 
-To restore on a new server, unpack the archive into an empty data directory before the first start: `unzip backup.zip -d data`. With Docker, run the `chown` command from the Docker section again afterwards.
+To restore on a new server, unpack the archive into an empty data directory before the first start: `unzip backup.zip -d data`. With Docker, run the `chown` command from the Docker sections again afterwards.
 
 ### Memory usage
 
