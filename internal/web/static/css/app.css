@@ -122,6 +122,17 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .t-status th:nth-child(7) { width: 7%; }
 .t-status th:nth-child(8) { width: 12%; }
 .term { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--radius-sm); background: var(--degraded); color: var(--on-status); font-weight: 600; }
+/* Блоки проб: заголовок стоит на фоне страницы, строки блока под ним — отдельной карточкой. */
+.table-blocks:has(.block-row) { background: transparent; }
+.table-blocks:has(.block-row) :is(thead th, tbody tr:not(.block-row) > *) { background: var(--card); }
+.table-blocks:has(.block-row) thead th { border-bottom: 0; }
+.table-blocks thead th:first-child { border-radius: var(--radius-lg) 0 0 var(--radius-lg); }
+.table-blocks thead th:last-child { border-radius: 0 var(--radius-lg) var(--radius-lg) 0; }
+.t .block-row > th { padding: var(--space-5) 14px 10px; border-bottom: 0; white-space: normal; overflow-wrap: anywhere; }
+.block-row + tr > :first-child { border-top-left-radius: var(--radius-lg); }
+.block-row + tr > :last-child { border-top-right-radius: var(--radius-lg); }
+.table-blocks tbody tr:last-child > :first-child { border-bottom-left-radius: var(--radius-lg); }
+.table-blocks tbody tr:last-child > :last-child { border-bottom-right-radius: var(--radius-lg); }
 .cell-name { font-weight: 600; }
 .cell-name a { display: inline-flex; align-items: center; min-height: 30px; color: var(--text); }
 
@@ -254,6 +265,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .code-class .codes { padding-left: 30px; }
 .code-class:has([data-class]:checked) .codes, .spoiler:has([data-any]:checked) .code-class, .spoiler:has([data-any]:checked) .codes, .spoiler:has([data-any]:checked) .field { display: none; }
 .domain:not(:has([value="custom"]:checked)) .domain-custom { display: none; }
+.block-pick:not(:has(option[value="new"]:checked)) .when-new, .group-pick:not(:has([name="new_group_on"]:checked)) .when-new { display: none; }
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin: 0; }
 .fields-button { align-items: flex-start; gap: var(--space-3); }
 .btn-field { margin-top: 26px; }
@@ -270,14 +282,6 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .t-recent th:nth-child(1) { width: 18%; }
 .t-recent th:nth-child(2) { width: 40%; }
 .t-recent th:nth-child(3) { width: 22%; }
-.t-probes { min-width: 820px; }
-.t-probes th:nth-child(1) { width: 20%; }
-.t-probes th:nth-child(2) { width: 8%; }
-.t-probes th:nth-child(3) { width: 30%; }
-.t-probes th:nth-child(4) { width: 11%; }
-.t-probes th:nth-child(5) { width: 15%; }
-.t-probes td:nth-child(3) { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
-.t-probes .cell-name a { min-height: 32px; }
 .t-import { min-width: 620px; }
 .t-import th:nth-child(1) { width: 18%; }
 .t-import th:nth-child(2) { width: 32%; }
@@ -295,6 +299,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 
 /* Админка: списки */
 .admin-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: var(--space-4); align-items: start; }
+.admin-blocks { display: flex; flex-direction: column; gap: var(--space-4); }
 .section-row { display: flex; align-items: center; gap: var(--space-1); }
 #reorder { display: none; }
 .icon-btn { display: flex; align-items: center; justify-content: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; }
@@ -312,6 +317,10 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .row-name { min-width: 0; font-weight: 600; }
 .row-name a { display: inline-flex; align-items: center; min-height: 32px; color: var(--text); }
 .row-name .hint { font-weight: 400; overflow-wrap: anywhere; }
+.row-m .row-name { padding-top: var(--space-2); padding-bottom: 10px; }
+.row-m .row-name .chip { margin-top: 6px; }
+.row-note { flex: 0 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.row-status { flex: 0 0 96px; }
 .row-empty { display: flex; align-items: center; min-height: 56px; border-top: 1px solid var(--line); }
 .drag { display: flex; flex: none; width: 14px; color: var(--control); cursor: grab; }
 .drag svg { width: 14px; height: 20px; }

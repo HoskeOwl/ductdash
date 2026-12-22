@@ -25,6 +25,8 @@ Probes start together with `serve`. Open pages receive status changes over SSE (
 
 For each probe, `/status` shows uptime over 24 hours, 7 days, and 30 days, average and p95 response times, incidents, and the certificate and domain expiry dates. Click a probe's name to see its latest checks. The same data is available to scripts as JSON at `/api/v1/status`.
 
+Probes can be grouped into blocks. Create blocks under "Probes" in the admin panel, then drag probes within and between them, or use the arrows to move probes and whole blocks; `/status` shows the same order. Blocks only affect how probes are shown: who gets notified is set by the probe's notification groups. In YAML, `probe_blocks` lists the blocks in order, and a probe's `block` field names its block.
+
 Domain expiry checks are turned on in the probe form, under "Advanced". Once a day, the service queries the registry over RDAP or WHOIS. IP addresses and local names are never sent out. Old data is deleted hourly according to the retention periods in "Settings".
 
 ## Installing on a server

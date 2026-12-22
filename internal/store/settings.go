@@ -49,7 +49,7 @@ func (s *Store) LoadSnapshot(ctx context.Context) (*config.Snapshot, error) {
 func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 	var n int
 	err := s.r.QueryRowContext(ctx, `SELECT
-		(SELECT count(*) FROM sections) + (SELECT count(*) FROM probes) +
+		(SELECT count(*) FROM sections) + (SELECT count(*) FROM probes) + (SELECT count(*) FROM probe_blocks) +
 		(SELECT count(*) FROM notify_channels) + (SELECT count(*) FROM notify_groups)`).Scan(&n)
 	if err != nil {
 		return false, fmt.Errorf("checking for an empty database: %w", err)
@@ -240,22 +240,41 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 		return nil, fmt.Errorf("reading notify_group_channels: %w", err)
 	}
 
+	blockNames := map[int64]string{}
+	rows, err = q.QueryContext(ctx, "SELECT id, name FROM probe_blocks ORDER BY sort, id")
+	if err != nil {
+		return nil, fmt.Errorf("reading probe_blocks: %w", err)
+	}
+	if err := scanAll(rows, func() error {
+		var b config.Block
+		if err := rows.Scan(&b.ID, &b.Name); err != nil {
+			return err
+		}
+		blockNames[b.ID] = b.Name
+		snap.Blocks = append(snap.Blocks, b)
+		return nil
+	}); err != nil {
+		return nil, fmt.Errorf("reading probe_blocks: %w", err)
+	}
+
 	probeIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, `SELECT id, name, type, target, interval_s, timeout_ms,
-		fail_threshold, ok_threshold, paused, spec FROM probes ORDER BY id`)
+		fail_threshold, ok_threshold, paused, spec, block_id FROM probes ORDER BY sort, id`)
 	if err != nil {
 		return nil, fmt.Errorf("reading probes: %w", err)
 	}
 	if err := scanAll(rows, func() error {
 		var p config.Probe
 		var spec string
+		var block sql.NullInt64
 		if err := rows.Scan(&p.ID, &p.Name, &p.Type, &p.Target, &p.IntervalS, &p.TimeoutMS,
-			&p.FailThreshold, &p.OKThreshold, &p.Paused, &spec); err != nil {
+			&p.FailThreshold, &p.OKThreshold, &p.Paused, &spec, &block); err != nil {
 			return err
 		}
 		if err := decodeSpec(&p, spec); err != nil {
 			return fmt.Errorf("probe %d: %w", p.ID, err)
 		}
+		p.Block = blockNames[block.Int64]
 		probeIdx[p.ID] = len(snap.Probes)
 		snap.Probes = append(snap.Probes, p)
 		return nil
@@ -395,7 +414,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 	}
 
 	// Сначала удаляем исчезнувшие строки, чтобы не упереться в UNIQUE по имени.
-	var secIDs, cardIDs, chanIDs, groupIDs, probeIDs []int64
+	var secIDs, cardIDs, chanIDs, groupIDs, blockIDs, probeIDs []int64
 	for _, sec := range s.Sections {
 		secIDs = append(secIDs, sec.ID)
 		for _, c := range sec.Cards {
@@ -408,6 +427,9 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 	for _, g := range s.Groups {
 		groupIDs = append(groupIDs, g.ID)
 	}
+	for _, b := range s.Blocks {
+		blockIDs = append(blockIDs, b.ID)
+	}
 	for _, p := range s.Probes {
 		probeIDs = append(probeIDs, p.ID)
 	}
@@ -415,7 +437,7 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		table string
 		ids   []int64
 	}{
-		{"cards", cardIDs}, {"sections", secIDs}, {"probes", probeIDs},
+		{"cards", cardIDs}, {"sections", secIDs}, {"probes", probeIDs}, {"probe_blocks", blockIDs},
 		{"notify_groups", groupIDs}, {"notify_channels", chanIDs},
 	} {
 		if err := deleteExcept(ctx, tx, d.table, d.ids); err != nil {
@@ -480,6 +502,19 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		}
 	}
 
+	blockByName := map[string]int64{}
+	for i, b := range s.Blocks {
+		id, err := upsert(ctx, tx, b.ID,
+			"UPDATE probe_blocks SET name = ?, sort = ? WHERE id = ?",
+			"INSERT INTO probe_blocks (name, sort) VALUES (?, ?)",
+			b.Name, i)
+		if err != nil {
+			return fmt.Errorf("block %q: %w", b.Name, err)
+		}
+		blockByName[b.Name] = id
+		s.Blocks[i].ID = id
+	}
+
 	if _, err := tx.ExecContext(ctx, "DELETE FROM probe_notify_groups"); err != nil {
 		return fmt.Errorf("clearing probe_notify_groups: %w", err)
 	}
@@ -488,12 +523,16 @@ func writeSnapshot(ctx context.Context, tx *sql.Tx, rev int64, s *config.Snapsho
 		if err != nil {
 			return fmt.Errorf("probe %q: %w", p.Name, err)
 		}
+		var block any // NULL: вне блоков
+		if id, ok := blockByName[p.Block]; ok {
+			block = id
+		}
 		id, err := upsert(ctx, tx, p.ID,
 			`UPDATE probes SET name = ?, type = ?, target = ?, interval_s = ?, timeout_ms = ?,
-				fail_threshold = ?, ok_threshold = ?, paused = ?, spec = ? WHERE id = ?`,
-			`INSERT INTO probes (name, type, target, interval_s, timeout_ms, fail_threshold, ok_threshold, paused, spec)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.Name, p.Type, p.Target, p.IntervalS, p.TimeoutMS, p.FailThreshold, p.OKThreshold, p.Paused, spec)
+				fail_threshold = ?, ok_threshold = ?, paused = ?, spec = ?, block_id = ?, sort = ? WHERE id = ?`,
+			`INSERT INTO probes (name, type, target, interval_s, timeout_ms, fail_threshold, ok_threshold, paused, spec, block_id, sort)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Name, p.Type, p.Target, p.IntervalS, p.TimeoutMS, p.FailThreshold, p.OKThreshold, p.Paused, spec, block, pi)
 		if err != nil {
 			return fmt.Errorf("probe %q: %w", p.Name, err)
 		}

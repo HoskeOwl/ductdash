@@ -3,7 +3,6 @@ package public
 import (
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -27,11 +26,20 @@ type Tracker interface {
 type StatusView struct {
 	Summary string
 	Banners []Banner
-	Rows    []Row
+	Blocks  []Block
 	Empty   bool
 	// CertDays и DomainDays — за сколько дней приходят предупреждения, для строки под таблицей.
 	CertDays, DomainDays int
 }
+
+// Block — блок проб. Пробы вне блоков стоят последними; пока блоков нет, заголовка у них тоже нет.
+type Block struct {
+	Name string
+	Rows []Row
+}
+
+// otherProbes — заголовок проб вне блоков, когда рядом есть блоки.
+const otherProbes = "Other probes"
 
 // Row — строка мониторинга. Один и тот же фрагмент для первой отрисовки и SSE.
 type Row struct {
@@ -46,9 +54,6 @@ type Row struct {
 	Domain    Term
 }
 
-// statusOrder — порядок на /status из design.md: Недоступен, Медленно, Нет данных, На паузе, Работает.
-var statusOrder = map[state.Status]int{state.Down: 0, state.Degraded: 1, state.Unknown: 2, state.Paused: 3, state.Up: 4}
-
 // NewRow собирает строку из состояния пробы, её настроек и статистики.
 func NewRow(p state.ProbeView, info ProbeInfo, now time.Time) Row {
 	return Row{ID: p.ProbeID, Name: p.Name, Status: p.Status, HasData: p.Status != state.Unknown || info.Stats.Month.Total > 0,
@@ -56,19 +61,29 @@ func NewRow(p state.ProbeView, info ProbeInfo, now time.Time) Row {
 		Cert: certTerm(p, info, now), Domain: domainTerm(info, now)}
 }
 
-// BuildStatus собирает страницу мониторинга: сначала проблемные, внутри группы по алфавиту.
-func BuildStatus(probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
+// BuildStatus собирает страницу мониторинга: блоки и пробы в порядке из настроек.
+// Пустые блоки не показываются.
+func BuildStatus(blocks []config.BlockProbes, probes []state.ProbeView, row func(state.ProbeView) Row) StatusView {
 	v := StatusView{Empty: len(probes) == 0, Summary: Summary(probes)}
+	byID := make(map[int64]state.ProbeView, len(probes))
 	for _, p := range probes {
-		v.Rows = append(v.Rows, row(p))
+		byID[p.ProbeID] = p
 	}
-	sort.SliceStable(v.Rows, func(i, j int) bool {
-		a, b := v.Rows[i], v.Rows[j]
-		if statusOrder[a.Status] != statusOrder[b.Status] {
-			return statusOrder[a.Status] < statusOrder[b.Status]
+	for _, b := range blocks {
+		out := Block{Name: b.Name}
+		for _, p := range b.Probes {
+			if pv, ok := byID[p.ID]; ok {
+				out.Rows = append(out.Rows, row(pv))
+			}
 		}
-		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
-	})
+		if len(out.Rows) == 0 {
+			continue
+		}
+		if out.Name == "" && len(v.Blocks) > 0 {
+			out.Name = otherProbes
+		}
+		v.Blocks = append(v.Blocks, out)
+	}
 	return v
 }
 
@@ -131,7 +146,7 @@ func FormatLatency(d time.Duration) string {
 
 // Status — страница мониторинга.
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
-	v := BuildStatus(h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
+	v := BuildStatus(h.Config.Get().ProbesByBlock(), h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
 	v.CertDays, v.DomainDays = config.DefaultCertWarnDays, h.Config.Get().Settings.DomainWarn()
 	v.Banners = h.banners(r.Context())
 	h.Render.Render(w, r, http.StatusOK, "status", "status", v)

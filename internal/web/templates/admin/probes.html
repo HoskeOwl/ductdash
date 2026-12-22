@@ -1,8 +1,16 @@
 {{define "title"}}Probes{{end}}
 
-{{define "admin"}}<header class="page-head"><div><h1 class="page-title">Probes</h1><p class="page-sub">What monitoring checks. Not connected to the homepage cards</p></div><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Add probe</a></div></header>
-{{if not .Data}}<p class="muted no-margin">No probes yet.</p>
-{{- else if .Mobile}}<ul class="panel rows rows-m" aria-label="Probes">{{range .Data}}<li class="row row-between"><div class="row-name"><a href="/admin/probes/{{.ID}}">{{.Name}}</a><p class="hint">{{.Type}}, {{.Address}}</p></div>{{template "chip" .Status}}</li>{{end}}</ul>
-{{- else}}<div class="table-wrap"><table class="t t-probes" aria-label="Probes"><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Address</th><th scope="col" class="num">Interval</th><th scope="col">Groups</th><th scope="col">Status</th></tr></thead><tbody>
-{{range .Data}}<tr><th scope="row" class="cell-name"><a href="/admin/probes/{{.ID}}">{{.Name}}</a></th><td>{{.Type}}</td><td>{{.Address}}</td><td class="num">{{.Interval}}</td><td>{{.Groups}}</td><td>{{template "chip" .Status}}</td></tr>
-{{end}}</tbody></table></div>{{end}}{{end}}
+{{define "admin"}}{{$m := .Mobile}}{{$named := .Data.Named}}<header class="page-head"><div><h1 class="page-title">Probes</h1><p class="page-sub">{{if $m}}Blocks and order match the monitoring page. Use the arrows to change the order{{else}}Blocks and order match the monitoring page. Drag a probe, also between blocks, or use the arrows{{end}}</p></div><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">Add probe</a></div></header>
+{{with .Data.Error}}<div role="alert" class="banner banner-down">{{ui "status-down" 18}}<p><strong>Order not changed.</strong> {{.}}</p></div>
+{{end}}<form id="reorder" method="post" action="/admin/probes/reorder" hx-swap="innerHTML show:none"><input type="hidden" name="order" value=""></form>
+<div class="admin-blocks"{{if not $m}} data-sort{{end}}>
+{{range .Data.Blocks}}<section class="panel panel-list">{{if .Rename}}<form class="inline-form" method="post" action="/admin/blocks/{{.ID}}">{{template "field" (field .Rename "md" "name" "Block name")}}<button type="submit" class="btn btn-primary">Save</button><a class="btn btn-secondary" href="/admin/probes">Cancel</a><a class="btn btn-remove" href="/admin/blocks/{{.ID}}/delete" hx-get="/admin/blocks/{{.ID}}/delete" hx-target="#dialog" hx-swap="innerHTML" hx-push-url="false">Delete block</a></form>
+{{- else if .ID}}<div class="section-row"><div class="grow"><h2 class="section-title">{{.Name}}</h2></div>
+{{- template "move" (move "block" .ID .First .Last (printf "block %s" .Name))}}<a class="text-link" href="/admin/probes?rename={{.ID}}" hx-swap="innerHTML show:none" aria-label="Rename block {{.Name}}">Rename</a></div>
+{{- else if $named}}<div class="section-row"><div class="grow"><h2 class="section-title">Other probes</h2><p class="hint">Not in any block, always shown last</p></div></div>{{end}}
+<ul class="rows" data-list="{{.ID}}"{{if not $named}} aria-label="Probes"{{end}}>{{range .Probes}}<li class="row{{if $m}} row-m{{end}}" data-item="{{.ID}}"{{if not $m}} draggable="true"{{end}}>{{if not $m}}<span class="drag">{{ui "drag" 20}}</span>{{end}}<div class="row-text row-name"><a href="/admin/probes/{{.ID}}">{{.Name}}</a><p class="hint">{{.Type}}, {{.Address}}</p>{{if $m}}{{template "chip" .Status}}{{end}}</div>
+{{- if not $m}}<div class="row-note hint">Every {{.Interval}}<br>{{with .Groups}}Notifies: {{.}}{{else}}Notifies no one{{end}}</div><div class="row-status">{{template "chip" .Status}}</div>{{end}}
+{{- template "move" (move "probe" .ID .First .Last .Name)}}</li>
+{{- else}}<li class="row-empty muted">{{if not $named}}No probes yet.{{else if .ID}}No probes: this block is hidden on the monitoring page.{{else}}Every probe is in a block.{{end}}</li>{{end}}</ul></section>
+{{end}}</div>
+<section class="panel"><div><h2 class="section-title">New block</h2><p class="hint">Blocks group probes on the monitoring page. They do not affect checks or notifications</p></div><form class="inline-form" method="post" action="/admin/blocks">{{template "field" (field .Data.New "md" "name" "Name")}}<button type="submit" class="btn btn-secondary">Add block</button></form></section>{{end}}

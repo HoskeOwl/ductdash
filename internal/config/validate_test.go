@@ -54,6 +54,10 @@ func TestValidate(t *testing.T) {
 			s.Probes[0].GRPC = &GRPCSpec{SuccessCodes: []string{"SERVING"}}
 		}, ".success_codes"},
 		{"нет группы", func(s *Snapshot) { s.Probes[0].Notify = []string{"x"} }, ".notify"},
+		{"проба в блоке", func(s *Snapshot) { s.Blocks, s.Probes[0].Block = []Block{{Name: "Медиа"}}, "Медиа" }, ""},
+		{"нет блока", func(s *Snapshot) { s.Probes[0].Block = "x" }, ".block"},
+		{"блок без имени", func(s *Snapshot) { s.Blocks = []Block{{Name: " "}} }, "probe_blocks[ ].name"},
+		{"повтор блока", func(s *Snapshot) { s.Blocks = []Block{{Name: "A"}, {Name: "A"}} }, "already exists"},
 		{"нет канала", func(s *Snapshot) { s.Groups[0].Channels = []string{"x"} }, ".channels"},
 		{"событие", func(s *Snapshot) { s.Groups[0].Events = []string{"boom"} }, ".events"},
 		{"нет событий", func(s *Snapshot) { s.Groups[0].Events = nil }, ".events"},

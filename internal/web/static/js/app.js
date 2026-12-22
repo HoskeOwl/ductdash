@@ -108,18 +108,18 @@
     if (name) name.textContent = input.files[0].name;
   });
 
-  // 5. Порядок карточек перетаскиванием. Стрелки работают и без скрипта.
+  // 5. Порядок карточек и проб перетаскиванием. Стрелки работают и без скрипта.
   var dragged = null;
   var before = '';
 
   function order() {
-    return Array.from(document.querySelectorAll('[data-sort] [data-section]')).map(function (ul) {
-      return ul.dataset.section + ':' + Array.from(ul.querySelectorAll('[data-card]')).map(function (li) { return li.dataset.card; }).join(',');
+    return Array.from(document.querySelectorAll('[data-sort] [data-list]')).map(function (ul) {
+      return ul.dataset.list + ':' + Array.from(ul.querySelectorAll('[data-item]')).map(function (li) { return li.dataset.item; }).join(',');
     }).join(';');
   }
 
   document.addEventListener('dragstart', function (e) {
-    if (!e.target.matches || !e.target.matches('[data-sort] [data-card]')) return;
+    if (!e.target.matches || !e.target.matches('[data-sort] [data-item]')) return;
     dragged = e.target;
     before = order();
     e.dataTransfer.effectAllowed = 'move';
@@ -129,10 +129,10 @@
 
   document.addEventListener('dragover', function (e) {
     var list = dragged && e.target.closest('[data-sort] .panel-list');
-    list = list && list.querySelector('[data-section]');
+    list = list && list.querySelector('[data-list]');
     if (!list) return;
     e.preventDefault();
-    var next = Array.from(list.querySelectorAll('[data-card]')).find(function (li) {
+    var next = Array.from(list.querySelectorAll('[data-item]')).find(function (li) {
       var r = li.getBoundingClientRect();
       return li !== dragged && e.clientY < r.top + r.height / 2;
     });

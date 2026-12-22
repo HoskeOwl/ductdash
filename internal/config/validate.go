@@ -172,6 +172,17 @@ func Validate(s *Snapshot) error {
 		}
 	}
 
+	blockNames := map[string]bool{}
+	for _, b := range s.Blocks {
+		p := fmt.Sprintf("probe_blocks[%s]", b.Name)
+		if strings.TrimSpace(b.Name) == "" {
+			add(p+".name", "required")
+		} else if blockNames[b.Name] {
+			add(p+".name", "a block with this name already exists")
+		}
+		blockNames[b.Name] = true
+	}
+
 	defInterval := st.DefaultIntervalS
 	if defInterval == 0 {
 		defInterval = DefaultIntervalS
@@ -240,6 +251,9 @@ func Validate(s *Snapshot) error {
 		}
 		if pr.OKThreshold < 1 {
 			add(p+".ok_threshold", "must be at least 1")
+		}
+		if pr.Block != "" && !blockNames[pr.Block] {
+			add(p+".block", "there is no block %q", pr.Block)
 		}
 		for _, g := range pr.Notify {
 			if !groupNames[g] {

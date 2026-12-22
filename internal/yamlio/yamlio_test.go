@@ -101,6 +101,9 @@ func TestRoundTrip(t *testing.T) {
 		p.IntervalS != 60 || p.TimeoutMS != 5000 || p.FailThreshold != 3 || strings.Join(p.Notify, ",") != "admin,family" {
 		t.Errorf("проба HTTP = %+v %+v", p, p.HTTP)
 	}
+	if len(snap.Blocks) != 2 || snap.Blocks[0].Name != "Сеть" || p.Block != "Медиа" || snap.Probes[1].Block != "" {
+		t.Errorf("блоки %+v, проба в %q", snap.Blocks, p.Block)
+	}
 	g := snap.Probes[1]
 	if g.GRPC == nil || strings.Join(g.GRPC.SuccessCodes, ",") != "OK" || g.IntervalS != 30 {
 		t.Errorf("проба gRPC = %+v %+v", g, g.GRPC)
@@ -173,6 +176,45 @@ dashboard:
 	}
 	if repl.Sections[0].Cards[0].ID != before.Sections[1].Cards[0].ID {
 		t.Errorf("replace сменил id совпавшей карточки")
+	}
+}
+
+// TestImportBlocks — перестановка блоков и проб видна в разнице, а файл без блоков их не стирает.
+func TestImportBlocks(t *testing.T) {
+	probe := func(name, block string) config.Probe {
+		return config.Probe{Name: name, Type: config.ProbeHTTP, Target: "https://x.lan", Block: block}
+	}
+	cur := &config.Snapshot{Blocks: []config.Block{{ID: 1, Name: "A"}, {ID: 2, Name: "B"}},
+		Probes: []config.Probe{probe("a1", "A"), probe("a2", "A"), probe("b1", "B"), probe("x", "")}}
+	tests := []struct {
+		name string
+		in   *config.Snapshot
+		mode Mode
+		want string
+	}{
+		{"те же настройки", cur, ModeReplace, ""},
+		{"порядок проб", &config.Snapshot{Blocks: cur.Blocks, Probes: []config.Probe{probe("a2", "A"), probe("a1", "A"), probe("b1", "B"), probe("x", "")}}, ModeReplace,
+			"~ probe a2, ~ probe a1"},
+		{"порядок между блоками не важен", &config.Snapshot{Blocks: cur.Blocks, Probes: []config.Probe{probe("x", ""), probe("b1", "B"), probe("a1", "A"), probe("a2", "A")}}, ModeReplace, ""},
+		{"порядок блоков", &config.Snapshot{Blocks: []config.Block{{Name: "B"}, {Name: "A"}}, Probes: cur.Probes}, ModeReplace, "~ block B, ~ block A"},
+		{"удаление соседа — не перестановка", &config.Snapshot{Blocks: cur.Blocks, Probes: cur.Probes[1:]}, ModeReplace, "- probe a1"},
+		{"другой блок", &config.Snapshot{Blocks: cur.Blocks, Probes: []config.Probe{probe("a1", "A"), probe("a2", "B")}}, ModeMerge, "~ probe a2"},
+		{"файл без блоков, merge", &config.Snapshot{Probes: []config.Probe{probe("a1", "")}}, ModeMerge, ""},
+		{"новый блок, merge", &config.Snapshot{Blocks: []config.Block{{Name: "C"}}, Probes: []config.Probe{probe("n", "C")}}, ModeMerge, "+ block C, + probe n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, c := range Diff(cur, Merge(cur, tt.in, tt.mode)) {
+				got = append(got, c.String())
+				if c.Detail == "" {
+					t.Errorf("%s без подробностей", c)
+				}
+			}
+			if s := strings.Join(got, ", "); s != tt.want {
+				t.Errorf("получено %q, ожидалось %q", s, tt.want)
+			}
+		})
 	}
 }
 

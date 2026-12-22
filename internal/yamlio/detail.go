@@ -90,7 +90,17 @@ func millis(n int) string {
 	return strconv.Itoa(n) + " ms"
 }
 
-func probeDetail(x, y *config.Probe) string {
+func blockDetail(x, y *config.Block) string {
+	switch {
+	case x == nil:
+		return "On the monitoring page"
+	case y == nil:
+		return "Only the block, not its probes"
+	}
+	return "The order will change"
+}
+
+func probeDetail(x, y *config.Probe, moved bool) string {
 	switch {
 	case x == nil:
 		return map[string]string{config.ProbeHTTP: "HTTP", config.ProbeGRPC: "gRPC"}[y.Type] + ", " + y.Target
@@ -105,7 +115,9 @@ func probeDetail(x, y *config.Probe) string {
 	d.add("Failures before down", strconv.Itoa(x.FailThreshold), strconv.Itoa(y.FailThreshold))
 	d.add("Successes before recovery", strconv.Itoa(x.OKThreshold), strconv.Itoa(y.OKThreshold))
 	d.add("Paused", yes(x.Paused), yes(y.Paused))
-	d.add("Groups", strings.Join(x.Notify, ", "), strings.Join(y.Notify, ", "))
+	d.add("Block", x.Block, y.Block)
+	d.note(moved, "The order will change")
+	d.add("Notification groups", strings.Join(x.Notify, ", "), strings.Join(y.Notify, ", "))
 	if a, b := x.HTTP, y.HTTP; a != nil && b != nil {
 		d.add("Method", a.Method, b.Method)
 		d.add("Success codes", a.SuccessCodes, b.SuccessCodes)

@@ -7,12 +7,17 @@
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}
-<div class="table-wrap"><table class="t t-status" aria-label="Probe statistics"><thead><tr><th scope="col" class="col-name">Probe</th><th scope="col" class="col-status">Status</th><th scope="col" class="num">Uptime 24 h</th><th scope="col" class="num">7 days</th><th scope="col" class="num">30 days</th><th scope="col" class="num">Average</th><th scope="col" class="num">p95</th><th scope="col" class="num">Incidents 30 d</th><th scope="col" class="num">Certificate</th><th scope="col" class="num">Domain</th></tr></thead>
+<div class="table-wrap table-blocks"><table class="t t-status" aria-label="Probe statistics"><thead><tr><th scope="col" class="col-name">Probe</th><th scope="col" class="col-status">Status</th><th scope="col" class="num">Uptime 24 h</th><th scope="col" class="num">7 days</th><th scope="col" class="num">30 days</th><th scope="col" class="num">Average</th><th scope="col" class="num">p95</th><th scope="col" class="num">Incidents 30 d</th><th scope="col" class="num">Certificate</th><th scope="col" class="num">Domain</th></tr></thead>
+{{- range .Blocks}}
 <tbody>
+{{- with .Name}}
+<tr class="block-row"><th colspan="10" scope="rowgroup"><h2 class="section-title">{{.}}</h2></th></tr>
+{{- end}}
 {{- range .Rows}}
 {{template "probe-row" .}}
 {{- end}}
-</tbody></table></div>
+</tbody>
+{{- end}}</table></div>
 {{template "terms-note" .}}
 {{- end}}
 {{template "reload" $}}

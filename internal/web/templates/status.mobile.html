@@ -8,11 +8,13 @@
 {{- if .Empty}}
 {{template "status-empty"}}
 {{- else}}
-<ul class="probes-m" aria-label="Probe statistics">
+{{- range .Blocks}}
+<section class="section">{{with .Name}}<h2 class="section-title">{{.}}</h2>{{end}}<ul class="probes-m" aria-label="{{with .Name}}{{.}}{{else}}Probe statistics{{end}}">
 {{- range .Rows}}
 {{template "probe-row" .}}
 {{- end}}
-</ul>
+</ul></section>
+{{- end}}
 {{template "terms-note" .}}
 {{- end}}
 </main>

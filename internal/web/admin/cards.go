@@ -172,7 +172,7 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, errStale) || errors.Is(err, errNotFound) {
 		v := h.cardsView()
-		v.Error = "The list was changed in another tab. The new order is shown here, try again."
+		v.Error = staleOrder
 		h.invalid(w, r, pageCards, "admin/cards", v)
 		return
 	}
@@ -190,22 +190,65 @@ func (h *Handler) reorder(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/cards")
 }
 
+// staleOrder — ответ на перестановку со страницы, которая успела устареть.
+const staleOrder = "The list was changed in another tab. The new order is shown here, try again."
+
 var errStale = errors.New("the list on the page is out of date")
 
-func applyMove(s *config.Snapshot, move string) error {
+// parseMove разбирает нажатие стрелки: «card-12-up» — что, id и сдвиг.
+func parseMove(move string) (kind string, id int64, d int, err error) {
 	p := strings.Split(move, "-")
 	if len(p) != 3 || (p[2] != "up" && p[2] != "down") {
-		return badRequest("Invalid request")
+		return "", 0, 0, badRequest("Invalid request")
 	}
-	id, err := strconv.ParseInt(p[1], 10, 64)
+	id, err = strconv.ParseInt(p[1], 10, 64)
 	if err != nil {
-		return badRequest("Invalid request")
+		return "", 0, 0, badRequest("Invalid request")
 	}
-	d := 1
+	d = 1
 	if p[2] == "up" {
 		d = -1
 	}
-	switch p[0] {
+	return p[0], id, d, nil
+}
+
+// orderPart — список из запроса перетаскивания: раздел или блок и его элементы.
+type orderPart struct {
+	id    int64
+	items []int64
+}
+
+// parseOrder разбирает «раздел:карточка,карточка;раздел:…».
+func parseOrder(order string) ([]orderPart, error) {
+	var out []orderPart
+	for part := range strings.SplitSeq(order, ";") {
+		head, list, ok := strings.Cut(part, ":")
+		id, err := strconv.ParseInt(head, 10, 64)
+		if !ok || err != nil {
+			return nil, badRequest("Invalid request")
+		}
+		op := orderPart{id: id}
+		for s := range strings.SplitSeq(list, ",") {
+			if s == "" {
+				continue
+			}
+			item, err := strconv.ParseInt(s, 10, 64)
+			if err != nil {
+				return nil, badRequest("Invalid request")
+			}
+			op.items = append(op.items, item)
+		}
+		out = append(out, op)
+	}
+	return out, nil
+}
+
+func applyMove(s *config.Snapshot, move string) error {
+	kind, id, d, err := parseMove(move)
+	if err != nil {
+		return err
+	}
+	switch kind {
 	case "section":
 		i := byID(s.Sections, id, sectionIDOf)
 		if i < 0 {
@@ -232,6 +275,10 @@ func applyMove(s *config.Snapshot, move string) error {
 // applyOrder расставляет карточки по списку. В списке должны быть ровно все разделы и карточки
 // по одному разу: иначе страница устарела и перестановка потеряла бы чужое изменение.
 func applyOrder(s *config.Snapshot, order string) error {
+	parts, err := parseOrder(order)
+	if err != nil {
+		return err
+	}
 	secs := map[int64]config.Section{}
 	cards := map[int64]config.Card{}
 	for _, sec := range s.Sections {
@@ -241,26 +288,14 @@ func applyOrder(s *config.Snapshot, order string) error {
 		secs[sec.ID] = sec
 	}
 	var out []config.Section
-	for part := range strings.SplitSeq(order, ";") {
-		head, list, ok := strings.Cut(part, ":")
-		id, err := strconv.ParseInt(head, 10, 64)
-		if !ok || err != nil {
-			return badRequest("Invalid request")
-		}
-		sec, ok := secs[id]
+	for _, part := range parts {
+		sec, ok := secs[part.id]
 		if !ok {
 			return errStale
 		}
-		delete(secs, id)
+		delete(secs, part.id)
 		sec.Cards = nil
-		for cs := range strings.SplitSeq(list, ",") {
-			if cs == "" {
-				continue
-			}
-			cid, err := strconv.ParseInt(cs, 10, 64)
-			if err != nil {
-				return badRequest("Invalid request")
-			}
+		for _, cid := range part.items {
 			c, ok := cards[cid]
 			if !ok {
 				return errStale

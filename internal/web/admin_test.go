@@ -455,6 +455,133 @@ func TestReorder(t *testing.T) {
 	}
 }
 
+// TestProbeBlocks — блоки создаются, переименовываются, переставляются и удаляются, пробы при этом остаются.
+func TestProbeBlocks(t *testing.T) {
+	e := newEnv(t, "testdata/status.yaml", "")
+	total := len(e.cfg.Get().Probes)
+	layout := func() string {
+		var out []string
+		for _, b := range e.cfg.Get().ProbesByBlock() {
+			var names []string
+			for _, p := range b.Probes {
+				names = append(names, p.Name)
+			}
+			if b.ID == 0 && len(names) > 3 {
+				names = append(names[:3:3], "…")
+			}
+			out = append(out, b.Name+"["+strings.Join(names, " ")+"]")
+		}
+		return strings.Join(out, " ")
+	}
+	want := func(s string) {
+		t.Helper()
+		if got := layout(); got != s {
+			t.Errorf("получено %s, ожидалось %s", got, s)
+		}
+		if n := len(e.cfg.Get().Probes); n != total {
+			t.Errorf("проб стало %d из %d", n, total)
+		}
+	}
+	ok := func(path string, v url.Values) {
+		t.Helper()
+		resp, body := e.post(t, path, v)
+		wantStatus(t, resp, body, http.StatusSeeOther)
+	}
+	probeForm := func(name string) url.Values {
+		return url.Values{"type": {"http"}, "name": {name}, "target": {"https://example.com"}, "timeout": {"5"}, "method": {"GET"}, "code": {"200-299"}}
+	}
+	id := func(name string) string { return fmt.Sprint(e.probeID(t, name)) }
+
+	ok("/admin/blocks", url.Values{"name": {"Data"}})
+	resp, body := e.post(t, "/admin/blocks", url.Values{"name": {"Data"}})
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	wantText(t, body, "A block with this name already exists")
+
+	// Из формы пробы: новый блок, затем существующий.
+	v := probeForm("Nextcloud")
+	v["block"] = []string{"new"}
+	resp, body = e.post(t, "/admin/probes/"+id("Nextcloud"), v)
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	wantText(t, body, "Enter a block name", `<option value="new" selected>`)
+	v["new_block"] = []string{"Net"}
+	ok("/admin/probes/"+id("Nextcloud"), v)
+	want("Data[] Net[Nextcloud] [Vaultwarden Audiobookshelf Gitea …]")
+	net := fmt.Sprint(e.cfg.Get().Blocks[1].ID)
+	v = probeForm("Vaultwarden")
+	v["block"] = []string{net}
+	ok("/admin/probes/"+id("Vaultwarden"), v)
+	want("Data[] Net[Nextcloud Vaultwarden] [Audiobookshelf Gitea Paperless …]")
+	_, body = get(t, e.srv.URL+"/admin/probes/"+id("Vaultwarden"), nil)
+	wantText(t, body, `<option value="`+net+`" selected>Net</option>`)
+	// Сохранение без поля блока его не сбрасывает, пробная проверка от блока не зависит.
+	ok("/admin/probes/"+id("Vaultwarden"), probeForm("Vaultwarden"))
+	resp, body = e.post(t, "/admin/probes/"+id("Vaultwarden")+"/check", v)
+	wantStatus(t, resp, body, http.StatusOK)
+	wantText(t, body, "Code 200")
+
+	// Стрелки: проба меняется местами с соседом по блоку, крайняя остаётся на месте.
+	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Vaultwarden") + "-up"}})
+	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Vaultwarden") + "-up"}})
+	ok("/admin/probes/reorder", url.Values{"move": {"probe-" + id("Gitea") + "-up"}})
+	ok("/admin/probes/reorder", url.Values{"move": {"block-" + net + "-up"}})
+	want("Net[Vaultwarden Nextcloud] Data[] [Gitea Audiobookshelf Paperless …]")
+
+	// Перетаскивание присылает весь порядок.
+	data := fmt.Sprint(e.cfg.Get().Blocks[1].ID)
+	var rest []string
+	for _, p := range e.cfg.Get().Probes {
+		if p.Block == "" && p.Name != "Gitea" {
+			rest = append(rest, fmt.Sprint(p.ID))
+		}
+	}
+	order := net + ":" + id("Nextcloud") + ";" + data + ":" + id("Gitea") + "," + id("Vaultwarden") + ";0:" + strings.Join(rest, ",")
+	ok("/admin/probes/reorder", url.Values{"order": {order}})
+	moved := "Net[Nextcloud] Data[Gitea Vaultwarden] [Audiobookshelf Paperless Home Assistant …]"
+	want(moved)
+	for _, tt := range []struct {
+		name, order string
+		status      int
+	}{
+		{"потеряна проба", net + ":;" + data + ":;0:" + strings.Join(rest, ","), http.StatusUnprocessableEntity},
+		{"потерян блок", net + ":" + id("Nextcloud") + ";0:" + strings.Join(rest, ","), http.StatusUnprocessableEntity},
+		{"проба дважды", order + "," + rest[0], http.StatusUnprocessableEntity},
+		{"мусор", "x:1", http.StatusBadRequest},
+	} {
+		resp, body = e.post(t, "/admin/probes/reorder", url.Values{"order": {tt.order}})
+		if resp.StatusCode != tt.status {
+			t.Errorf("%s: код %d", tt.name, resp.StatusCode)
+		}
+	}
+	want(moved)
+
+	for _, view := range []string{"desktop", "mobile"} {
+		_, body = get(t, e.srv.URL+"/status", map[string]string{"Cookie": "hw_view=" + view})
+		pos := -1
+		for _, s := range []string{">Net</h2>", ">Nextcloud</a>", ">Data</h2>", ">Gitea</a>", ">Vaultwarden</a>", ">Other probes</h2>", ">Audiobookshelf</a>"} {
+			i := strings.Index(body, s)
+			if i <= pos {
+				t.Errorf("%s: %s стоит не на своём месте", view, s)
+			}
+			pos = i
+		}
+		for _, p := range []string{"/admin/probes", "/admin/probes?rename=" + net, "/admin/probes/new", "/admin/blocks/" + net + "/delete"} {
+			resp, body = get(t, e.srv.URL+p, map[string]string{"Cookie": "hw_view=" + view})
+			wantStatus(t, resp, body, http.StatusOK)
+			wantText(t, body, "Net")
+		}
+	}
+
+	ok("/admin/blocks/"+net, url.Values{"name": {"Network"}})
+	want(strings.Replace(moved, "Net[", "Network[", 1))
+	resp, body = e.post(t, "/admin/blocks/"+net, url.Values{"name": {"Data"}})
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	want(strings.Replace(moved, "Net[", "Network[", 1))
+	ok("/admin/blocks/"+data+"/delete", nil)
+	if s := e.cfg.Get(); len(s.Blocks) != 1 || len(s.Probes) != total || len(s.ProbesByBlock()[1].Probes) != total-1 {
+		t.Errorf("после удаления блока: %s", layout())
+	}
+}
+
 func TestChannelForm(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	e.addAlerts(t)
@@ -688,7 +815,11 @@ func TestProbeCodesDomainGroups(t *testing.T) {
 	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
 	wantText(t, body, "Select at least one code", `<details class="spoiler" data-codes open>`)
 
-	form["code"], form["codes"], form["new_group"] = []string{"200-299", "401"}, []string{"418"}, []string{"Медиа"}
+	form["code"], form["codes"], form["new_group_on"] = []string{"200-299", "401"}, []string{"418"}, []string{"1"}
+	resp, body = e.post(t, "/admin/probes", form)
+	wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+	wantText(t, body, "Enter a group name", `name="new_group_on" value="1" checked`)
+	form["new_group"] = []string{"Медиа"}
 	resp, body = e.post(t, "/admin/probes", form)
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	s := e.cfg.Get()

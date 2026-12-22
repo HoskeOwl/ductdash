@@ -6,6 +6,7 @@
 {{- if .GRPC}}
 {{template "probe-type" .}}
 <div class="fields">{{template "field" (field $f "md" "name" "Name")}}{{template "field" (field $f "md" "target" "Address" "placeholder=backup.lan:50051")}}</div>
+{{template "probe-block" .}}
 <div class="fields">{{template "field" (field $f "md" "service" "Service" "hint=Empty: overall server health")}}{{template "field" (field $f "md" "degraded" "Slow threshold, ms" "hint=Empty: do not check speed" "mode=numeric")}}</div>
 <label class="check"><input type="checkbox" name="tls" value="1"{{if $f.On "tls"}} checked{{end}}><span class="check-text">Connect over TLS</span></label>
 {{template "probe-timing" .}}
@@ -14,6 +15,7 @@
 {{template "probe-groups" .}}
 {{- else}}
 <div class="fields">{{template "field" (field $f "md" "name" "Name")}}</div>
+{{template "probe-block" .}}
 {{template "probe-type" .}}
 <div class="fields">{{template "field" (field $f "lg" "target" "Address" "mode=url" "placeholder=https://")}}</div>
 {{template "probe-timing" .}}
@@ -40,7 +42,10 @@
 
 {{define "probe-timing"}}{{$f := .Form}}<div class="fields">{{if $f.Get "interval"}}{{template "field" (field $f "sm" "interval" "Interval, s" "mode=numeric")}}{{else}}{{template "field" (field $f "sm" "interval" "Interval, s" "mode=numeric" (printf "hint=Empty: use the default, %d s" .Interval))}}{{end}}{{template "field" (field $f "sm" "timeout" "Timeout, s" "mode=decimal")}}{{template "field" (field $f "sm" "fail" "Failures before down" "mode=numeric")}}</div>{{end}}
 
-{{/* Группы решают, куда и когда писать о пробе. Новую можно завести прямо здесь. */}}
-{{define "probe-groups"}}{{$f := .Form}}<fieldset class="set"><legend class="legend-tight">Notification groups</legend>{{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.Value}}"{{if .Checked}} checked{{end}}><span><strong>{{.Name}}</strong><span class="muted"> · {{.Note}}</span></span></label>{{else}}<p class="muted no-margin">No groups yet. Without a group, no one will hear about this probe's failures.</p>{{end}}<div class="fields">{{template "field" (field $f "md" "new_group" "Add to a new group" "placeholder=For example: Media" "hint=The group is created together with the probe and sends to all channels")}}</div></fieldset>{{end}}
+{{/* Блок решает только, где проба стоит в мониторинге. «New block» открывает поле с названием. */}}
+{{define "probe-block"}}{{$f := .Form}}{{$cur := $f.Get "block"}}<div class="fields block-pick"><div class="field field-md"><label for="f-block">Block on the monitoring page</label><select class="input" id="f-block" name="block" aria-describedby="f-block-h"{{if $f.Err "block"}} aria-invalid="true"{{end}}><option value="">No block</option>{{range .Blocks}}<option value="{{.ID}}"{{if eq (print .ID) $cur}} selected{{end}}>{{.Name}}</option>{{end}}<option value="new"{{if eq $cur "new"}} selected{{end}}>New block…</option></select>{{with $f.Err "block"}}<span class="field-error" id="f-block-h">{{.}}</span>{{else}}<span class="hint" id="f-block-h">Only where the probe is shown</span>{{end}}</div><div class="field-md when-new">{{template "field" (field $f "full" "new_block" "New block name" "placeholder=For example: Network")}}</div></div>{{end}}
+
+{{/* Группы нотификаций решают, куда и когда писать о пробе. Новую можно завести прямо здесь. */}}
+{{define "probe-groups"}}{{$f := .Form}}<fieldset class="set group-pick" aria-describedby="groups-h"><legend class="legend-tight">Notification groups</legend><p class="hint" id="groups-h">{{if .Groups}}Who gets a message when this probe fails or recovers. Select one or more; with none selected, no one is notified{{else}}Who gets a message when this probe fails or recovers. There are no groups yet, so no one is notified{{end}}</p>{{range .Groups}}<label class="check"><input type="checkbox" name="group" value="{{.Value}}"{{if .Checked}} checked{{end}}><span><strong>{{.Name}}</strong><span class="muted"> · {{.Note}}</span></span></label>{{end}}<label class="check"><input type="checkbox" name="new_group_on" value="1"{{if $f.On "new_group_on"}} checked{{end}}><span class="check-text">Create a new notification group</span></label><div class="fields when-new">{{template "field" (field $f "md" "new_group" "New notification group name" "placeholder=For example: Family" "hint=Sends every event to all channels. You can change this later in Notifications")}}</div></fieldset>{{end}}
 
 {{define "check"}}{{if .Error}}<p class="field-error no-margin">{{.Error}}</p>{{else}}<div class="check-head">{{template "chip" .Status}}<strong>{{.Head}}</strong></div>{{with .Text}}<p class="muted no-margin">{{.}}</p>{{end}}{{end}}{{end}}

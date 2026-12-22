@@ -3,6 +3,7 @@ package yamlio
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -102,7 +103,25 @@ func Merge(cur, in *config.Snapshot, mode Mode) *config.Snapshot {
 	}
 	next.Sections = sections
 
-	next.Probes = mergeNamed(cur.Probes, in.Probes, mode,
+	next.Blocks = mergeNamed(cur.Blocks, in.Blocks, mode,
+		func(b config.Block) string { return b.Name },
+		func(b *config.Block, id int64) { b.ID = id },
+		func(b config.Block) int64 { return b.ID })
+
+	probes := slices.Clone(in.Probes)
+	if mode == ModeMerge {
+		// В файле без блоков проба остаётся там, где стояла.
+		curBlock := map[string]string{}
+		for _, p := range cur.Probes {
+			curBlock[p.Name] = p.Block
+		}
+		for i := range probes {
+			if probes[i].Block == "" {
+				probes[i].Block = curBlock[probes[i].Name]
+			}
+		}
+	}
+	next.Probes = mergeNamed(cur.Probes, probes, mode,
 		func(p config.Probe) string { return p.Name },
 		func(p *config.Probe, id int64) { p.ID = id },
 		func(p config.Probe) int64 { return p.ID })
@@ -176,7 +195,7 @@ func (c Change) String() string {
 }
 
 // Diff перечисляет, что добавится, изменится и удалится при переходе от a к b.
-// Порядок карточек и разделов тоже считается изменением.
+// Порядок карточек, разделов, проб и их блоков тоже считается изменением.
 func Diff(a, b *config.Snapshot) []Change {
 	var out []Change
 	if a.Settings.Title != b.Settings.Title {
@@ -221,15 +240,63 @@ func Diff(a, b *config.Snapshot) []Change {
 			}
 			return cardDetail(x.c, y.c, x.pos != y.pos)
 		})...)
+	blockKey := func(b config.Block) string { return b.Name }
+	movedBlocks := moved(a.Blocks, b.Blocks, blockKey)
+	out = append(out, diffNamed("block", a.Blocks, b.Blocks, blockKey,
+		func(x, _ config.Block) bool { return !movedBlocks[x.Name] }, blockDetail)...)
+	// Порядок пробы имеет смысл только внутри её блока.
+	probeKey := func(p config.Probe) string { return p.Block + "\x00" + p.Name }
+	movedProbes := map[string]bool{}
+	for _, name := range append(blockNames(b), "") {
+		in := func(ps []config.Probe) []config.Probe {
+			return slices.DeleteFunc(slices.Clone(ps), func(p config.Probe) bool { return p.Block != name })
+		}
+		maps.Copy(movedProbes, moved(in(a.Probes), in(b.Probes), probeKey))
+	}
 	out = append(out, diffNamed("probe", a.Probes, b.Probes,
 		func(p config.Probe) string { return p.Name },
-		func(x, y config.Probe) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, probeDetail)...)
+		func(x, y config.Probe) bool {
+			x.ID, y.ID = 0, 0
+			return !movedProbes[probeKey(y)] && equalJSONish(x, y)
+		}, func(x, y *config.Probe) string {
+			return probeDetail(x, y, y != nil && movedProbes[probeKey(*y)])
+		})...)
 	out = append(out, diffNamed("channel", a.Channels, b.Channels,
 		func(c config.Channel) string { return c.Name },
 		func(x, y config.Channel) bool { return x.Type == y.Type && x.URL == y.URL }, channelDetail)...)
 	out = append(out, diffNamed("group", a.Groups, b.Groups,
 		func(g config.Group) string { return g.Name },
 		func(x, y config.Group) bool { x.ID, y.ID = 0, 0; return equalJSONish(x, y) }, groupDetail)...)
+	return out
+}
+
+func blockNames(s *config.Snapshot) []string {
+	out := make([]string, len(s.Blocks))
+	for i, b := range s.Blocks {
+		out[i] = b.Name
+	}
+	return out
+}
+
+// moved возвращает элементы, которые стоят в a и b на разных местах. Считаются только общие
+// элементы: добавление и удаление соседей перестановкой не считается.
+func moved[T any](a, b []T, key func(T) string) map[string]bool {
+	common := func(xs, other []T) []string {
+		var out []string
+		for _, x := range xs {
+			if indexOf(other, key(x), key) >= 0 {
+				out = append(out, key(x))
+			}
+		}
+		return out
+	}
+	was, now := common(a, b), common(b, a)
+	out := map[string]bool{}
+	for i := range min(len(was), len(now)) {
+		if was[i] != now[i] {
+			out[was[i]], out[now[i]] = true, true
+		}
+	}
 	return out
 }
 

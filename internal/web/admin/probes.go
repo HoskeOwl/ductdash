@@ -20,22 +20,10 @@ import (
 )
 
 const (
-	pageProbes    = "admin/probes"
 	pageProbeForm = "admin/probe_form"
 	// maxCheck — предел проверки из формы: общий таймаут запроса 30 с.
 	maxCheck = 25 * time.Second
 )
-
-// ProbeRow — проба в списке.
-type ProbeRow struct {
-	ID       int64
-	Name     string
-	Type     string // HTTP, gRPC
-	Address  string // без схемы
-	Interval string
-	Groups   string
-	Status   state.Status
-}
 
 func typeName(t string) string {
 	if t == config.ProbeGRPC {
@@ -53,23 +41,6 @@ func shortAddress(target string) string {
 	return target
 }
 
-func (h *Handler) probes(w http.ResponseWriter, r *http.Request) {
-	s := h.Config.Get()
-	rows := make([]ProbeRow, 0, len(s.Probes))
-	for _, p := range s.Probes {
-		row := ProbeRow{ID: p.ID, Name: p.Name, Type: typeName(p.Type), Address: shortAddress(p.Target),
-			Interval: fmt.Sprintf("%d s", int(s.ProbeInterval(p)/time.Second)), Groups: strings.Join(p.Notify, ", "), Status: state.Unknown}
-		if row.Groups == "" {
-			row.Groups = "—"
-		}
-		if v, ok := h.Tracker.Get(p.ID); ok {
-			row.Status = v.Status
-		}
-		rows = append(rows, row)
-	}
-	h.Render.Render(w, r, http.StatusOK, pageProbes, "admin/probes", rows)
-}
-
 // ProbeFormView — форма пробы.
 type ProbeFormView struct {
 	ID       int64
@@ -83,7 +54,8 @@ type ProbeFormView struct {
 	Classes  []CodeClass
 	CodesNow string // выбранные коды для заголовка блока
 	CodesErr bool   // ошибка внутри: блок раскрыт
-	Groups   []GroupChoice
+	Blocks   []config.Block
+	Groups   []GroupChoice // группы нотификаций
 	Hidden   []HiddenField // поля другого типа: не теряются при переключении
 	Advanced bool          // раскрыть «Дополнительно»
 	Check    *CheckView
@@ -138,6 +110,9 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 	set("timeout", decimal(float64(p.TimeoutMS)/1000))
 	set("fail", strconv.Itoa(p.FailThreshold))
 	set("ok", strconv.Itoa(p.OKThreshold))
+	if i := slices.IndexFunc(s.Blocks, func(b config.Block) bool { return b.Name == p.Block }); i >= 0 {
+		set("block", strconv.FormatInt(s.Blocks[i].ID, 10))
+	}
 	for _, g := range s.Groups {
 		if slices.Contains(p.Notify, g.Name) {
 			f.Values.Add("group", strconv.FormatInt(g.ID, 10))
@@ -203,7 +178,7 @@ func probeValues(s *config.Snapshot, p config.Probe) *Form {
 func (h *Handler) probeFormView(id int64, f *Form) ProbeFormView {
 	s := h.Config.Get()
 	v := ProbeFormView{ID: id, Title: "New probe", Form: f, GRPC: f.Get("type") == config.ProbeGRPC,
-		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(f), CodesNow: codesNow(f),
+		Interval: s.Settings.Interval(), Methods: methods, Codes: probe.GRPCCodeNames(), Classes: codeClasses(f), CodesNow: codesNow(f), Blocks: s.Blocks,
 		CodesErr: f.HasErr("codes", "grpc_codes")}
 	if i := byID(s.Probes, id, probeIDOf); i >= 0 {
 		v.Title, v.Paused = "Probe "+s.Probes[i].Name, s.Probes[i].Paused
@@ -281,6 +256,7 @@ var probeFields = map[string]label{
 	"timeout": {"timeout", "timeout"}, "fail_threshold": {"fail", "failures before down"},
 	"ok_threshold": {"ok", "successes before recovery"}, "success_codes": {"codes", "success codes"},
 	"degraded_after": {"degraded", "slow threshold"}, "max_redirects": {"redirects", "redirects"},
+	"block": {"block", "block"},
 }
 
 // parseProbe собирает пробу из формы. base — сохранённая проба: поля, которых нет в форме, берутся из неё.
@@ -399,10 +375,15 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 		}
 		p := parseProbe(s, f, base)
 		addGroup(s, f, &p)
-		if i < 0 {
-			s.Probes = append(s.Probes, p)
-		} else {
+		setBlock(s, f, &p)
+		if i >= 0 && p.Block == base.Block {
 			s.Probes[i] = p
+		} else {
+			// Новая проба и проба из другого блока встают в конец своего блока.
+			if i >= 0 {
+				s.Probes = slices.Delete(s.Probes, i, i+1)
+			}
+			s.Probes = append(s.Probes, p)
 		}
 		if !f.OK() {
 			// Остальные ошибки тоже нужны: пользователь исправит всё за один раз.
@@ -430,8 +411,15 @@ func (h *Handler) probeSave(w http.ResponseWriter, r *http.Request) {
 // addGroup добавляет пробу в группу, название которой ввели в форме. Новая группа пишет
 // во все каналы обо всех событиях, настроить её можно потом.
 func addGroup(s *config.Snapshot, f *Form, p *config.Probe) {
+	if !f.On("new_group_on") {
+		return
+	}
 	name := f.Get("new_group")
-	if name == "" || slices.Contains(p.Notify, name) {
+	if name == "" {
+		f.Fail("new_group", "new notification group", "Enter a group name")
+		return
+	}
+	if slices.Contains(p.Notify, name) {
 		return
 	}
 	p.Notify = append(p.Notify, name)
@@ -471,8 +459,8 @@ func (h *Handler) probeCheck(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := parseProbe(s, f, base)
-	// Название и группы на проверку не влияют.
-	p.Name, p.Notify = "probe", nil
+	// Название, блок и группы на проверку не влияют.
+	p.Name, p.Block, p.Notify = "probe", "", nil
 	if err := f.addValidation(config.Validate(&config.Snapshot{Settings: s.Settings, Probes: []config.Probe{p}}), probeFields); err != nil {
 		h.fail(w, r, err)
 		return

@@ -76,8 +76,8 @@ func TestStatusPage(t *testing.T) {
 				`<span class="chip chip-down">`, "Down", "Slow", "No data", "Paused", "Up",
 				"Uptime 24 h", "Incidents 30 d", "Warnings are sent 14 and 30 days before, respectively.", `href="/admin/probes"`, `aria-current="page">`,
 			},
-			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant", "Immich", "Jellyfin", "NAS", "Бэкап-сервис", "Роутер"},
-			notWant: []string{"probes-m", "Full version"},
+			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Paperless", "Home Assistant", "Роутер", "Pi-hole", "NAS", "Jellyfin"},
+			notWant: []string{"probes-m", "Full version", "block-row", "Other probes"},
 		},
 		{
 			name: "телефон",
@@ -86,8 +86,8 @@ func TestStatusPage(t *testing.T) {
 				`<ul class="probes-m" aria-label="Probe statistics">`, `<li id="probe-`, `<span class="badge-m">2`,
 				`<header class="top-m">`, "Uptime 24 h", "Full version",
 			},
-			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Home Assistant"},
-			notWant: []string{"<table"},
+			order:   []string{"Vaultwarden", "Nextcloud", "Audiobookshelf", "Gitea", "Paperless"},
+			notWant: []string{"<table", "Other probes"},
 		},
 	}
 	for _, tt := range tests {

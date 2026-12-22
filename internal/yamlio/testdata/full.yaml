@@ -23,6 +23,7 @@ dashboard:
           description: Фильмы и сериалы
           icon: card-1.svg
           color: "#7b5cff"
+probe_blocks: [Сеть, Медиа]
 probes:
   - name: Jellyfin
     type: http
@@ -33,6 +34,7 @@ probes:
     body_contains: Healthy
     degraded_after: 1500ms
     max_redirects: 3
+    block: Медиа
     notify: [admin, family]
   - name: Internal gRPC API
     type: grpc

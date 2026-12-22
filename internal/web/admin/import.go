@@ -51,7 +51,7 @@ type ChangeRow struct{ Op, Word, What, Detail string }
 
 var (
 	opWords = map[string]string{"add": "Will be added", "change": "Will change", "remove": "Will be deleted"}
-	kinds   = map[string]string{"section": "Section", "card": "Card", "probe": "Probe", "channel": "Channel", "group": "Group"}
+	kinds   = map[string]string{"section": "Section", "card": "Card", "probe": "Probe", "block": "Probe block", "channel": "Channel", "group": "Notification group"}
 	setting = map[string]string{"title": "Homepage title", "timezone": "Time zone"}
 )
 

@@ -52,7 +52,8 @@ type Snapshot struct {
 	Rev      int64
 	Settings Settings
 	Sections []Section
-	Probes   []Probe
+	Blocks   []Block
+	Probes   []Probe // в порядке показа внутри блоков
 	Channels []Channel
 	Groups   []Group
 }
@@ -122,6 +123,12 @@ type Card struct {
 	Sort        int
 }
 
+// Block — блок проб на странице мониторинга. На проверки и уведомления не влияет.
+type Block struct {
+	ID   int64
+	Name string
+}
+
 // Probe — проба мониторинга. С карточками не связана.
 type Probe struct {
 	ID            int64
@@ -136,6 +143,7 @@ type Probe struct {
 	HTTP          *HTTPSpec // для type=http
 	GRPC          *GRPCSpec // для type=grpc
 	Notify        []string  // имена групп нотификаций
+	Block         string    // имя блока; пусто — вне блоков
 }
 
 // HTTPSpec — поле spec для HTTP-пробы.
@@ -222,6 +230,30 @@ func (s *Snapshot) CardCount() int {
 		n += len(sec.Cards)
 	}
 	return n
+}
+
+// BlockProbes — блок и его пробы по порядку. У проб вне блоков Block нулевой.
+type BlockProbes struct {
+	Block
+	Probes []Probe
+}
+
+// ProbesByBlock раскладывает пробы по блокам. Возвращает все блоки, даже пустые,
+// а последним элементом — пробы вне блоков.
+func (s *Snapshot) ProbesByBlock() []BlockProbes {
+	out := make([]BlockProbes, len(s.Blocks)+1)
+	idx := make(map[string]int, len(s.Blocks))
+	for i, b := range s.Blocks {
+		out[i].Block, idx[b.Name] = b, i
+	}
+	for _, p := range s.Probes {
+		i, ok := idx[p.Block]
+		if !ok {
+			i = len(s.Blocks)
+		}
+		out[i].Probes = append(out[i].Probes, p)
+	}
+	return out
 }
 
 // Loader читает снапшот из хранилища.

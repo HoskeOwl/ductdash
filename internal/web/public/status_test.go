@@ -1,9 +1,12 @@
 package public
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/HoskeOwl/ductdash/internal/config"
 	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/store"
 )
@@ -67,22 +70,36 @@ func TestFormatLatency(t *testing.T) {
 	}
 }
 
-func TestBuildStatusOrder(t *testing.T) {
-	in := []state.ProbeView{
-		{Snapshot: state.Snapshot{ProbeID: 1, Status: state.Up}, Name: "бета"},
-		{Snapshot: state.Snapshot{ProbeID: 2, Status: state.Paused}, Name: "a"},
-		{Snapshot: state.Snapshot{ProbeID: 3, Status: state.Up}, Name: "Альфа"},
-		{Snapshot: state.Snapshot{ProbeID: 4, Status: state.Unknown}, Name: "b"},
-		{Snapshot: state.Snapshot{ProbeID: 5, Status: state.Degraded}, Name: "c"},
-		{Snapshot: state.Snapshot{ProbeID: 6, Status: state.Down}, Name: "z"},
-		{Snapshot: state.Snapshot{ProbeID: 7, Status: state.Down}, Name: "Y"},
+func TestBuildStatusBlocks(t *testing.T) {
+	probe := func(id int64, block string) config.Probe { return config.Probe{ID: id, Block: block} }
+	tests := []struct {
+		name string
+		snap config.Snapshot
+		want string
+	}{
+		{"без блоков: ручной порядок, статус на него не влияет", config.Snapshot{Probes: []config.Probe{probe(3, ""), probe(1, ""), probe(2, "")}}, "[3 1 2]"},
+		{"блоки по порядку, остальные в конце, пустой скрыт", config.Snapshot{
+			Blocks: []config.Block{{ID: 1, Name: "B"}, {ID: 2, Name: "пустой"}, {ID: 3, Name: "A"}},
+			Probes: []config.Probe{probe(4, ""), probe(3, "A"), probe(2, "B"), probe(1, "A")}}, "B[2] A[3 1] Other probes[4]"},
+		{"все блоки пустые", config.Snapshot{Blocks: []config.Block{{ID: 1, Name: "B"}}, Probes: []config.Probe{probe(1, "")}}, "[1]"},
+		{"пробы ещё нет в трекере", config.Snapshot{Probes: []config.Probe{probe(9, ""), probe(1, "")}}, "[1]"},
 	}
-	want := []int64{7, 6, 5, 4, 2, 3, 1}
-	v := BuildStatus(in, func(p state.ProbeView) Row { return NewRow(p, ProbeInfo{}, time.Time{}) })
-	for i, r := range v.Rows {
-		if r.ID != want[i] {
-			t.Fatalf("порядок %v, ожидалось %v", v.Rows, want)
-		}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := BuildStatus(tt.snap.ProbesByBlock(), views(state.Up, state.Paused, state.Down, state.Unknown),
+				func(p state.ProbeView) Row { return NewRow(p, ProbeInfo{}, time.Time{}) })
+			var got []string
+			for _, b := range v.Blocks {
+				ids := make([]int64, len(b.Rows))
+				for i, r := range b.Rows {
+					ids[i] = r.ID
+				}
+				got = append(got, b.Name+fmt.Sprint(ids))
+			}
+			if s := strings.Join(got, " "); s != tt.want {
+				t.Errorf("получено %s, ожидалось %s", s, tt.want)
+			}
+		})
 	}
 }
 

@@ -18,10 +18,11 @@ import (
 // Version — версия формата файла.
 const Version = 1
 
-// Document — файл экспорта: три независимых раздела.
+// Document — файл экспорта: главная, пробы и нотификации.
 type Document struct {
 	Version       int           `yaml:"version"`
 	Dashboard     Dashboard     `yaml:"dashboard"`
+	ProbeBlocks   []string      `yaml:"probe_blocks,omitempty,flow"` // порядок блоков на странице мониторинга
 	Probes        []Probe       `yaml:"probes,omitempty"`
 	Notifications Notifications `yaml:"notifications,omitempty"`
 }
@@ -74,6 +75,7 @@ type Probe struct {
 	Service string `yaml:"service,omitempty"`
 	TLS     bool   `yaml:"tls,omitempty"`
 
+	Block  string   `yaml:"block,omitempty"`
 	Notify []string `yaml:"notify,omitempty,flow"`
 }
 
@@ -236,6 +238,9 @@ func ToSnapshot(doc *Document) *config.Snapshot {
 		}
 		s.Sections = append(s.Sections, cs)
 	}
+	for _, name := range doc.ProbeBlocks {
+		s.Blocks = append(s.Blocks, config.Block{Name: name})
+	}
 	for _, p := range doc.Probes {
 		s.Probes = append(s.Probes, toProbe(p))
 	}
@@ -264,6 +269,7 @@ func toProbe(p Probe) config.Probe {
 		OKThreshold:   p.OKThreshold,
 		Paused:        p.Paused,
 		Notify:        p.Notify,
+		Block:         p.Block,
 	}
 	if cp.TimeoutMS == 0 {
 		cp.TimeoutMS = config.DefaultTimeoutMS
@@ -340,6 +346,9 @@ func FromSnapshot(s *config.Snapshot) *Document {
 		}
 		doc.Dashboard.Sections = append(doc.Dashboard.Sections, ds)
 	}
+	for _, b := range s.Blocks {
+		doc.ProbeBlocks = append(doc.ProbeBlocks, b.Name)
+	}
 	for _, p := range s.Probes {
 		doc.Probes = append(doc.Probes, fromProbe(p))
 	}
@@ -369,6 +378,7 @@ func fromProbe(p config.Probe) Probe {
 		Interval: Duration(time.Duration(p.IntervalS) * time.Second),
 		Paused:   p.Paused,
 		Notify:   p.Notify,
+		Block:    p.Block,
 	}
 	if p.TimeoutMS != config.DefaultTimeoutMS {
 		dp.Timeout = Duration(time.Duration(p.TimeoutMS) * time.Millisecond)
