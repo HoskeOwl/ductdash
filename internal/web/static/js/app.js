@@ -184,12 +184,13 @@
     box.querySelector('[data-codes-now]').textContent = any.checked ? any.dataset.any : list.join(', ') || 'none selected';
   });
 
-  // 8. Свой цвет карточки: круг, яркость и текстовое поле показывают один и тот же цвет.
-  //    Без скрипта круг скрыт, а сервер читает #rrggbb из текстового поля.
+  // 8. Свой цвет карточки выбирают в окне: круг, яркость и текстовое поле показывают один цвет.
+  //    В форму он попадает по кнопке «Choose». Без скрипта окна нет, а текстовое поле стоит
+  //    в форме, и сервер читает из него #rrggbb.
   function colorParts(el) {
     var box = el && el.closest && el.closest('[data-color]');
     return box && {
-      box: box,
+      dialog: box.querySelector('[data-color-dialog]'),
       custom: box.querySelector('[data-color-custom]'),
       text: box.querySelector('[data-color-text]'),
       wheel: box.querySelector('[data-color-wheel]'),
@@ -243,36 +244,95 @@
     c.wheel.style.setProperty('--level', v);
   }
 
-  function setCustom(c, hex) {
-    c.custom.value = hex || 'custom';
-    c.custom.checked = true;
-    if (hex) c.custom.nextElementSibling.style.background = hex;
+  // Цвет в окне. Пустой hex — запись в поле не разобрана.
+  function setDraft(c, hex) {
+    if (hex) c.dialog.querySelector('[data-color-draft]').style.background = hex;
+    if (hex) showError(c, false);
+  }
+
+  function showError(c, on) {
+    c.dialog.querySelector('[data-color-error]').hidden = !on;
+    if (on) c.text.setAttribute('aria-invalid', 'true');
+    else c.text.removeAttribute('aria-invalid');
   }
 
   // Цвет из круга и ползунка — в текстовое поле.
   function fromWheel(c) {
     var v = c.level.value / 100;
-    var hex = hsvToHex(+c.wheel.dataset.h, +c.wheel.dataset.s, v);
     c.wheel.style.setProperty('--level', v);
+    c.text.value = hsvToHex(+c.wheel.dataset.h, +c.wheel.dataset.s, v);
+    setDraft(c, c.text.value);
+  }
+
+  // Готовый цвет — в форму.
+  function setCustom(c, hex) {
+    c.custom.value = hex;
+    c.custom.checked = true;
+    c.custom.parentElement.querySelector('[data-color-swatch]').style.background = hex;
+    c.custom.parentElement.querySelector('[data-color-code]').textContent = hex;
+  }
+
+  // Окно начинает с прежнего своего цвета, а если его нет, с выбранного готового.
+  function openColor(c) {
+    var now = document.querySelector('[data-color] input[name=color]:checked');
+    var hex = parseColor(c.custom.value !== 'custom' ? c.custom.value
+      : now && now !== c.custom ? now.value : c.text.value) || '#ffffff';
     c.text.value = hex;
+    showOnWheel(c, hex);
+    setDraft(c, hex);
+    c.dialog.showModal();
+  }
+
+  function applyColor(c) {
+    var hex = parseColor(c.text.value);
+    if (!hex) {
+      showError(c, true);
+      c.text.focus();
+      return;
+    }
     setCustom(c, hex);
+    c.dialog.close();
+    c.custom.dispatchEvent(new Event('input', { bubbles: true })); // для предпросмотра
   }
 
   function initColors() {
-    document.querySelectorAll('[data-color]').forEach(function (box) {
-      var c = colorParts(box);
-      if (c.wheel.dataset.h) return; // уже готово: ответ предпросмотра круг не трогает
-      var hex = parseColor(c.text.value);
-      showOnWheel(c, hex || '#ffffff');
-      if (c.custom.checked) setCustom(c, hex);
+    document.querySelectorAll('[data-color-custom]:checked').forEach(function (el) {
+      var c = colorParts(el);
+      var hex = el.value === 'custom' && parseColor(c.text.value);
+      if (hex) setCustom(c, hex);
     });
   }
   initColors();
   document.addEventListener('htmx:afterSettle', initColors);
-  // В сохранённой странице поля вернулись к начальным значениям, круг ставим заново.
+  // В сохранённой странице окно могло остаться открытым, уже без затемнения.
   document.addEventListener('htmx:historyRestore', function () {
-    document.querySelectorAll('[data-color-wheel]').forEach(function (w) { delete w.dataset.h; });
+    document.querySelectorAll('[data-color-dialog]').forEach(function (d) { d.removeAttribute('open'); });
     initColors();
+  });
+
+  // Стрелки перебирают цвета, и окно им мешало бы. Окно открывают нажатие и пробел.
+  var arrow = false;
+  document.addEventListener('keydown', function (e) {
+    arrow = /^Arrow/.test(e.key);
+    var c = e.key === 'Enter' && colorParts(e.target);
+    if (!c || (e.target !== c.text && e.target !== c.level)) return;
+    e.preventDefault(); // Enter в окне выбирает цвет, а не сохраняет карточку
+    applyColor(c);
+  });
+  document.addEventListener('keyup', function () { arrow = false; });
+
+  document.addEventListener('click', function (e) {
+    var c = colorParts(e.target);
+    if (!c) return;
+    if (e.target === c.custom) {
+      if (arrow) return;
+      e.preventDefault(); // до «Choose» остаётся прежний выбор
+      openColor(c);
+    } else if (e.target.closest('[data-color-apply]')) {
+      applyColor(c);
+    } else if (e.target === c.dialog || e.target.closest('[data-color-cancel]')) {
+      c.dialog.close();
+    }
   });
 
   document.addEventListener('input', function (e) {
@@ -283,22 +343,14 @@
       fromWheel(c);
     } else if (e.target === c.text) {
       hex = parseColor(c.text.value);
-      setCustom(c, hex);
+      setDraft(c, hex);
       if (hex) showOnWheel(c, hex);
-    } else if (e.target.name === 'color') {
-      hex = e.target.value;
-      if (hex === 'custom') {
-        hex = parseColor(c.text.value);
-        setCustom(c, hex);
-      }
-      if (hex) {
-        c.text.value = hex;
-        showOnWheel(c, hex);
-      }
+    } else if (e.target === c.custom && c.custom.value === 'custom') {
+      setCustom(c, parseColor(c.text.value) || '#ffffff'); // дошли стрелками, цвета ещё нет
     }
   }, true); // раньше htmx: предпросмотр отправит уже новый цвет
 
-  // Закончили ввод: rgb(), tomato и прочее показываем тем же #rrggbb, который сохранится.
+  // Закончили ввод: rgb(), tomato и прочее показываем как #rrggbb, в этом виде цвет и хранится.
   document.addEventListener('change', function (e) {
     var c = colorParts(e.target);
     if (!c || e.target !== c.text) return;
@@ -313,7 +365,6 @@
     if (c.level.value === '0') c.level.value = 100; // на чёрном круге выбирать нечего
     placeDot(c, (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, Math.min(1, Math.hypot(x, y)), 1);
     fromWheel(c);
-    c.wheel.dispatchEvent(new Event('input', { bubbles: true })); // для предпросмотра
   }
 
   document.addEventListener('pointerdown', function (e) {
