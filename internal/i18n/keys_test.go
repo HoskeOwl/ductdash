@@ -191,7 +191,7 @@ func TestTemplatesHaveNoBareText(t *testing.T) {
 		for _, m := range tmplTextRe.FindAllStringSubmatch(s, -1) {
 			for part := range strings.SplitSeq(m[1]+m[2], "\x00") {
 				part = strings.TrimSpace(part)
-				if wordRe.MatchString(part) && part != "Ductdash" && part != "Telegram" { // names are not translated
+				if wordRe.MatchString(part) && !slices.Contains([]string{"Ductdash", "Telegram", "Discord", "Slack"}, part) { // names are not translated
 					t.Errorf("%s: %q без перевода", p, part)
 				}
 			}

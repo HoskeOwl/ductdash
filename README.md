@@ -3,7 +3,7 @@
 A small self-hosted homepage with uptime monitoring, in a single Go binary.
 
 - **Homepage** (`/`): cards that open your links.
-- **Monitoring** (`/status`): HTTP(S) and gRPC probes, incidents, and Telegram alerts.
+- **Monitoring** (`/status`): HTTP(S) and gRPC probes, incidents, and alerts in Telegram, Discord, and Slack.
 
 All data lives in one SQLite file, and everything is configured in the built-in admin panel.
 
@@ -125,5 +125,26 @@ export DUCTDASH_TG_URL='telegram://TOKEN@telegram?chats=123456789'
 ```
 
 In the YAML file, add a channel with `url: env:DUCTDASH_TG_URL`, add a group that uses this channel, and list the group in the probe's `notify` field. For a full example with quiet hours and reminders, see `internal/yamlio/testdata/full.yaml`.
+
+## Discord and Slack notifications
+
+1. Create a webhook for the channel:
+   - Discord: channel settings → "Integrations" → "Webhooks" → "New Webhook" → "Copy Webhook URL".
+   - Slack: at [api.slack.com/apps](https://api.slack.com/apps), open or create an app, turn on "Incoming Webhooks", click "Add New Webhook to Workspace", and copy the URL.
+2. In the Ductdash admin panel, open "Notifications", choose "Add channel", select Discord or Slack, and paste the URL.
+3. Save the channel, click "Send test", and select the channel in a notification group.
+
+A webhook URL is a secret, just like a bot token: anyone who has it can write to the channel. To keep it out of the database and backups, put it in an environment variable and enter `env:NAME` under "Other address" or in the YAML file:
+
+```sh
+export DUCTDASH_DISCORD_URL='https://discord.com/api/webhooks/ID/TOKEN'
+export DUCTDASH_SLACK_URL='https://hooks.slack.com/services/T…/B…/…'
+```
+
+With Docker Compose, also list the variable under `environment` in `compose.yaml`. To write to a Discord thread, add `?thread_id=ID` to the URL.
+
+During quiet hours, Discord messages arrive without a notification sound, as in Telegram. Slack has no silent messages, so they arrive there as usual; to avoid that, choose the morning digest in the group.
+
+## After changing channels
 
 After importing from the command line, restart `serve`. Imports made in the admin panel apply immediately. If a channel stops working, a banner appears on `/status`, and the reason is written to the log without the token.

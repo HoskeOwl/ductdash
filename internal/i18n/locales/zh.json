@@ -43,6 +43,8 @@
     "0: do not follow": "0：不跟随",
     "30 days": "30 天",
     "7 days": "7 天",
+    "A Discord webhook looks like https://discord.com/api/webhooks/…": "Discord Webhook 的格式类似 https://discord.com/api/webhooks/…",
+    "A Slack webhook looks like https://hooks.slack.com/services/…": "Slack Webhook 的格式类似 https://hooks.slack.com/services/…",
     "A channel is where to write. A group is what to report, when, and to which channels": "渠道决定发到哪里。通知组决定通知什么、何时通知以及发到哪些渠道",
     "A password is set. Without it, anyone on your home network can open the admin panel.": "已设置密码。没有密码时，家庭网络中的任何人都能打开管理后台。",
     "A probe checks a service's address on a schedule and shows its status here. Set up probes in the admin panel or load them from YAML.": "监测项会定时检查服务的地址，并在这里显示其状态。请在管理后台设置监测项，或从 YAML 导入。",
@@ -83,6 +85,7 @@
     "Apply {n} changes": {
       "other": "应用 {n} 项更改"
     },
+    "At api.slack.com/apps: your app, Incoming Webhooks, Add New Webhook to Workspace": "在 api.slack.com/apps：您的应用、Incoming Webhooks, Add New Webhook to Workspace",
     "Average": "平均",
     "Average response": "平均响应",
     "Back to homepage": "返回首页",
@@ -228,6 +231,7 @@
     "Enter lines like “Name: value”": "请按“名称: 值”的格式逐行输入",
     "Enter the bot token": "请输入机器人令牌",
     "Enter the bot token first. It is issued by @BotFather": "请先输入机器人令牌，由 @BotFather 签发",
+    "Enter the webhook URL": "请输入 Webhook 地址",
     "Error": "错误",
     "Estimate for {n} probes based on their intervals.": {
       "other": "按 {n} 个监测项各自的间隔估算。"
@@ -273,6 +277,7 @@
     "Import and backup": "导入和备份",
     "Import changes": "导入的更改",
     "Import from YAML": "从 YAML 导入",
+    "In Discord: channel settings, Integrations, Webhooks, Copy Webhook URL": "在 Discord 中：频道设置、整合、Webhook、复制 Webhook URL",
     "Incidents": "故障",
     "Incidents 30 d": "30 天故障",
     "Incidents, days": "故障记录，天",
@@ -469,6 +474,7 @@
     "Since {time}. {cause}.": "开始于 {time}。{cause}。",
     "Site language": "网站语言",
     "Sky blue": "天蓝色",
+    "Slack cannot receive messages silently: during quiet hours they arrive as usual. To avoid that, choose the morning digest in the group.": "Slack 无法静音接收消息：在免打扰时段，消息仍会照常送达。如需避免，请在通知组中选择早间摘要。",
     "Slow threshold": "缓慢阈值",
     "Slow threshold, ms": "缓慢阈值，毫秒",
     "Some probes have a timeout longer than this interval": "部分监测项的超时时间长于此间隔",
@@ -558,6 +564,7 @@
     "Waiting for digest": "等待摘要",
     "Waiting for the first message…": "正在等待第一条消息…",
     "Was slow for {duration}: {span}.": "缓慢持续了 {duration}：{span}。",
+    "Webhook URL": "Webhook 地址",
     "Website": "网站",
     "What is set up and whether notifications get through": "已设置的内容以及通知能否送达",
     "What to check": "检查内容",
@@ -742,6 +749,7 @@
     "unknown event “{name}”": "未知事件“{name}”",
     "unknown time zone “{zone}”": "未知时区“{zone}”",
     "was {old}, will be {new}": "原为 {old}，将改为 {new}",
+    "webhook URL": "Webhook 地址",
     "yes": "是",
     "{cause}, {failures}.": "{cause}，{failures}。",
     "{cause}. The status changes to “Down” after {failures}.": "{cause}。{failures}后状态会变为“故障”。",

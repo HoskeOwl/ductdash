@@ -2,10 +2,12 @@ package notify
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -76,6 +78,85 @@ func TestTelegramPayload(t *testing.T) {
 	}
 }
 
+const (
+	discordHook = "https://discord.com/api/webhooks/123456789/AAExampleSecret_Token-42"
+	slackHook   = "https://hooks.slack.com/services/T00000000/B00000000/AAExampleSecretToken42abcdef"
+)
+
+// Discord and Slack accept both the copied webhook address and the shoutrrr form.
+func TestWebhookPayload(t *testing.T) {
+	digest := Message{Kind: KindDigest, Title: "Digest", Text: "a\nb"}
+	discordAddr := "discord.com/api/webhooks/123456789/AAExampleSecret_Token-42"
+	slackAddr := "hooks.slack.com/services/T00000000/B00000000/AAExampleSecretToken42abcdef"
+	tests := []struct {
+		name, url string
+		m         Message
+		addr      string
+		want      string
+	}{
+		{"discord", discordHook, Message{Kind: KindDown, Title: "my_nas is down", Text: "Cause: <@1>"}, discordAddr,
+			`{"embeds":[{"title":"my\\_nas is down","description":"Cause: \\<@1>","color":15026253}]}`},
+		{"discord без звука", discordHook, Message{Kind: KindUp, Title: "nas", Silent: true}, discordAddr,
+			`{"flags":4096,"embeds":[{"title":"nas","color":3187820}]}`},
+		{"discord с параметрами", "discord://AAExampleSecret_Token-42@123456789?thread_id=7&username=Bot&avatar=https%3A%2F%2Fe.org%2Fa.png", digest,
+			discordAddr + "?thread_id=7",
+			`{"username":"Bot","avatar_url":"https://e.org/a.png","embeds":[{"title":"Digest","description":"a\nb","color":8155094}]}`},
+		{"slack", slackHook, Message{Kind: KindDown, Title: "nas <!channel>", Text: "a & b"}, slackAddr,
+			`{"text":"🔴 *nas &lt;!channel&gt;*\na &amp; b"}`},
+		{"slack, несколько строк без звука", "slack://hook:T00000000-B00000000-AAExampleSecretToken42abcdef@webhook",
+			Message{Kind: KindDigest, Title: "Digest", Text: "a\nb", Silent: true}, slackAddr, `{"text":"🔵 *Digest*\na\nb"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var bodies, addrs []string
+			s := stub(t, func(r *http.Request) (*http.Response, error) {
+				b, _ := io.ReadAll(r.Body)
+				bodies, addrs = append(bodies, string(b)), append(addrs, strings.TrimPrefix(r.URL.String(), "https://"))
+				if strings.Contains(r.URL.Host, "slack") {
+					return reply(200, "ok")
+				}
+				return reply(204, "")
+			})
+			s.getenv = func(string) string { return tt.url }
+			for _, addr := range []string{tt.url, "env:HOOK"} {
+				if err := s.Send(context.Background(), addr, tt.m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if len(bodies) != 2 || addrs[0] != tt.addr || addrs[1] != tt.addr {
+				t.Fatalf("запросы %v, нужны два на %s", addrs, tt.addr)
+			}
+			var got, want any
+			if err := json.Unmarshal([]byte(bodies[0]), &got); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte(tt.want), &want); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("тело %s, нужно %s", bodies[0], tt.want)
+			}
+		})
+	}
+}
+
+func TestDiscordLimits(t *testing.T) {
+	_, body, err := discordRaw("discord://t@1", Message{Title: strings.Repeat("я", 300), Text: strings.Repeat("_", 4000)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p discordPayload
+	if err := json.Unmarshal([]byte(body), &p); err != nil {
+		t.Fatal(err)
+	}
+	if n := utf8.RuneCountInString(p.Embeds[0].Title); n != discordTitleMax {
+		t.Errorf("заголовок %d символов", n)
+	}
+	if n := utf8.RuneCountInString(p.Embeds[0].Description); n != discordTextMax {
+		t.Errorf("текст %d символов", n)
+	}
+}
+
 // TestNoTokenInErrors checks that a delivery error is always returned and never contains the token.
 func TestNoTokenInErrors(t *testing.T) {
 	netErr := func(*http.Request) (*http.Response, error) { return nil, errors.New("dial tcp: connection refused") }
@@ -95,6 +176,10 @@ func TestNoTokenInErrors(t *testing.T) {
 		{"неразбираемый URL", "telegram://" + token + "@tele gram?chats=%zz", netErr, ""},
 		{"неизвестный сервис", "nosuch://" + token + "@host", netErr, "unknown service"},
 		{"discord", "discord://AAExampleSecret_Token-42@123456789", netErr, ""},
+		{"адрес discord", discordHook, netErr, "connection refused"},
+		{"адрес slack", slackHook, netErr, "connection refused"},
+		{"ответ discord", discordHook, func(*http.Request) (*http.Response, error) { return reply(404, "") }, "404"},
+		{"ответ slack", slackHook, func(*http.Request) (*http.Response, error) { return reply(404, "no_service") }, "no_service"},
 		{"webhook", "generic+https://example.com/AAExampleSecret_Token-42", netErr, ""},
 		{"slack", "slack://hook:AAExampleSecret_Token-42@webhook", netErr, ""},
 		{"нет переменной", "env:MISSING", netErr, "environment variable MISSING is not set"},

@@ -15,6 +15,8 @@ import (
 
 	"github.com/containrrr/shoutrrr/pkg/router"
 	"github.com/containrrr/shoutrrr/pkg/types"
+
+	"github.com/HoskeOwl/ductdash/internal/config"
 )
 
 const (
@@ -43,8 +45,16 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 			return fmt.Errorf("environment variable %s is not set", name)
 		}
 	}
+	rawURL = config.ChannelURL(rawURL) // the variable or the YAML may hold a webhook address as copied
+	addr, raw := rawURL, ""
+	if isScheme(rawURL, config.ServiceDiscord) {
+		var err error
+		if addr, raw, err = discordRaw(rawURL, m); err != nil {
+			return redact(rawURL, err)
+		}
+	}
 	// We do not pass a logger: shoutrrr writes the URL with the token to it.
-	svc, err := (&router.ServiceRouter{}).Locate(rawURL)
+	svc, err := (&router.ServiceRouter{}).Locate(addr)
 	if err != nil {
 		return redact(rawURL, err)
 	}
@@ -55,7 +65,14 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 	params := types.Params{}
 	// Not every channel supports a title and silent sending, and some services respond to an unknown
 	// parameter with an error. The other channels get plain text.
-	if isTelegram(rawURL) {
+	switch {
+	case raw != "":
+		text = raw
+	case isScheme(rawURL, config.ServiceSlack):
+		// shoutrrr makes a separate attachment of every line of the text, but sends the title as is.
+		params.SetTitle(slackText(m))
+		text = ""
+	case isScheme(rawURL, "telegram"):
 		if m.Text != "" {
 			params.SetTitle(m.Title)
 			text = m.Text
@@ -63,8 +80,10 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 		if m.Silent {
 			params["notification"] = "no"
 		}
+		text = truncate(text, maxBytes)
+	default:
+		text = truncate(text, maxBytes)
 	}
-	text = truncate(text, maxBytes)
 
 	errc := make(chan error, 1)
 	go func() { errc <- svc.Send(text, &params) }()
@@ -79,9 +98,9 @@ func (s *Shoutrrr) Send(ctx context.Context, rawURL string, m Message) error {
 	}
 }
 
-func isTelegram(rawURL string) bool {
+func isScheme(rawURL, want string) bool {
 	scheme, _, _ := strings.Cut(rawURL, "://")
-	return strings.EqualFold(scheme, "telegram")
+	return strings.EqualFold(scheme, want)
 }
 
 // truncate cuts the text to n bytes at a character boundary.

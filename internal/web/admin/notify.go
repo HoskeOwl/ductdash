@@ -80,12 +80,13 @@ func (h *Handler) serviceName(c config.Channel) string {
 	return upperFirst(s)
 }
 
-// resolve substitutes the environment variable for env:NAME. The result contains a token.
+// resolve substitutes the environment variable for env:NAME and brings a copied webhook address
+// to the shoutrrr form. The result contains a token.
 func (h *Handler) resolve(raw string) string {
 	if name, ok := strings.CutPrefix(raw, "env:"); ok {
-		return strings.TrimSpace(h.Getenv(name))
+		raw = strings.TrimSpace(h.Getenv(name))
 	}
-	return raw
+	return config.ChannelURL(raw)
 }
 
 func (h *Handler) notifyView(r *http.Request, g *GroupFormView) (NotifyView, error) {
@@ -393,9 +394,11 @@ func (h *Handler) groupDelete(w http.ResponseWriter, r *http.Request) {
 	seeOther(w, r, "/admin/notify/groups")
 }
 
-// Channel kinds in the form.
+// Channel kinds in the form. The webhook field of Discord and Slack has the same name as the kind.
 const (
 	modeTelegram = "telegram"
+	modeDiscord  = config.ServiceDiscord
+	modeSlack    = config.ServiceSlack
 	modeURL      = "url"
 )
 
@@ -405,8 +408,10 @@ type ChannelFormView struct {
 	Title string
 	Form  *Form
 	// TokenSaved and URLSaved mean the secret already exists and an empty field does not change it.
-	TokenSaved bool
-	URLSaved   string // address without the secret
+	TokenSaved   bool
+	DiscordSaved bool
+	SlackSaved   bool
+	URLSaved     string // address without the secret
 }
 
 func channelValues(c config.Channel) *Form {
@@ -414,6 +419,8 @@ func channelValues(c config.Channel) *Form {
 	if tg, ok := config.ParseTelegramURL(c.URL); ok {
 		f.Values.Set("mode", modeTelegram)
 		f.Values.Set("chats", strings.Join(tg.Chats, ", "))
+	} else if service := config.WebhookService(c.URL); service != "" {
+		f.Values.Set("mode", service)
 	} else if strings.HasPrefix(c.URL, "env:") {
 		f.Values.Set("url", c.URL)
 	}
@@ -428,17 +435,21 @@ func (h *Handler) channelFormView(id int64, f *Form) ChannelFormView {
 		v.Title = h.loc().T("Channel {name}", "name", c.Name)
 		if _, ok := config.ParseTelegramURL(c.URL); ok {
 			v.TokenSaved = true
+		} else if service := config.WebhookService(c.URL); service != "" {
+			v.DiscordSaved, v.SlackSaved = service == modeDiscord, service == modeSlack
 		} else if !strings.HasPrefix(c.URL, "env:") {
 			v.URLSaved = config.DisplayURL(c.URL)
 		}
 	}
 	// The secret from a form with an error stays on the server, only a key is sent to the page.
-	if f.Get("token") != "" {
-		f.Values.Set("token_ref", h.secrets.put(f.Get("token")))
-	} else if _, ok := h.secrets.get(f.Get("token_ref")); !ok {
-		f.Values.Del("token_ref")
+	for _, name := range []string{"token", modeDiscord, modeSlack} {
+		if f.Get(name) != "" {
+			f.Values.Set(name+"_ref", h.secrets.put(f.Get(name)))
+		} else if _, ok := h.secrets.get(f.Get(name + "_ref")); !ok {
+			f.Values.Del(name + "_ref")
+		}
+		f.Values.Del(name)
 	}
-	f.Values.Del("token")
 	if u := f.Get("url"); u != "" && !strings.HasPrefix(u, "env:") {
 		f.Values.Set("url_ref", h.secrets.put(u))
 		f.Values.Del("url")
@@ -481,17 +492,37 @@ func splitChats(s string) []string {
 
 // channelURL builds the channel address from the form. saved is the current address, empty for a new channel.
 func (h *Handler) channelURL(f *Form, saved string) string {
-	if f.Get("mode") == modeURL {
+	switch mode := f.Get("mode"); mode {
+	case modeDiscord, modeSlack:
+		u := h.typed(f, mode)
+		if u == "" && config.WebhookService(saved) == mode {
+			return saved
+		}
+		switch {
+		case u == "":
+			f.Fail(mode, "webhook URL", "Enter the webhook URL")
+		case config.WebhookService(u) == mode:
+		case mode == modeDiscord:
+			f.Fail(mode, "webhook URL", "A Discord webhook looks like https://discord.com/api/webhooks/…")
+		default:
+			f.Fail(mode, "webhook URL", "A Slack webhook looks like https://hooks.slack.com/services/…")
+		}
+		if !f.OK() && config.WebhookService(u) != mode {
+			f.Values.Del(mode) // a wrong address is not kept for the next attempt
+			f.Values.Del(mode + "_ref")
+		}
+		return config.ChannelURL(u)
+	case modeURL:
 		u := h.typed(f, "url")
 		if u == "" && saved != "" {
-			if _, tg := config.ParseTelegramURL(saved); !tg && !strings.HasPrefix(saved, "env:") {
+			if _, tg := config.ParseTelegramURL(saved); !tg && config.WebhookService(saved) == "" && !strings.HasPrefix(saved, "env:") {
 				return saved
 			}
 		}
 		if u == "" {
 			f.Fail("url", "address", "Enter a shoutrrr URL or env:NAME")
 		}
-		return u
+		return config.ChannelURL(u)
 	}
 	old, hasOld := config.ParseTelegramURL(saved)
 	tg := config.Telegram{Token: h.typed(f, "token"), Extra: old.Extra, Chats: splitChats(f.Get("chats"))}
@@ -526,7 +557,10 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 	if c.Name == "" {
 		f.Fail("name", "name", "Enter a name")
 	}
-	tokenRef, urlRef := f.Get("token_ref"), f.Get("url_ref")
+	var refs []string
+	for _, name := range []string{"token", modeDiscord, modeSlack, "url"} {
+		refs = append(refs, f.Get(name+"_ref"))
+	}
 	_, err = h.update(r.Context(), func(s *config.Snapshot) error {
 		i, saved := -1, ""
 		if id != 0 {
@@ -554,7 +588,11 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 	})
 	if !errors.Is(err, errInvalid) {
 		urlField := label{"url", i18n.K("address")}
-		if f.Get("mode") != modeURL {
+		switch mode := f.Get("mode"); mode {
+		case modeURL:
+		case modeDiscord, modeSlack:
+			urlField = label{mode, i18n.K("webhook URL")}
+		default:
 			urlField = label{"token", i18n.K("bot token")}
 		}
 		if err = f.addValidation(err, map[string]label{"name": {"name", i18n.K("name")}, "url": urlField}); err != nil {
@@ -566,8 +604,9 @@ func (h *Handler) channelSave(w http.ResponseWriter, r *http.Request) {
 		h.invalid(w, r, pageChannelForm, "admin/notify", h.channelFormView(id, f))
 		return
 	}
-	h.secrets.drop(tokenRef)
-	h.secrets.drop(urlRef)
+	for _, ref := range refs {
+		h.secrets.drop(ref)
+	}
 	h.WakeOutbox()
 	seeOther(w, r, "/admin/notify/channels")
 }

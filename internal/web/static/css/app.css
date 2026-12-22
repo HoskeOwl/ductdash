@@ -270,7 +270,7 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .inline-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin: 0; }
 .fields-button { align-items: flex-start; gap: var(--space-3); }
 .btn-field { margin-top: 26px; }
-#channel-form:has(input[value="telegram"]:checked) .mode-url, #channel-form:has(input[value="url"]:checked) .mode-telegram { display: none; }
+#channel-form:has(input[value="telegram"]:checked) .mode:not(.mode-telegram), #channel-form:has(input[value="discord"]:checked) .mode:not(.mode-discord), #channel-form:has(input[value="slack"]:checked) .mode:not(.mode-slack), #channel-form:has(input[value="url"]:checked) .mode:not(.mode-url) { display: none; }
 .mode { display: flex; flex-direction: column; gap: 18px; }
 
 /* Admin panel: overview */

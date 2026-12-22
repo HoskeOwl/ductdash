@@ -21,9 +21,9 @@ const (
 // Message is a message for a channel. It is stored in the queue as JSON.
 type Message struct {
 	Kind   string `json:"kind"`
-	Title  string `json:"title"` // first line; shown in bold in Telegram
+	Title  string `json:"title"` // first line; shown in bold in Telegram, Discord and Slack
 	Text   string `json:"text"`
-	Silent bool   `json:"silent,omitempty"` // quiet hours: a message without sound
+	Silent bool   `json:"silent,omitempty"` // quiet hours: a message without sound; Slack does not support it
 }
 
 // Notifier sends a message to a channel by its shoutrrr URL.

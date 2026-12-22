@@ -627,6 +627,87 @@ func TestChannelForm(t *testing.T) {
 	}
 }
 
+func TestWebhookChannelForm(t *testing.T) {
+	const discordKey, slackKey = "Example-Discord_Secret", "ExampleSlackSecret0123456789"
+	tests := []struct{ mode, hook, secret, saved, address, wrong, hint string }{
+		{"discord", "https://discord.com/api/webhooks/123456/" + discordKey, discordKey, "discord://" + discordKey + "@123456",
+			"discord://••••••", "https://example.com/" + discordKey, "A Discord webhook looks like"},
+		{"slack", "https://hooks.slack.com/services/T00000000/B00000000/" + slackKey, slackKey, "slack://hook:T00000000-B00000000-" + slackKey + "@webhook",
+			"slack://••••••", "https://example.com/" + slackKey, "A Slack webhook looks like"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.mode, func(t *testing.T) {
+			e := newEnv(t, "testdata/status.yaml", "")
+			e.addAlerts(t)
+			const path = "/admin/notify/channels"
+			find := func(name string) config.Channel {
+				t.Helper()
+				s := e.cfg.Get()
+				i := slices.IndexFunc(s.Channels, func(c config.Channel) bool { return c.Name == name })
+				if i < 0 {
+					t.Fatalf("нет канала %s", name)
+				}
+				return s.Channels[i]
+			}
+			resp, body := e.post(t, path, url.Values{"mode": {tt.mode}, "name": {"Hook"}})
+			wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+			wantText(t, body, "Enter the webhook URL")
+			resp, body = e.post(t, path, url.Values{"mode": {tt.mode}, "name": {"Hook"}, tt.mode: {tt.wrong}})
+			wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+			wantText(t, body, tt.hint)
+			if strings.Contains(body, tt.secret) {
+				t.Fatal("секрет попал в страницу с ошибкой")
+			}
+
+			// The secret from a form with an error stays on the server.
+			resp, body = e.post(t, path, url.Values{"mode": {tt.mode}, "name": {""}, tt.mode: {tt.hook}})
+			wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+			if strings.Contains(body, tt.secret) {
+				t.Fatal("секрет попал в страницу с ошибкой")
+			}
+			_, rest, _ := strings.Cut(body, `name="`+tt.mode+`_ref" value="`)
+			ref, _, _ := strings.Cut(rest, `"`)
+			resp, body = e.post(t, path, url.Values{"mode": {tt.mode}, "name": {"Hook"}, tt.mode + "_ref": {ref}})
+			wantStatus(t, resp, body, http.StatusSeeOther)
+			c := find("Hook")
+			if c.URL != tt.saved || c.Type != tt.mode {
+				t.Fatalf("сохранён канал %+v", c)
+			}
+
+			// An empty field keeps the current address, but only for the same service.
+			edit := fmt.Sprintf("%s/%d", path, c.ID)
+			_, body = get(t, e.srv.URL+edit, nil)
+			wantText(t, body, `value="`+tt.mode+`" checked`, "Leave empty to keep the current one")
+			if strings.Contains(body, tt.secret) {
+				t.Fatal("секрет попал в форму")
+			}
+			resp, body = e.post(t, edit, url.Values{"mode": {tt.mode}, "name": {"Renamed"}})
+			wantStatus(t, resp, body, http.StatusSeeOther)
+			if c = find("Renamed"); c.URL != tt.saved {
+				t.Error("прежний адрес потерян")
+			}
+			for _, mode := range []string{"telegram", "discord", "slack", "url"} {
+				if mode != tt.mode {
+					resp, body = e.post(t, edit, url.Values{"mode": {mode}, "name": {"Renamed"}, "chats": {"1"}})
+					wantStatus(t, resp, body, http.StatusUnprocessableEntity)
+				}
+			}
+			_, body = get(t, e.srv.URL+path, nil)
+			wantText(t, body, tt.address)
+			if strings.Contains(body, tt.secret) {
+				t.Fatal("секрет попал в список каналов")
+			}
+
+			// The same address in the "Other address" field is recognized too.
+			resp, body = e.post(t, path, url.Values{"mode": {"url"}, "name": {"Other"}, "url": {tt.hook}})
+			wantStatus(t, resp, body, http.StatusSeeOther)
+			if c = find("Other"); c.URL != tt.saved || c.Type != tt.mode {
+				t.Errorf("сохранён канал %+v", c)
+			}
+		})
+	}
+}
+
 func TestFindChats(t *testing.T) {
 	e := newEnv(t, "testdata/status.yaml", "")
 	e.addAlerts(t)
