@@ -31,6 +31,9 @@ h1, h2, h3, .font-display { font-family: var(--font-display); font-weight: 800; 
 .view-link { display: flex; align-items: center; justify-content: center; min-height: 44px; font-size: 13px; color: var(--text-muted); }
 .main { box-sizing: border-box; flex: 999 1 560px; min-width: 0; padding: var(--space-8) clamp(16px, 3vw, 40px) 40px; display: flex; flex-direction: column; gap: var(--space-6); }
 
+/* Background pattern: only under the content; the menu, cards, tables and forms stay solid. */
+.main, .main-m, .login-page { background-image: var(--pattern); }
+
 /* Desktop: page heading */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .page-title { margin: 0; font-size: 30px; line-height: 38px; }

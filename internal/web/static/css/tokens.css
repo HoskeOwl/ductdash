@@ -42,6 +42,7 @@
   --on-status: #17172b;
   --scrim: #0a0a19b3;
   --error-text: #ff9b99;
+  --pattern: url("../img/pattern-dark.svg");
 }
 
 [data-theme="light"] {
@@ -66,6 +67,7 @@
   --on-status: #121212;
   --scrim: #14213a80;
   --error-text: #98101f;
+  --pattern: url("../img/pattern-light.svg");
 }
 
 /* "Same as system": the same light values, change them together with the block above */
@@ -92,5 +94,6 @@
     --on-status: #121212;
     --scrim: #14213a80;
     --error-text: #98101f;
+    --pattern: url("../img/pattern-light.svg");
   }
 }

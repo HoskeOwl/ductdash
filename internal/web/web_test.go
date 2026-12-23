@@ -317,6 +317,8 @@ func TestStaticAndIcons(t *testing.T) {
 	}{
 		{"/static/js/htmx.min.js", http.StatusOK},
 		{"/static/fonts/golos-text-cyrillic-400-normal.woff2", http.StatusOK},
+		{"/static/img/pattern-dark.svg", http.StatusOK},
+		{"/static/img/pattern-light.svg", http.StatusOK},
 		{"/static/", http.StatusNotFound},
 		{"/static/css/", http.StatusNotFound},
 		{"/static/../web.go", http.StatusNotFound},
