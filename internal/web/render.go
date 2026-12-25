@@ -52,6 +52,7 @@ type Page struct {
 	Sub       string // admin section: index, cards, probes, notify, import, settings
 	Path      string // path of the current page, to return to after POST /prefs
 	OOB       bool   // the menu is replaced outside the main htmx target
+	ReadOnly  bool   // a login for viewing: no links and buttons of the admin panel
 	Attention int    // probes in DOWN and DEGRADED: the badge next to "Monitoring"
 	Lang      string // language code for <html lang>
 	Dir       string // ltr, rtl
@@ -66,7 +67,8 @@ type renderer struct {
 	log       *slog.Logger
 	version   string // application version at the bottom of the admin panel
 	attention func() int
-	locale    func() *i18n.Locale // current site language
+	readOnly  func(*http.Request) bool // nil means everyone sees the links to the admin panel
+	locale    func() *i18n.Locale      // current site language
 
 	mu    sync.Mutex
 	cache map[string]*template.Template // key: page.variant
@@ -226,6 +228,7 @@ func (r *renderer) Render(w http.ResponseWriter, req *http.Request, status int, 
 		Active:    active,
 		Path:      req.URL.Path,
 		Attention: r.attention(),
+		ReadOnly:  r.readOnly != nil && r.readOnly(req),
 		Data:      data,
 	}
 	block := "layout"

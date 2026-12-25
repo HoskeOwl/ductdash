@@ -1,8 +1,8 @@
-{{define "title"}}{{t "Admin sign-in"}}{{end}}
+{{define "title"}}{{if .Data.View}}{{t "Sign in"}}{{else}}{{t "Admin sign-in"}}{{end}}{{end}}
 
 {{define "admin"}}{{template "login" .Data}}{{end}}
 
-{{define "login"}}<main class="login"><div><h1 class="login-title">{{t "Admin sign-in"}}</h1><p class="page-sub">{{t "The homepage and monitoring are open without a password"}}</p></div><form class="login-form" method="post" action="/admin/login"><input type="hidden" name="back" value="{{.Back}}">{{template "field" (field .Form "full" "password" "Password" "type=password" "autocomplete=current-password")}}<button type="submit" class="btn btn-primary">{{t "Sign in"}}</button></form><a class="login-back" href="/">{{t "Back to homepage"}}</a></main>{{end}}
+{{define "login"}}<main class="login"><div><h1 class="login-title">{{if .View}}{{t "Sign in"}}{{else}}{{t "Admin sign-in"}}{{end}}</h1>{{if .View}}<p class="page-sub">{{t "Enter the viewing password or the admin password"}}</p>{{else if .Open}}<p class="page-sub">{{t "The homepage and monitoring are open without a password"}}</p>{{end}}</div><form class="login-form" method="post" action="{{.Action}}"><input type="hidden" name="back" value="{{.Back}}">{{template "field" (field .Form "full" "password" "Password" "type=password" "autocomplete=current-password")}}<button type="submit" class="btn btn-primary">{{t "Sign in"}}</button></form>{{if not .View}}<a class="login-back" href="/">{{t "Back to homepage"}}</a>{{end}}</main>{{end}}
 
 {{/* A page without a menu, the same for all widths. */}}
 {{define "layout"}}<!doctype html>
@@ -18,3 +18,7 @@
 <body><div class="login-page">{{template "login" .Data}}</div></body>
 </html>
 {{end}}
+
+{{/* The menu shows the number of problems, so a page without a login never includes it. */}}
+{{define "partial"}}<title>{{template "title" .}}</title>
+{{template "login" .Data}}{{end}}

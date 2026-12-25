@@ -223,13 +223,13 @@ func TestAdminPassword(t *testing.T) {
 			t.Errorf("back=%s: переход на %s", tt.back, got)
 		}
 	}
-	in := "hw_admin=" + resp.Cookies()[0].Value
+	in := "hw_session=" + resp.Cookies()[0].Value
 	resp, body = get(t, e.srv.URL+"/admin", map[string]string{"Cookie": in})
 	wantStatus(t, resp, body, http.StatusOK)
 
 	// Changing the password closes other logins.
 	resp, body = e.post(t, "/admin/settings/password", url.Values{"password": {"test-password-2"}, "password2": {"test-password-2"}},
-		"Cookie", "hw_admin="+cookie.Value)
+		"Cookie", "hw_session="+cookie.Value)
 	wantStatus(t, resp, body, http.StatusSeeOther)
 	resp, body = get(t, e.srv.URL+"/admin", map[string]string{"Cookie": in})
 	wantStatus(t, resp, body, http.StatusSeeOther)

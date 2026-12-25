@@ -77,6 +77,9 @@ type Settings struct {
 	// PasswordHash is the admin password hash (package auth); empty means access without a password.
 	// It is not written to YAML.
 	PasswordHash string
+	// ViewPasswordHash is the hash of the password for viewing; empty means the home page and monitoring are open.
+	// It can be set only together with the admin password. It is not written to YAML either.
+	ViewPasswordHash string
 }
 
 func orDefault(v, def int) int {

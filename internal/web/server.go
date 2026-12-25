@@ -104,40 +104,48 @@ func NewHandler(o Options) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	pub := &public.Handler{Config: o.Config, Locales: o.Locales, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
+	// The passwords work even without the admin panel routes.
+	a := o.Admin
+	adm := admin.New(admin.Options{Config: o.Config, Locales: o.Locales, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
+		Tracker: o.Tracker, NewProber: a.NewProber, Notifier: a.Notifier, Chats: a.Chats, Getenv: a.Getenv,
+		WakeOutbox: a.WakeOutbox, Cleanup: a.Cleanup, Go: a.Go, TempDir: a.TempDir})
+	rnd.readOnly = adm.ReadOnly
+	pub := &public.Handler{Access: adm, Config: o.Config, Locales: o.Locales, Icons: o.Icons, Render: rnd, Now: o.Now, Clock: o.Clock,
 		Tracker: o.Tracker, Subs: o.Tracker, Alerts: o.Alerts, Stats: o.Stats, Log: o.Log}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, logRequests(o.Log), middleware.Recoverer, securityHeaders)
 	r.NotFound(func(w http.ResponseWriter, req *http.Request) {
-		withPrefs(o.Config)(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		// The menu on the page shows the number of problems, so it needs a login too.
+		withPrefs(o.Config)(adm.RequireView(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			rnd.Render(w, req, http.StatusNotFound, "notfound", "", nil)
-		})).ServeHTTP(w, req)
+		}))).ServeHTTP(w, req)
 	})
 
-	// The SSE stream lives long, so the general timeout does not apply to it.
+	// The SSE stream lives long, so the general timeout does not apply to it. It checks the login itself:
+	// the password may change while the stream is open.
 	r.With(withPrefs(o.Config)).Get("/events", pub.Events)
-	if o.Admin.Store != nil {
-		a := o.Admin
-		adm := admin.New(admin.Options{Config: o.Config, Locales: o.Locales, Store: a.Store, Icons: o.Icons, Render: rnd, Log: o.Log, Clock: o.Clock,
-			Tracker: o.Tracker, NewProber: a.NewProber, Notifier: a.Notifier, Chats: a.Chats, Getenv: a.Getenv,
-			WakeOutbox: a.WakeOutbox, Cleanup: a.Cleanup, Go: a.Go, TempDir: a.TempDir})
+	if a.Store != nil {
 		r.With(withPrefs(o.Config)).Route("/admin", func(r chi.Router) { adm.Routes(r, middleware.Timeout(requestTimeout)) })
 	}
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.Timeout(requestTimeout))
 		r.Handle("/static/*", static)
-		r.Get("/icons/{name}", serveIcon(o.Icons, o.Log))
+		r.With(adm.RequireViewData).Get("/icons/{name}", serveIcon(o.Icons, o.Log))
 		r.Get("/healthz", healthz(o.DB, o.Scheduler))
 		r.Post("/prefs", handlePrefs)
 		r.Group(func(r chi.Router) {
 			r.Use(withPrefs(o.Config))
-			r.Get("/", pub.Dashboard)
-			r.Get("/status", pub.Status)
-			r.Get("/probes/{id}", pub.Probe)
-			r.Get("/fragments/probes/{id}", pub.ProbeRow)
+			adm.LoginRoutes(r)
+			r.With(adm.RequireViewData).Get("/fragments/probes/{id}", pub.ProbeRow)
+			r.Group(func(r chi.Router) {
+				r.Use(adm.RequireView)
+				r.Get("/", pub.Dashboard)
+				r.Get("/status", pub.Status)
+				r.Get("/probes/{id}", pub.Probe)
+			})
 		})
-		r.Get("/api/v1/status", pub.API)
+		r.With(adm.RequireViewData).Get("/api/v1/status", pub.API)
 	})
 	return r, nil
 }
@@ -252,9 +260,9 @@ func serveIcon(dir icons.Dir, log *slog.Logger) http.HandlerFunc {
 		h.Set("Content-Type", ct)
 		h.Set("ETag", `"`+hex.EncodeToString(sum[:8])+`"`)
 		if r.URL.Query().Get("v") != "" {
-			h.Set("Cache-Control", "public, max-age=31536000, immutable")
+			h.Set("Cache-Control", "private, max-age=31536000, immutable")
 		} else {
-			h.Set("Cache-Control", "public, max-age=86400")
+			h.Set("Cache-Control", "private, max-age=86400")
 		}
 		if ext == ".svg" {
 			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")

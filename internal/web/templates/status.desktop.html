@@ -2,10 +2,10 @@
 
 {{define "content"}}{{with .Data -}}
 <header class="page-head"><div><h1 class="page-title">{{t "Monitoring"}}</h1><p class="page-sub" sse-swap="summary" hx-target="this" hx-swap="innerHTML">{{.Summary}}</p></div>
-<div class="actions"><a class="btn btn-secondary" href="/admin/probes">{{t "Set up probes"}}</a></div></header>
+{{if not $.ReadOnly}}<div class="actions"><a class="btn btn-secondary" href="/admin/probes">{{t "Set up probes"}}</a></div>{{end}}</header>
 <div class="banners" sse-swap="banners" hx-target="this" hx-swap="innerHTML">{{template "banners" .Banners}}</div>
 {{- if .Empty}}
-{{template "status-empty"}}
+{{if not $.ReadOnly}}{{template "status-empty"}}{{end}}
 {{- else}}
 <div class="table-wrap table-blocks"><table class="t t-status" aria-label="{{t "Probe statistics"}}"><thead><tr><th scope="col" class="col-name">{{t "Probe"}}</th><th scope="col" class="col-status">{{t "Status"}}</th><th scope="col" class="num">{{t "Uptime 24 h"}}</th><th scope="col" class="num">{{t "7 days"}}</th><th scope="col" class="num">{{t "30 days"}}</th><th scope="col" class="num">{{t "Average"}}</th><th scope="col" class="num">p95</th><th scope="col" class="num">{{t "Incidents 30 d"}}</th><th scope="col" class="num">{{t "Certificate"}}</th><th scope="col" class="num">{{t "Domain"}}</th></tr></thead>
 {{- range .Blocks}}

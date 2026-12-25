@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -34,6 +35,7 @@ type Store interface {
 	RecentNotifications(ctx context.Context, limit int) ([]store.RecentNotification, error)
 	ClearChannelFailure(ctx context.Context, channelID int64, now time.Time) error
 	SetPassword(ctx context.Context, hash string) error
+	SetViewPassword(ctx context.Context, hash string) error
 	CountOlder(ctx context.Context, c store.Cutoffs) (store.Counts, error)
 	Size() int64
 	Backup(ctx context.Context, dst string) error
@@ -79,9 +81,13 @@ type Options struct {
 // Handler is the admin panel.
 type Handler struct {
 	Options
-	sessions sessions
-	imports  stash[*importData]
-	secrets  stash[string]
+	// passwords lets through one password check or change at a time: brute force will not occupy all cores,
+	// and the two passwords are always compared with the current ones.
+	passwords sync.Mutex
+	admins    sessions // logins with the admin password
+	viewers   sessions // logins with the viewing password
+	imports   stash[*importData]
+	secrets   stash[string]
 }
 
 // New creates the admin panel.
@@ -96,13 +102,19 @@ func New(o Options) *Handler {
 		o.Getenv = func(string) string { return "" }
 	}
 	h := &Handler{Options: o}
-	h.sessions.now = o.Clock.Now
+	h.admins.now, h.viewers.now = o.Clock.Now, o.Clock.Now
 	h.imports.now, h.secrets.now = o.Clock.Now, o.Clock.Now
 	return h
 }
 
 // loc is the current site language.
 func (h *Handler) loc() *i18n.Locale { return h.Locales.Pick(h.Config.Get().Settings.Language) }
+
+// LoginRoutes adds the sign-in page for viewing. It accepts the admin password too.
+func (h *Handler) LoginRoutes(r chi.Router) {
+	r.Get("/login", h.viewLoginPage)
+	r.With(h.checkOrigin).Post("/login", h.viewLogin)
+}
 
 // Routes adds the /admin/* routes. timeout is the general request timeout: it does not apply
 // to the backup download.
@@ -177,6 +189,7 @@ func (h *Handler) Routes(r chi.Router, timeout func(http.Handler) http.Handler) 
 		r.Post("/settings", h.settingsSave)
 		r.Post("/settings/estimate", h.settingsEstimate)
 		r.Post("/settings/password", h.passwordSave)
+		r.Post("/settings/view-password", h.viewPasswordSave)
 	})
 }
 

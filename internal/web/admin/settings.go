@@ -33,10 +33,13 @@ type SettingsView struct {
 	Size     string
 	Estimate EstimateView
 	Password *Form
+	// ViewPassword is the form of the password for viewing.
+	ViewPassword *Form
 	// Languages are the site languages, DefaultLanguage is the one shown until a language is selected.
 	Languages       []i18n.Option
 	DefaultLanguage string
 	HasPass         bool
+	HasViewPass     bool
 	MaxRaw          int
 	MinLong         int
 	MaxLong         int
@@ -55,7 +58,7 @@ func settingsValues(st config.Settings) *Form {
 	return f
 }
 
-func (h *Handler) settingsView(f, pass *Form) SettingsView {
+func (h *Handler) settingsView(f, pass, view *Form) SettingsView {
 	s, l := h.Config.Get(), h.loc()
 	if f == nil {
 		f = settingsValues(s.Settings)
@@ -63,9 +66,12 @@ func (h *Handler) settingsView(f, pass *Form) SettingsView {
 	if pass == nil {
 		pass = newForm()
 	}
-	v := SettingsView{Form: f, Password: pass, Zones: zones, HostZone: config.HostLocation().String(), Size: megabytes(l, float64(h.Store.Size())),
+	if view == nil {
+		view = newForm()
+	}
+	v := SettingsView{Form: f, Password: pass, ViewPassword: view, Zones: zones, HostZone: config.HostLocation().String(), Size: megabytes(l, float64(h.Store.Size())),
 		Languages: h.Locales.Options(), DefaultLanguage: h.Locales.DefaultName(),
-		HasPass: s.Settings.PasswordHash != "", MaxRaw: config.MaxRawDays, MinLong: config.MinLongDays, MaxLong: config.MaxLongDays}
+		HasPass: s.Settings.PasswordHash != "", HasViewPass: s.Settings.ViewPasswordHash != "", MaxRaw: config.MaxRawDays, MinLong: config.MinLongDays, MaxLong: config.MaxLongDays}
 	if tz := f.Get("timezone"); tz != "" && !slices.Contains(zones, tz) {
 		v.Zones = append([]string{tz}, zones...) // an old time zone name from YAML
 	}
@@ -74,7 +80,7 @@ func (h *Handler) settingsView(f, pass *Form) SettingsView {
 }
 
 func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
-	v, l := h.settingsView(nil, nil), h.loc()
+	v, l := h.settingsView(nil, nil, nil), h.loc()
 	switch r.URL.Query().Get("done") {
 	case "saved":
 		v.Notice = &Notice{Kind: "up", Title: l.T("Settings saved.")}
@@ -82,6 +88,10 @@ func (h *Handler) settingsPage(w http.ResponseWriter, r *http.Request) {
 		v.Notice = &Notice{Kind: "up", Title: l.T("Password saved."), Text: l.T("Other devices need to sign in again.")}
 	case "nopassword":
 		v.Notice = &Notice{Kind: "degraded", Title: l.T("Password removed."), Text: l.T("Anyone on your home network can now open the admin panel.")}
+	case "viewpassword":
+		v.Notice = &Notice{Kind: "up", Title: l.T("Password saved."), Text: l.T("The homepage and monitoring now ask for a password.")}
+	case "noviewpassword":
+		v.Notice = &Notice{Kind: "degraded", Title: l.T("Password removed."), Text: l.T("Anyone on your home network can now open the homepage and monitoring.")}
 	}
 	h.Render.Render(w, r, http.StatusOK, pageSettings, "admin/settings", v)
 }
@@ -139,7 +149,7 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !f.OK() {
-		h.invalid(w, r, pageSettings, "admin/settings", h.settingsView(f, nil))
+		h.invalid(w, r, pageSettings, "admin/settings", h.settingsView(f, nil, nil))
 		return
 	}
 
@@ -166,9 +176,9 @@ func (h *Handler) settingsSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.update(r.Context(), func(s *config.Snapshot) error {
-		hash := s.Settings.PasswordHash
+		adm, view := s.Settings.PasswordHash, s.Settings.ViewPasswordHash
 		s.Settings = next
-		s.Settings.PasswordHash = hash
+		s.Settings.PasswordHash, s.Settings.ViewPasswordHash = adm, view
 		return nil
 	}); err != nil {
 		h.fail(w, r, err)
@@ -298,49 +308,99 @@ func (h *Handler) settingsEstimate(w http.ResponseWriter, r *http.Request) {
 	h.fragment(w, r, pageSettings, "estimate", estimateFromForm(h.loc(), h.Config.Get(), f))
 }
 
+// newPassword reads a new password from the fields name and name+"2" and returns its hash.
+// other is the hash of the second password: if they were the same, the login could not tell them apart.
+func newPassword(f *Form, name, other string) (string, error) {
+	p1, p2 := f.Values.Get(name), f.Values.Get(name+"2")
+	switch {
+	case utf8.RuneCountInString(p1) < MinPassword:
+		f.Fail(name, "password", "Must be at least {n} characters", "n", MinPassword)
+	case len(p1) > 1024:
+		f.Fail(name, "password", "The password is too long")
+	case p1 != p2:
+		f.Fail(name+"2", "repeat password", "The passwords do not match")
+	case other != "" && CheckPassword(other, p1):
+		f.Fail(name, "password", "The viewing password and the admin password must be different")
+	}
+	if !f.OK() {
+		return "", nil
+	}
+	return HashPassword(p1)
+}
+
 func (h *Handler) passwordSave(w http.ResponseWriter, r *http.Request) {
 	f, err := h.readForm(w, r)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.passwords.Lock()
+	defer h.passwords.Unlock()
+	view := h.Config.Get().Settings.ViewPasswordHash
 	hash, done := "", "nopassword"
 	if f.Get("action") != "remove" {
-		p1, p2 := f.Values.Get("password"), f.Values.Get("password2")
-		switch {
-		case utf8.RuneCountInString(p1) < MinPassword:
-			f.Fail("password", "password", "Must be at least {n} characters", "n", MinPassword)
-		case len(p1) > 1024:
-			f.Fail("password", "password", "The password is too long")
-		case p1 != p2:
-			f.Fail("password2", "repeat password", "The passwords do not match")
-		}
-		if !f.OK() {
-			f.Values = nil
-			h.invalid(w, r, pageSettings, "admin/settings", h.settingsView(nil, f))
-			return
-		}
-		h.sessions.check.Lock()
-		hash, err = HashPassword(p1)
-		h.sessions.check.Unlock()
-		if err != nil {
+		done = "password"
+		if hash, err = newPassword(f, "password", view); err != nil {
 			h.fail(w, r, err)
 			return
 		}
-		done = "password"
+	} else if view != "" {
+		// Without an admin password everyone is an admin, and the viewing password would protect nothing.
+		f.Fail("password", "password", "To remove this password, remove the viewing password first.")
 	}
-	if err := h.Store.SetPassword(r.Context(), hash); err != nil {
-		h.fail(w, r, err)
+	if !f.OK() {
+		f.Values = nil
+		h.invalid(w, r, pageSettings, "admin/settings", h.settingsView(nil, f, nil))
 		return
 	}
-	if err := h.Config.Reload(context.WithoutCancel(r.Context())); err != nil {
+	if err := h.setPassword(r.Context(), h.Store.SetPassword, hash); err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	// Changing the password closes all logins except the current one.
-	h.sessions.clear()
+	h.admins.clear()
 	if hash != "" {
-		h.startSession(w, r)
+		startSession(w, r, &h.admins)
 	}
+	h.Tracker.ReloadPages()
 	seeOther(w, r, "/admin/settings?done="+done)
+}
+
+func (h *Handler) viewPasswordSave(w http.ResponseWriter, r *http.Request) {
+	f, err := h.readForm(w, r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.passwords.Lock()
+	defer h.passwords.Unlock()
+	hash, done := "", "noviewpassword"
+	if f.Get("action") != "remove" {
+		done = "viewpassword"
+		if adm := h.Config.Get().Settings.PasswordHash; adm == "" {
+			f.Fail("view_password", "password", "To protect viewing, set the admin password first.")
+		} else if hash, err = newPassword(f, "view_password", adm); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	if !f.OK() {
+		f.Values = nil
+		h.invalid(w, r, pageSettings, "admin/settings", h.settingsView(nil, nil, f))
+		return
+	}
+	if err := h.setPassword(r.Context(), h.Store.SetViewPassword, hash); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.viewers.clear()
+	h.Tracker.ReloadPages() // pages that are open without a login go to the sign-in page
+	seeOther(w, r, "/admin/settings?done="+done)
+}
+
+func (h *Handler) setPassword(ctx context.Context, set func(context.Context, string) error, hash string) error {
+	if err := set(ctx, hash); err != nil {
+		return err
+	}
+	return h.Config.Reload(context.WithoutCancel(ctx))
 }

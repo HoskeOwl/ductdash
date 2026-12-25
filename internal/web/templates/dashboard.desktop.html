@@ -2,9 +2,9 @@
 
 {{define "content"}}{{with .Data -}}
 <header class="page-head"><div><h1 class="page-title">{{.Title}}</h1><p class="page-sub">{{if .Empty}}{{t "Your links will appear here"}}{{else}}{{.Date}}{{end}}</p></div>
-<div class="actions">{{if not .Empty}}<a class="btn btn-secondary" href="/admin/cards">{{t "Edit cards"}}</a>{{end}}</div></header>
+<div class="actions">{{if not (or .Empty $.ReadOnly)}}<a class="btn btn-secondary" href="/admin/cards">{{t "Edit cards"}}</a>{{end}}</div></header>
 {{- if .Empty}}
-{{template "dashboard-empty"}}
+{{if not $.ReadOnly}}{{template "dashboard-empty"}}{{end}}
 {{- else}}{{range .Sections}}
 <section class="section"><h2 class="section-title">{{.Name}}</h2><div class="grid">
 {{- range .Cards}}

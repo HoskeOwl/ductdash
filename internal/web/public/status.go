@@ -139,7 +139,7 @@ func FormatLatency(l *i18n.Locale, d time.Duration) string {
 func (h *Handler) Status(w http.ResponseWriter, r *http.Request) {
 	v := BuildStatus(h.loc(), h.Config.Get().ProbesByBlock(), h.Tracker.All(), func(p state.ProbeView) Row { return h.row(r.Context(), p) })
 	v.CertDays, v.DomainDays = config.DefaultCertWarnDays, h.Config.Get().Settings.DomainWarn()
-	v.Banners = h.banners(r.Context())
+	v.Banners = h.banners(r)
 	h.Render.Render(w, r, http.StatusOK, "status", "status", v)
 }
 

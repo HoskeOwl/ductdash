@@ -29,6 +29,9 @@ type Subscriber interface {
 //	banners     banners above the table: probes that are down and undelivered notifications
 //	reload      the settings have changed: the open page requests itself again
 //
+// If the login is over or the password has changed, the stream sends reload and ends: the page requests itself
+// again and gets to the sign-in page instead of showing old statuses.
+//
 // On connection everything is sent at once, so that after a reconnect the page catches up with the changes.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	rc := http.NewResponseController(w)
@@ -38,6 +41,10 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	hd.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
+	if !h.Access.CanView(r) {
+		_ = signedOut(w)
+		return
+	}
 	sub := h.Subs.Subscribe()
 	defer h.Subs.Unsubscribe(sub)
 
@@ -65,12 +72,20 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			if _, err := io.WriteString(w, ": ping\n\n"); err != nil {
 				return
 			}
+			if !h.Access.CanView(r) {
+				_ = signedOut(w)
+				return
+			}
 			// The banner says "not responding for 3 minutes": the text changes even without events.
 			if err := h.sendBanners(w, r, &banners); err != nil {
 				return
 			}
 			tick = h.Clock.NewTimer(heartbeat)
 		case <-sub.Changes():
+			if !h.Access.CanView(r) {
+				_ = signedOut(w)
+				return
+			}
 			if sub.TakeReload() {
 				// The settings have changed: the page will request itself again.
 				if err := writeEvent(w, "reload", "1"); err != nil {
@@ -86,6 +101,15 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// signedOut is the last event of a stream without a login. A page that does not react to reload
+// connects again no more often than once a minute.
+func signedOut(w io.Writer) error {
+	if _, err := io.WriteString(w, "retry: 60000\n"); err != nil {
+		return err
+	}
+	return writeEvent(w, "reload", "1")
 }
 
 func (h *Handler) sendChanges(w io.Writer, r *http.Request, ids []int64, statusChanged bool, banners *string) error {

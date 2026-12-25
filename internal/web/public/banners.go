@@ -21,12 +21,15 @@ type AlertSource interface {
 	OpenAlerts(ctx context.Context) ([]store.DownAlert, []store.ChannelAlert, error)
 }
 
+// adminLink is where a banner about undelivered notifications leads.
+const adminLink = "/admin"
+
 // Banner is a banner above the probe table.
 type Banner struct {
 	Kind     string // down or degraded: color and icon
 	Title    string
 	Text     string
-	Link     string
+	Link     string // empty if there is nothing to open with this login
 	LinkText string
 }
 
@@ -60,7 +63,7 @@ func BuildBanners(l *i18n.Locale, snap *config.Snapshot, down []store.DownAlert,
 		out = append(out, b)
 	}
 	for _, c := range failed {
-		b := Banner{Kind: "degraded", Title: undelivered(l, c.Queued+c.Dropped), Link: "/admin", LinkText: l.T("Details")}
+		b := Banner{Kind: "degraded", Title: undelivered(l, c.Queued+c.Dropped), Link: adminLink, LinkText: l.T("Details")}
 		if c.Queued > 0 && c.NextAt != nil {
 			b.Text = l.T("Channel “{channel}”: next attempt {when}.", "channel", c.Channel, "when", At(l, *c.NextAt, now, loc))
 		} else {
@@ -107,7 +110,8 @@ func capitalize(s string) string {
 }
 
 // banners reads the banners from the database. An error does not break the page: monitoring is visible without them.
-func (h *Handler) banners(ctx context.Context) []Banner {
+func (h *Handler) banners(r *http.Request) []Banner {
+	ctx := r.Context()
 	if h.Alerts == nil {
 		return nil
 	}
@@ -118,11 +122,19 @@ func (h *Handler) banners(ctx context.Context) []Banner {
 		}
 		return nil
 	}
-	return BuildBanners(h.loc(), h.Config.Get(), down, failed, h.Now())
+	out := BuildBanners(h.loc(), h.Config.Get(), down, failed, h.Now())
+	if h.Access.ReadOnly(r) {
+		for i := range out {
+			if out[i].Link == adminLink {
+				out[i].Link = ""
+			}
+		}
+	}
+	return out
 }
 
 // bannersHTML renders the banners for SSE.
 func (h *Handler) bannersHTML(r *http.Request) (string, error) {
-	s, err := h.Render.Fragment(r, "status", "banners", h.banners(r.Context()))
+	s, err := h.Render.Fragment(r, "status", "banners", h.banners(r))
 	return strings.TrimSpace(s), err
 }

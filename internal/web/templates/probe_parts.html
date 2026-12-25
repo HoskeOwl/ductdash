@@ -2,10 +2,10 @@
 
 {{define "probe-page"}}<a class="back-link" href="/status">{{t "All probes"}}</a>
 <header class="page-head"><div class="probe-head"><div class="probe-title"><h1 class="page-title">{{.Name}}</h1><span id="probe-chip" class="chip-slot">{{template "chip" .Status}}</span></div><p class="probe-target">{{.Kind}} · {{.Target}}</p></div>
-<div class="actions"><form method="post" action="/admin/probes/{{.ID}}/check" hx-post="/admin/probes/{{.ID}}/check" hx-target="#check" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="find button"><button type="submit" class="btn btn-primary">{{t "Check now"}}</button></form>
+{{if not .ReadOnly}}<div class="actions"><form method="post" action="/admin/probes/{{.ID}}/check" hx-post="/admin/probes/{{.ID}}/check" hx-target="#check" hx-swap="innerHTML" hx-push-url="false" hx-disabled-elt="find button"><button type="submit" class="btn btn-primary">{{t "Check now"}}</button></form>
 <form method="post" action="/admin/probes/{{.ID}}/{{if .Paused}}resume{{else}}pause{{end}}"><input type="hidden" name="back" value="probe"><button type="submit" class="btn btn-secondary">{{if .Paused}}{{t "Resume"}}{{else}}{{t "Pause"}}{{end}}</button></form>
-<a class="btn btn-secondary" href="/admin/probes/{{.ID}}">{{t "Edit"}}</a></div></header>
-<div class="check-result panel check-now" id="check" aria-live="polite"></div>
+<a class="btn btn-secondary" href="/admin/probes/{{.ID}}">{{t "Edit"}}</a></div>{{end}}</header>
+{{if not .ReadOnly}}<div class="check-result panel check-now" id="check" aria-live="polite"></div>{{end}}
 {{- /* After every check the page requests its updatable part again. */}}
 <div hidden hx-get="/probes/{{.ID}}{{if .All}}?all=1{{end}}" hx-trigger="sse:probe-{{.ID}} throttle:5s" hx-target="#probe-live" hx-swap="outerHTML"></div>
 {{template "probe-live" .}}{{end}}

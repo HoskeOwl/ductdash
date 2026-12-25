@@ -25,6 +25,7 @@ const (
 	keyDomainCheck     = "domain_check" // off means the check is turned off
 	keyDomainWarn      = "domain_warn_days"
 	keyPassword        = "admin_password" // hash or passwordNone
+	keyViewPassword    = "view_password"  // hash; no row means viewing without a password
 )
 
 // passwordNone is written when the password was removed in the admin panel: then DUCTDASH_ADMIN_PASSWORD
@@ -61,7 +62,7 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 // ApplySettings reads the current settings, passes them to fn and writes the result
 // in the same transaction. Items with an ID are updated, those without an ID are added, those missing
 // from the result are deleted. The config_rev counter is incremented. In the returned snapshot new
-// items have their IDs set. The admin password does not change here: SetPassword is for that.
+// items have their IDs set. The passwords do not change here: SetPassword and SetViewPassword are for that.
 func (s *Store) ApplySettings(ctx context.Context, fn func(cur *config.Snapshot) (*config.Snapshot, error)) (*config.Snapshot, error) {
 	tx, err := s.w.BeginTx(ctx, nil)
 	if err != nil {
@@ -98,6 +99,19 @@ func (s *Store) SetPassword(ctx context.Context, hash string) error {
 	if _, err := s.w.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, keyPassword, hash); err != nil {
 		return fmt.Errorf("saving the admin password: %w", err)
+	}
+	return nil
+}
+
+// SetViewPassword writes the hash of the password for viewing; an empty hash removes the password.
+func (s *Store) SetViewPassword(ctx context.Context, hash string) error {
+	q, args := `INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, []any{keyViewPassword, hash}
+	if hash == "" {
+		q, args = "DELETE FROM settings WHERE key = ?", args[:1]
+	}
+	if _, err := s.w.ExecContext(ctx, q, args...); err != nil {
+		return fmt.Errorf("saving the viewing password: %w", err)
 	}
 	return nil
 }
@@ -150,6 +164,7 @@ func loadSnapshot(ctx context.Context, q querier) (*config.Snapshot, error) {
 	if kv[keyPassword] != passwordNone {
 		snap.Settings.PasswordHash = kv[keyPassword]
 	}
+	snap.Settings.ViewPasswordHash = kv[keyViewPassword]
 
 	secIdx := map[int64]int{}
 	rows, err = q.QueryContext(ctx, "SELECT id, name, icon, sort FROM sections ORDER BY sort, id")

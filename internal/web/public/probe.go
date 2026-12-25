@@ -33,6 +33,8 @@ type ProbeView struct {
 	Target string
 	Status state.Status
 	Paused bool
+	// ReadOnly hides the buttons that change the probe.
+	ReadOnly bool
 	Metrics
 	BarsTitle string // «Last 50 checks»
 	BarsLabel string // the same as the bars show, in words
@@ -87,6 +89,7 @@ func (h *Handler) Probe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	v := BuildProbe(h.loc(), p, in, h.Tracker.Recent(id), incidents, r.URL.Query().Get("all") != "", now)
+	v.ReadOnly = h.Access.ReadOnly(r)
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == liveTarget {
 		html, err := h.Render.Fragment(r, "probe", "probe-refresh", v)
 		if err != nil {

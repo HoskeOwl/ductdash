@@ -20,8 +20,17 @@ type Renderer interface {
 	Fragment(r *http.Request, page, block string, data any) (string, error)
 }
 
-// Handler serves the public pages.
+// Access tells what the login of a request allows.
+type Access interface {
+	// CanView is false if a viewing password is set and the request has no login.
+	CanView(r *http.Request) bool
+	// ReadOnly means the pages are shown without links and buttons of the admin panel.
+	ReadOnly(r *http.Request) bool
+}
+
+// Handler serves the home page and monitoring.
 type Handler struct {
+	Access  Access
 	Config  *config.Holder
 	Locales *i18n.Catalog
 	Icons   icons.Dir

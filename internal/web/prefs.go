@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/HoskeOwl/ductdash/internal/config"
+	"github.com/HoskeOwl/ductdash/internal/web/admin"
 )
 
 // Cookies with the user's choice.
@@ -118,13 +119,5 @@ func handlePrefs(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	http.Redirect(w, r, safeBack(r.PostForm.Get("back")), http.StatusSeeOther)
-}
-
-// safeBack accepts only a local path, so that the form cannot lead to another site.
-func safeBack(s string) string {
-	if !strings.HasPrefix(s, "/") || strings.HasPrefix(s, "//") || strings.ContainsAny(s, "\\\r\n") {
-		return "/"
-	}
-	return s
+	http.Redirect(w, r, admin.LocalPath(r.PostForm.Get("back")), http.StatusSeeOther)
 }

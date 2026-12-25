@@ -141,6 +141,8 @@ Use `/admin` to manage cards and their icons, probes, notifications, and setting
 
 Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `DUCTDASH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
+By default, the homepage and monitoring are open to anyone on your network. To close them, set a viewing password on the same page, after the admin password. The viewing password lets people open links and view monitoring, but not change anything. The admin password opens everything, so an admin signs in only once. With a viewing password set, `/api/v1/status` also requires a sign-in, while `/healthz` stays open for health checks. After Ductdash restarts, everyone has to sign in again.
+
 ## Languages
 
 The site is available in English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, and Russian. Choose the language in the admin panel under "Settings"; it applies at once to everyone who opens the site. Until a language is chosen there, the site uses the one from the `DUCTDASH_LANG` environment variable (for example `ru`), and without that variable, English. Notifications are sent in the same language. Logs and the command line are always in English.

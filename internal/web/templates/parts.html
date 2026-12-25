@@ -23,7 +23,7 @@
 {{define "status-empty"}}<section class="empty"><h2 class="section-title">{{t "Add your first probe"}}</h2><p>{{t "A probe checks a service's address on a schedule and shows its status here. Set up probes in the admin panel or load them from YAML."}}</p><div class="actions"><a class="btn btn-primary" href="/admin/probes/new">{{t "Add probe"}}</a><a class="btn btn-secondary" href="/admin/import">{{t "Upload YAML"}}</a></div></section>{{end}}
 
 {{/* Banners above the probe table. The same block comes over SSE as the banners event. */}}
-{{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p><a href="{{.Link}}">{{.LinkText}}</a></div>
+{{define "banners"}}{{range .}}<div role="status" class="banner banner-{{.Kind}}">{{if eq .Kind "down"}}{{ui "status-down" 18}}{{else}}{{ui "status-degraded" 18}}{{end}}<p><strong>{{.Title}}</strong> {{.Text}}</p>{{if .Link}}<a href="{{.Link}}">{{.LinkText}}</a>{{end}}</div>
 {{end}}{{end}}
 
 {{/* The settings have changed: the page requests itself again. Admin forms do not have this, so as not to lose the input. */}}
