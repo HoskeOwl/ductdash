@@ -114,11 +114,13 @@ install -Dm 644 internal/web/static/favicon.svg ~/.local/share/icons/hicolor/sca
 
 The version comes from the git tag and is set at build time by the commands above. `ductdash version` prints it, and it also appears in the startup log and at the bottom of the admin panel. A build between tags shows the last tag plus the commit, and a Docker build without `VERSION` shows `dev`.
 
-To release a new version, tag the commit and rebuild:
+To release a new version, tag the commit, then build and publish the image for all platforms:
 
 ```sh
 git tag -a vX.Y.Z -m "vX.Y.Z"
 git push origin vX.Y.Z
+docker buildx build --platform linux/amd64,linux/arm64,linux/arm/v7 --build-arg VERSION=vX.Y.Z \
+    -t ghcr.io/hoskeowl/ductdash:vX.Y.Z -t ghcr.io/hoskeowl/ductdash:latest --push .
 ```
 
 ### Backup and restore
