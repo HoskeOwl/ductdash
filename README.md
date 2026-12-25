@@ -25,6 +25,14 @@ Probes start together with `serve`. Open pages receive status changes over SSE (
 
 For each probe, `/status` shows uptime over 24 hours, 7 days, and 30 days, average and p95 response times, incidents, and the certificate and domain expiry dates. Click a probe's name to see its latest checks. The same data is available to scripts as JSON at `/api/v1/status`.
 
+For a quick check, `/health` returns the overall state without a password and without probe names or addresses:
+
+```json
+{"status":"down","probes":{"total":13,"up":10,"degraded":0,"down":1,"paused":1,"unknown":1}}
+```
+
+`status` is `ok`, `degraded` (some probes are slow), or `down` (at least one probe is down). The HTTP code is 200 in all three cases. If Ductdash itself is not working, the code is 503 and `status` is `error`. `/healthz` checks only Ductdash itself and ignores the probes, so use it for container health checks.
+
 Probes can be grouped into blocks. Create blocks under "Probes" in the admin panel, then drag probes within and between them, or use the arrows to move probes and whole blocks; `/status` shows the same order. Blocks only affect how probes are shown: who gets notified is set by the probe's notification groups. In YAML, `probe_blocks` lists the blocks in order, and a probe's `block` field names its block.
 
 Domain expiry checks are turned on in the probe form, under "Advanced". Once a day, the service queries the registry over RDAP or WHOIS. IP addresses and local names are never sent out. Old data is deleted hourly according to the retention periods in "Settings".
@@ -141,7 +149,7 @@ Use `/admin` to manage cards and their icons, probes, notifications, and setting
 
 Without a password, anyone on your network can open the admin panel. Set one on the "Settings" page, or with `DUCTDASH_ADMIN_PASSWORD` on the first start. After that the variable has no effect, and the password is changed in the admin panel.
 
-By default, the homepage and monitoring are open to anyone on your network. To close them, set a viewing password on the same page, after the admin password. The viewing password lets people open links and view monitoring, but not change anything. The admin password opens everything, so an admin signs in only once. With a viewing password set, `/api/v1/status` also requires a sign-in, while `/healthz` stays open for health checks. After Ductdash restarts, everyone has to sign in again.
+By default, the homepage and monitoring are open to anyone on your network. To close them, set a viewing password on the same page, after the admin password. The viewing password lets people open links and view monitoring, but not change anything. The admin password opens everything, so an admin signs in only once. With a viewing password set, `/api/v1/status` also requires a sign-in, while `/health` and `/healthz` stay open. After Ductdash restarts, everyone has to sign in again.
 
 ## Languages
 

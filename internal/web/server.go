@@ -25,6 +25,7 @@ import (
 	"github.com/HoskeOwl/ductdash/internal/icons"
 	"github.com/HoskeOwl/ductdash/internal/notify"
 	"github.com/HoskeOwl/ductdash/internal/probe"
+	"github.com/HoskeOwl/ductdash/internal/state"
 	"github.com/HoskeOwl/ductdash/internal/web/admin"
 	"github.com/HoskeOwl/ductdash/internal/web/public"
 )
@@ -133,6 +134,7 @@ func NewHandler(o Options) (http.Handler, error) {
 		r.Handle("/static/*", static)
 		r.With(adm.RequireViewData).Get("/icons/{name}", serveIcon(o.Icons, o.Log))
 		r.Get("/healthz", healthz(o.DB, o.Scheduler))
+		r.Get("/health", health(o.DB, o.Scheduler, o.Tracker))
 		r.Post("/prefs", handlePrefs)
 		r.Group(func(r chi.Router) {
 			r.Use(withPrefs(o.Config))
@@ -209,18 +211,76 @@ func healthz(db Pinger, sched Runner) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		fail := ""
-		if err := db.Ping(r.Context()); err != nil {
-			fail = "database unavailable"
-		} else if sched != nil && !sched.Running() {
-			fail = "scheduler is not running"
-		}
-		if fail != "" {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": fail})
+		if notHealthy(w, r, db, sched) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}
+}
+
+// notHealthy responds with 503 if Ductdash itself does not work.
+func notHealthy(w http.ResponseWriter, r *http.Request, db Pinger, sched Runner) bool {
+	fail := ""
+	if err := db.Ping(r.Context()); err != nil {
+		fail = "database unavailable"
+	} else if sched != nil && !sched.Running() {
+		fail = "scheduler is not running"
+	}
+	if fail == "" {
+		return false
+	}
+	w.WriteHeader(http.StatusServiceUnavailable)
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "error", "error": fail})
+	return true
+}
+
+// healthSummary is the overall state of the probes. The endpoint is open even with a viewing password,
+// so it has only numbers: no names, addresses or ids.
+type healthSummary struct {
+	Status string `json:"status"` // ok, degraded, down; error if Ductdash itself does not work
+	Probes struct {
+		Total    int `json:"total"`
+		Up       int `json:"up"`
+		Degraded int `json:"degraded"`
+		Down     int `json:"down"`
+		Paused   int `json:"paused"`
+		Unknown  int `json:"unknown"` // not checked yet
+	} `json:"probes"`
+}
+
+// health responds with the worst state among the probes. The code is 200 even if some are down:
+// 503 means only that Ductdash itself does not work.
+func health(db Pinger, sched Runner, tracker Tracker) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if notHealthy(w, r, db, sched) {
+			return
+		}
+		out := healthSummary{Status: "ok"}
+		n := &out.Probes
+		for _, p := range tracker.All() {
+			n.Total++
+			switch p.Status {
+			case state.Up:
+				n.Up++
+			case state.Degraded:
+				n.Degraded++
+			case state.Down:
+				n.Down++
+			case state.Paused:
+				n.Paused++
+			default:
+				n.Unknown++
+			}
+		}
+		switch {
+		case n.Down > 0:
+			out.Status = "down"
+		case n.Degraded > 0:
+			out.Status = "degraded"
+		}
+		_ = json.NewEncoder(w).Encode(out)
 	}
 }
 

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"os"
@@ -86,6 +87,7 @@ func TestViewPasswordAccess(t *testing.T) {
 		{"/api/v1/status", 401, 200, 200, ""},
 		{"/icons/card-1.svg", 401, 200, 200, ""},
 		{"/healthz", 200, 200, 200, ""},
+		{"/health", 200, 200, 200, ""},
 		{"/static/css/app.css", 200, 200, 200, ""},
 		{"/login", 200, 303, 303, ""},
 		{"/admin", 303, 303, 200, "/admin/login?back=%2Fadmin"},
@@ -140,6 +142,29 @@ func TestViewPasswordAccess(t *testing.T) {
 			t.Errorf("%s: %s", p, body)
 		}
 	}
+}
+
+// /health is open with a viewing password and gives away only numbers.
+func TestHealth(t *testing.T) {
+	db := &pinger{}
+	e := newEnv(t, "testdata/status.yaml", "", func(o *Options) { o.DB = db })
+	e.lock(t)
+	check := func(code int, want string) {
+		t.Helper()
+		resp, body := get(t, e.srv.URL+"/health", nil)
+		wantStatus(t, resp, body, code)
+		if strings.TrimSpace(body) != want {
+			t.Errorf("ответ %s, нужен %s", body, want)
+		}
+	}
+	check(200, `{"status":"ok","probes":{"total":13,"up":0,"degraded":0,"down":0,"paused":1,"unknown":12}}`)
+	e.feed(t, "Paperless", "o")
+	e.feed(t, "Nextcloud", "sss")
+	check(200, `{"status":"degraded","probes":{"total":13,"up":1,"degraded":1,"down":0,"paused":1,"unknown":10}}`)
+	e.feed(t, "Vaultwarden", "offf")
+	check(200, `{"status":"down","probes":{"total":13,"up":1,"degraded":1,"down":1,"paused":1,"unknown":9}}`)
+	db.err = errors.New("closed")
+	check(503, `{"error":"database unavailable","status":"error"}`)
 }
 
 func mustIcon(t *testing.T, e *env) string {
